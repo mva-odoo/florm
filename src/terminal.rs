@@ -545,8 +545,10 @@ impl Session {
         let (text, cells) = line_at(self.parser.lock().unwrap().screen(), cell.0);
         let Some(at) = cells.iter().position(|&c| c == cell) else { return };
         let range = if line {
+            // the line without the spaces around it (Claude Code indents its commands)
+            let start = text.iter().position(|c| !c.is_whitespace()).unwrap_or(0);
             let end = text.iter().rposition(|c| !c.is_whitespace()).map(|e| e + 1);
-            end.map(|e| (0, e))
+            end.map(|e| (start, e))
         } else {
             word_at(&text, at)
         };
@@ -616,9 +618,18 @@ impl Session {
     fn selected_text(&self) -> Option<String> {
         let ((r1, c1), (r2, c2)) = self.sel?;
         let ((r1, c1), (r2, c2)) = if (r1, c1) <= (r2, c2) { ((r1, c1), (r2, c2)) } else { ((r2, c2), (r1, c1)) };
-        let t = self.parser.lock().unwrap().screen().contents_between(r1, c1, r2, c2 + 1);
+        let t = dedent(&self.parser.lock().unwrap().screen().contents_between(r1, c1, r2, c2 + 1));
         (!t.is_empty()).then_some(t)
     }
+}
+
+/// A text copied from the screen, ready to paste: the indentation all its lines share taken off
+/// (Claude Code indents its answers), the spaces at the ends of the lines too.
+fn dedent(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    let indent = lines.iter().filter(|l| !l.is_empty()).map(|l| l.len() - l.trim_start().len()).min().unwrap_or(0);
+    let out: Vec<&str> = lines.iter().map(|l| if l.len() >= indent { &l[indent..] } else { l.trim_start() }).collect();
+    out.join("\n").trim_matches('\n').to_string()
 }
 
 impl Drop for Session {
@@ -638,6 +649,9 @@ pub struct Terminal {
     pub dock_request: Option<u64>,
     /// File (and line) of a traceback or a path Ctrl+clicked in a terminal, for the app to open.
     pub open_request: Option<(PathBuf, usize)>,
+    /// A selection to paste into the terminal of the bottom panel (« Coller dans le terminal » of
+    /// Claude's terminal), for the app to type there, not run.
+    pub to_panel: Option<String>,
     /// Where each grid was drawn, and in which pass: files dropped there are typed into it.
     grids: std::collections::HashMap<u64, (u64, Rect)>,
     sessions: Vec<Session>,
@@ -658,7 +672,7 @@ enum GridAct {
 
 impl Terminal {
     pub fn new() -> Self {
-        Terminal { cwd: None, want_focus: false, focus_tab: None, dock_request: None, open_request: None, grids: Default::default(), sessions: Vec::new(), active: 0, next_id: 1, error: None }
+        Terminal { cwd: None, want_focus: false, focus_tab: None, dock_request: None, open_request: None, to_panel: None, grids: Default::default(), sessions: Vec::new(), active: 0, next_id: 1, error: None }
     }
 
     fn cwd(&self) -> PathBuf {
@@ -1223,7 +1237,13 @@ impl Terminal {
         // context menu
         let has_sel = s.sel.is_some_and(|(a, b)| a != b);
         let mut action = None;
+        // the terminal of Claude (not the one of the bottom panel): its selection pasted there
+        let to_panel = !s.in_panel();
         resp.context_menu(|ui| {
+            if to_panel && has_sel && ui.button(t!("▶ Coller dans le terminal", "▶ Paste into the terminal")).on_hover_text(t!("Dans le terminal du panneau du bas, sans la lancer : Entrée pour la lancer", "In the terminal of the bottom panel, without running it: Enter to run it")).clicked() {
+                action = Some(6);
+                ui.close();
+            }
             for (label, a, on) in [
                 (t!("Copier", "Copy"), 0, has_sel),
                 (t!("Coller", "Paste"), 1, true),
@@ -1256,6 +1276,7 @@ impl Terminal {
             }
             Some(3) => s.write(b"\x03"),
             Some(4) => return Some(GridAct::NewTerminal),
+            Some(6) => self.to_panel = s.selected_text(),
             Some(5) => {
                 s.search = Some(Search { query: s.search.take().map(|q| q.query).unwrap_or_default(), focus: true, ..Default::default() });
                 s.search_refresh();
@@ -1950,6 +1971,15 @@ fn without_escapes(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A command copied from Claude's answer: without the indentation of the answer nor the spaces
+    /// at the ends; a block keeps its own inner indentation.
+    #[test]
+    fn copied_text_loses_the_indentation_of_the_answer() {
+        assert_eq!(dedent("  git push origin main   "), "git push origin main");
+        assert_eq!(dedent("  for f in *; do\n    echo $f\n  done\n\n"), "for f in *; do\n  echo $f\ndone");
+        assert_eq!(dedent(""), "");
+    }
 
     /// A parser of `rows` × `cols` with the callbacks of Florm, `bytes` already shown.
     fn screen_of(rows: u16, cols: u16, bytes: &[u8]) -> Parser {

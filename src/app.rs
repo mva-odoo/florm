@@ -1780,6 +1780,16 @@ impl eframe::App for App {
         self.prof.mark("centre");
         self.sync_terminal_tabs();
         // Ctrl+clic on a traceback in a terminal
+        // a selection of Claude's terminal « Coller dans le terminal »: typed in the bottom panel's
+        if let Some(text) = self.term.to_panel.take() {
+            // pasted, not typed: its line breaks run nothing (several lines stay to check)
+            self.install_type("", true);
+            if let Some(t) = self.install_term {
+                self.term.paste(t, &text);
+            }
+            self.bottom = Some(BottomTab::Terminal);
+            self.term.want_focus = true;
+        }
         if let Some((p, line)) = self.term.open_request.take() {
             if p.is_file() {
                 self.open_at(p, line.saturating_sub(1));

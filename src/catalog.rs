@@ -41,6 +41,9 @@ const BUILTIN: &[(&str, &str)] = &[
     ("odoo/extension.toml", include_str!("../assets/extensions/odoo/extension.toml")),
     ("odoo/main.py", include_str!("../assets/extensions/odoo/main.py")),
     ("odoo/odoo_lib.py", include_str!("../assets/extensions/odoo/odoo_lib.py")),
+    ("docker/extension.toml", include_str!("../assets/extensions/docker/extension.toml")),
+    ("docker/main.py", include_str!("../assets/extensions/docker/main.py")),
+    ("docker/docker_lib.py", include_str!("../assets/extensions/docker/docker_lib.py")),
 ];
 
 /// The shipped catalogue, written in the data folder (again when Florm changed it).
@@ -253,5 +256,41 @@ mod tests {
         assert!(crate::packs::user_dir().join("nim.toml").is_file());
         assert!(resolve("me/cat").is_some() && resolve("me").is_none() && resolve("a/b/c").is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The Docker extension of the catalogue: installable, and what it knows of Docker (the
+    /// containers, the compose file of a project, its services, its command lines) right, without
+    /// Docker (its functions take what Docker would answer).
+    #[test]
+    fn the_docker_extension() {
+        let docker = all(&[]).into_iter().find(|e| e.name == "Docker").expect("docker in the catalogue");
+        assert!(docker.builtin && docker.kind == Kind::Extension);
+        if crate::os::command(crate::lint::python()).arg("--version").output().is_err() {
+            return;
+        }
+        let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/extensions/docker");
+        let check = r#"
+import sys, os, json, tempfile
+import docker_lib as d
+fake = "\n".join(json.dumps(x) for x in [
+  {"Names":"shop-db-1","Image":"postgres:16","State":"exited","Status":"Exited (0) 2 days ago","Ports":"","Labels":"com.docker.compose.project=shop,com.docker.compose.service=db"},
+  {"Names":"shop-web-1","Image":"odoo:18","State":"running","Status":"Up 3 hours","Ports":"0.0.0.0:8069->8069/tcp","Labels":"com.docker.compose.project=shop,com.docker.compose.service=web"},
+  {"Names":"redis","Image":"redis:7","State":"running","Status":"Up 1 minute","Ports":"","Labels":""},
+])
+cs = d.containers(run=lambda argv: fake)
+assert [c["name"] for c in cs] == ["redis", "shop-web-1", "shop-db-1"], cs
+assert d.label(cs[1])[0] == "● shop-web-1   shop › web" and "8069" in d.label(cs[1])[1]
+assert d.label(cs[2])[0].startswith("○ shop-db-1")
+root = tempfile.mkdtemp(); sub = os.path.join(root, "addons", "x"); os.makedirs(sub)
+open(os.path.join(root, "docker-compose.yml"), "w").write("services: {}\n")
+f = os.path.join(sub, "a.py"); open(f, "w").write("")
+assert d.compose_file(f, root) == os.path.join(root, "docker-compose.yml")
+assert d.compose_file(sub, sub) is None
+assert d.services("c.yml", ["docker", "compose"], run=lambda argv: "web\ndb\n") == ["web", "db"]
+assert d.compose_line(["docker", "compose"], "/p/my dir/compose.yml", "up", "-d") == "docker compose -f '/p/my dir/compose.yml' up -d"
+print("ok")
+"#;
+        let out = crate::os::command(crate::lint::python()).arg("-c").arg(check).current_dir(&lib).env("PYTHONPATH", &lib).output().unwrap();
+        assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("ok"), "{}", String::from_utf8_lossy(&out.stderr));
     }
 }

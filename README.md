@@ -476,8 +476,8 @@ Une extension est un dossier de `~/.config/florm/extensions/` (`%APPDATA%\florm\
 Windows) avec un `extension.toml` (son nom, la commande qui la lance, ses commandes et leurs
 raccourcis, les événements qu'elle veut : open, save, close, focus) et son code. Florm lui parle en
 JSON-RPC sur son entrée et sa sortie ; en Python, la bibliothèque `florm.py` que Florm lui donne fait
-ce travail. **Préférences → Extensions** a aussi un **catalogue** : l'extension Odoo livrée avec Florm
-(tests sous le curseur, aller au modèle ou au record), les extensions et packs de ta configuration
+ce travail. **Préférences → Extensions** a aussi un **catalogue** : les extensions livrées avec Florm,
+Odoo (tests sous le curseur, aller au modèle ou au record) et Docker (conteneurs et docker compose), les extensions et packs de ta configuration
 partagée, et des dépôts de catalogue (`extension_catalogs = ["propriétaire/dépôt"]`).
 **+ Nouvelle extension…** crée un exemple ; le guide (Aide → guide de Florm)
 détaille ce qu'elle peut faire.

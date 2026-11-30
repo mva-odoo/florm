@@ -331,7 +331,11 @@ The operations started from Florm put the original version between the two sides
   **Shift+PgUp / Shift+PgDn** (a page) go through the history; ↑ and ↓ stay with the program (the
   history of commands, the choices of Claude's menus). Claude writes its whole conversation there,
   to scroll back through. A program that handles the mouse itself (htop…) gets the wheel.
-- **Double click** selects a whole word (a path, an address), **triple click** the line.
+- **Double click** selects a whole word (a path, an address), **triple click** the line (without
+  the spaces before it). What is copied loses the shared indentation and the trailing spaces: a
+  command copied from an answer of Claude pastes as it is.
+- In Claude's terminal, **right click on a selection → ▶ Paste into the terminal**: it lands in the
+  terminal of the bottom panel, without being run (Enter to run it).
 - **Dragging a file** onto a terminal writes its path at the prompt (quoted when needed): Claude
   reads the file, an image included.
 - The links a program puts on its own text (“PR #12” leading to the page of the PR…) open the
@@ -617,6 +621,14 @@ add (`owner/repo` or a git address: a folder per extension, and `packs/*.toml`).
 into your folders, **Update** when the catalogue has another version (the state the extension keeps
 stays), **Uninstall** removes. An extension that does not come from Florm asks to confirm: it will
 run with your rights. **⟳ Update the catalogues** fetches them again.
+
+**The Docker extension** (in Florm's catalogue, it needs `docker`): « **Docker: containers…** »
+(palette) lists every container, the running ones first (● running, ○ stopped, with their compose
+project and service), then what to do with it: follow its **logs** or open a **shell** in it (in
+Florm's terminal), start, stop, restart, remove (after a confirmation), inspect (the JSON opens in a
+tab). « **Docker: compose…** » takes the `compose.yml` (or `docker-compose.yml`) nearest to the open
+file: up -d, logs, ps, build, pull, down in the terminal, or restart a service and open a shell in a
+service (the services are read from the file).
 
 **The Odoo extension** (in Florm's catalogue):
 - **Ctrl+Alt+O**: runs the test under the cursor (`--test-tags /sale:TestOrder.test_confirm`, the

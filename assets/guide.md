@@ -342,7 +342,11 @@ Les opérations lancées depuis Florm mettent la version d'origine entre les deu
   Maj+PgDn** (une page) parcourent l'historique ; ↑ et ↓ restent au programme (l'historique des
   commandes, les choix des menus de Claude). Claude y écrit toute sa conversation, qu'on remonte
   ainsi. Un programme qui gère lui-même la souris (htop…) reçoit la molette.
-- **Double clic** sélectionne un mot entier (un chemin, une adresse), **triple clic** la ligne.
+- **Double clic** sélectionne un mot entier (un chemin, une adresse), **triple clic** la ligne (sans
+  les espaces devant). Ce qui est copié perd l'indentation commune et les espaces de fin : une
+  commande copiée d'une réponse de Claude se colle telle quelle.
+- Dans le terminal de Claude, **clic droit sur une sélection → ▶ Coller dans le terminal** : elle
+  arrive dans le terminal du panneau du bas, sans être lancée (Entrée pour la lancer).
 - **Glisser un fichier** sur un terminal écrit son chemin à l'invite (entre guillemets s'il le
   faut) : Claude lit le fichier, une image comprise.
 - Les liens qu'un programme place lui-même sur son texte (« PR #12 » qui mène à la page de la
@@ -648,6 +652,15 @@ nouveau.
   `'module.xml_id'` ou `ref="…"`, va au record (XML, CSV).
 - « Odoo : mettre à jour le module (-u) », « modèles et records du fichier », « ouvrir le
   `__manifest__.py` du module ».
+
+**L'extension Docker** (dans le catalogue de Florm, il lui faut `docker`) :
+- « **Docker : conteneurs…** » (palette) : tous les conteneurs, ceux qui tournent d'abord (● actif,
+  ○ arrêté, avec leur projet compose et leur service), puis ce qu'on veut en faire : **logs** suivis
+  ou **shell** dedans (dans le terminal de Florm), démarrer, arrêter, redémarrer, supprimer (après
+  confirmation), inspecter (le JSON s'ouvre dans un onglet).
+- « **Docker : compose…** » : le `compose.yml` (ou `docker-compose.yml`) le plus proche du fichier
+  ouvert, puis up -d, logs, ps, build, pull, down dans le terminal, ou redémarrer un service et ouvrir
+  un shell dans un service (la liste des services est lue dans le fichier).
 
 ## GitHub
 
