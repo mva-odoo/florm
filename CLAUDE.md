@@ -25,7 +25,9 @@ FLORM_BENCH=1 cargo test --release bench_views -- --nocapture # temps d'une imag
 
 - Ne pas lancer `cargo fmt` sur tout le projet : le code n'est pas formaté par rustfmt
   (lignes jusqu'à ~120 colonnes) et cela produirait un énorme diff.
-- Les releases se font à la main : `gh workflow run release.yml -f version=x.y.z`. Ne pas en lancer sans demande.
+- Les releases se font à la main, sur demande seulement : `scripts/release.sh` (récupère origin/main, pousse,
+  prend le numéro suivant la plus haute version publiée, lance `release.yml` et suit la compilation ;
+  `--patch` pour un correctif, ou un numéro précis). Dans le bac à sable : `florm-terminal scripts/release.sh`.
 
 ## Architecture
 
