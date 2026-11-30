@@ -336,6 +336,11 @@ The operations started from Florm put the original version between the two sides
   command copied from an answer of Claude pastes as it is.
 - In Claude's terminal, **right click on a selection → ▶ Paste into the terminal**: it lands in the
   terminal of the bottom panel, without being run (Enter to run it).
+- In Claude's terminal, **Ctrl+click** (⌘+click on macOS) does what fits the text: an **address**
+  opens in the browser, a **file** (with `:42`, at the line) in Florm, a **command** is copied and
+  pasted into the bottom terminal, without being run. The command is the bit of code in another
+  color in a sentence (`git push` in the text), else the whole line (a command alone in a block of
+  code). Holding Ctrl underlines what will be taken and the tooltip shows the exact command.
 - **Dragging a file** onto a terminal writes its path at the prompt (quoted when needed): Claude
   reads the file, an image included.
 - The links a program puts on its own text (“PR #12” leading to the page of the PR…) open the

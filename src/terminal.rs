@@ -533,6 +533,15 @@ impl Session {
             Some(Cand::Path(p, line)) => resolve(&p, &cwd).map(|f| Target::File(f, line)),
             None => None,
         };
+        // in Claude's terminal, the rest is a command: the bit of code in a sentence, or the line
+        if target.is_none() && self.embedded {
+            let link = {
+                let p = self.parser.lock().unwrap();
+                command_at(p.screen(), &text, &cells, at)
+            };
+            self.link_cache = Some((key, link.clone()));
+            return link;
+        }
         let mut covered: Vec<(u16, u16)> = cells[a..b].to_vec();
         covered.dedup();
         let link = target.map(|target| Link { target, cells: covered });
@@ -1103,11 +1112,19 @@ impl Terminal {
                     match link.map(|l| l.target) {
                         Some(Target::Url(u)) => ui.ctx().open_url(egui::OpenUrl::new_tab(u)),
                         Some(Target::File(f, line)) => self.open_request = Some((f, line)),
+                        Some(Target::Command(c)) => {
+                            ui.ctx().copy_text(c.clone());
+                            self.to_panel = Some(c);
+                        }
                         None => self.open_request = traceback,
                     }
                     return None;
                 }
-            } else {
+                // what a click does, said before it (the command exactly as it will be sent)
+                if let Some(Target::Command(c)) = link.as_ref().map(|l| &l.target) {
+                    resp.clone().on_hover_text_at_pointer(tf!("Clic : copier et coller dans le terminal (sans lancer)\n{c}", "Click: copy and paste into the terminal (without running)\n{c}"));
+                }
+            } else if !matches!(link.as_ref().map(|l| &l.target), Some(Target::Command(_))) {
                 let tip = if cfg!(target_os = "macos") { t!("⌘+clic : ouvrir", "⌘+click: open") } else { t!("Ctrl+clic : ouvrir", "Ctrl+click: open") };
                 resp.clone().on_hover_text_at_pointer(tip);
             }
@@ -1448,6 +1465,48 @@ enum Target {
     Url(String),
     /// A file here, at a line (1-based; 0: none).
     File(PathBuf, usize),
+    /// A command written by Claude (its terminal only): copied and pasted into the bottom panel's.
+    Command(String),
+}
+
+/// The command at character `at` of a line of Claude's answer (`text`, its `cells`): the run of
+/// code in another color than the sentence around it (`git push` in a sentence), else the whole
+/// line without its indentation (a command alone on its line, in a block of code). None on the
+/// prose itself, or an empty line.
+fn command_at(sc: &vt100::Screen, text: &[char], cells: &[(u16, u16)], at: usize) -> Option<Link> {
+    let fg = |k: usize| sc.cell(cells[k].0, cells[k].1).map(|c| c.fgcolor()).unwrap_or_default();
+    let filled: Vec<usize> = (0..text.len()).filter(|&k| !text[k].is_whitespace()).collect();
+    if filled.is_empty() || text[at].is_whitespace() {
+        return None;
+    }
+    // a sentence in the text's own color with code in another one, or a line of code alone
+    let prose = vt100::Color::Default;
+    let mixed = filled.iter().any(|&k| fg(k) == prose) && filled.iter().any(|&k| fg(k) != prose);
+    let (a, b) = if mixed {
+        // a sentence with code in it: the code around the pointer, up to the sentence's color
+        if fg(at) == prose {
+            return None;
+        }
+        let code = |k: usize| text[k].is_whitespace() || fg(k) != prose;
+        let mut a = at;
+        while a > 0 && code(a - 1) {
+            a -= 1;
+        }
+        let mut b = at + 1;
+        while b < text.len() && code(b) {
+            b += 1;
+        }
+        (a, b)
+    } else {
+        (0, text.len())
+    };
+    let cmd: String = text[a..b].iter().collect::<String>().trim().trim_matches('`').trim().to_string();
+    if cmd.is_empty() {
+        return None;
+    }
+    let mut covered: Vec<(u16, u16)> = (a..b).filter(|&k| !text[k].is_whitespace()).map(|k| cells[k]).collect();
+    covered.dedup();
+    Some(Link { target: Target::Command(cmd), cells: covered })
 }
 
 /// A link of the screen: what it opens and the cells it covers (visible rows).
@@ -1974,6 +2033,28 @@ mod tests {
 
     /// A command copied from Claude's answer: without the indentation of the answer nor the spaces
     /// at the ends; a block keeps its own inner indentation.
+    #[test]
+    fn claude_s_commands_are_found_in_its_answer() {
+        let mut p = vt100::Parser::new(nz(5), nz(80), 0);
+        p.process("  Lance \x1b[34mgit push origin main\x1b[0m puis vérifie\r\n  \x1b[32mcargo test\x1b[0m \x1b[33m--release\x1b[0m\r\n  ls -la /tmp\r\n".as_bytes());
+        let sc = p.screen();
+        let at = |row: u16, col: u16| {
+            let (text, cells) = line_at(sc, row);
+            let k = cells.iter().position(|&c| c == (row, col)).unwrap();
+            command_at(sc, &text, &cells, k).map(|l| match l.target {
+                Target::Command(c) => c,
+                _ => String::new(),
+            })
+        };
+        // code in a sentence: that code; the sentence itself: nothing
+        assert_eq!(at(0, 12).as_deref(), Some("git push origin main"));
+        assert_eq!(at(0, 3), None);
+        // a line of code (in colors, or plain): the whole line
+        assert_eq!(at(1, 4).as_deref(), Some("cargo test --release"));
+        assert_eq!(at(2, 5).as_deref(), Some("ls -la /tmp"));
+        assert_eq!(at(3, 5), None);
+    }
+
     #[test]
     fn copied_text_loses_the_indentation_of_the_answer() {
         assert_eq!(dedent("  git push origin main   "), "git push origin main");

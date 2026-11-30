@@ -347,6 +347,12 @@ Les opérations lancées depuis Florm mettent la version d'origine entre les deu
   commande copiée d'une réponse de Claude se colle telle quelle.
 - Dans le terminal de Claude, **clic droit sur une sélection → ▶ Coller dans le terminal** : elle
   arrive dans le terminal du panneau du bas, sans être lancée (Entrée pour la lancer).
+- Dans le terminal de Claude, **Ctrl+clic** (⌘+clic sur macOS) fait ce qu'il faut selon le texte :
+  une **adresse** s'ouvre dans le navigateur, un **fichier** (avec `:42`, à la ligne) dans Florm, une
+  **commande** est copiée et collée dans le terminal du bas, sans être lancée. La commande, c'est le
+  bout de code d'une autre couleur au milieu d'une phrase (`git push` dans le texte), sinon toute la
+  ligne (une commande seule dans un bloc de code). Ctrl tenu souligne ce qui sera pris et
+  l'infobulle montre la commande exacte.
 - **Glisser un fichier** sur un terminal écrit son chemin à l'invite (entre guillemets s'il le
   faut) : Claude lit le fichier, une image comprise.
 - Les liens qu'un programme place lui-même sur son texte (« PR #12 » qui mène à la page de la
