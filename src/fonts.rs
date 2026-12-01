@@ -188,10 +188,7 @@ fn symbol_font_files() -> Vec<PathBuf> {
     if !cache.symbols.is_empty() && cache.symbols.iter().all(|p| p.is_file()) {
         return cache.symbols.clone();
     }
-    let mut files = Vec::new();
-    for d in font_dirs() {
-        font_files(&d, 4, &mut files);
-    }
+    let files = system_font_files();
     let found: Vec<PathBuf> = SYMBOL_FILES
         .iter()
         .filter_map(|name| files.iter().find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))).cloned())
@@ -203,11 +200,21 @@ fn symbol_font_files() -> Vec<PathBuf> {
     found
 }
 
+/// The font files of the system, listed once per run: the Nerd Font and the symbol fonts are
+/// looked for in the same list (fonts are set again when the scale of the screen changes).
+fn system_font_files() -> &'static [PathBuf] {
+    static FILES: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+    FILES.get_or_init(|| {
+        let mut files = Vec::new();
+        for d in font_dirs() {
+            font_files(&d, 4, &mut files);
+        }
+        files
+    })
+}
+
 fn scan_nerd_font() -> Option<PathBuf> {
-    let mut files = Vec::new();
-    for d in font_dirs() {
-        font_files(&d, 4, &mut files);
-    }
+    let files = system_font_files();
     let rank = |p: &PathBuf| {
         let n = p.file_name()?.to_string_lossy().to_lowercase();
         if !n.contains("nerdfont") || !n.contains("-regular.") || n.contains("propo") {
@@ -223,7 +230,7 @@ fn scan_nerd_font() -> Option<PathBuf> {
             3
         })
     };
-    files.into_iter().filter_map(|p| Some((rank(&p)?, p))).min().map(|(_, p)| p)
+    files.iter().filter_map(|p| Some((rank(p)?, p))).min().map(|(_, p)| p.clone())
 }
 
 /// egui fonts with the chosen editor (monospace) and interface fonts first.
