@@ -3,6 +3,7 @@
 //! Only the display changes: the buffer keeps its lines.
 
 use crate::document::Document;
+use ropey::Rope;
 
 /// How one long line is cut.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +66,8 @@ pub struct Wraps {
     key: (u64, usize, usize),
     /// (line, how it is cut), sorted by line; the lines that fit are not there.
     lines: Vec<(usize, Wrap)>,
+    /// The text they were cut for: after an edit, only the lines that differ are cut again.
+    rope: Option<Rope>,
 }
 
 impl Wraps {
@@ -116,9 +119,30 @@ impl Wraps {
         if key == self.key {
             return;
         }
+        let same_width = (self.key.1, self.key.2) == (width, doc.tab_size);
         self.key = key;
-        self.lines.clear();
-        for l in 0..doc.rope.len_lines() {
+        let new = &doc.rope;
+        // the lines that changed (first..=last, in the old and the new text); those before keep
+        // their cuts, those after too, moved by the lines added or removed
+        let (first, old_last, new_last, delta) = match self.rope.as_ref().filter(|_| same_width) {
+            Some(old) => {
+                let (p, s) = crate::document::common_ends(old, new);
+                let delta = new.len_lines() as isize - old.len_lines() as isize;
+                (new.byte_to_line(p), old.byte_to_line(old.len_bytes() - s), new.byte_to_line(new.len_bytes() - s), delta)
+            }
+            None => (0, usize::MAX, new.len_lines().saturating_sub(1), 0),
+        };
+        self.rope = Some(new.clone());
+        let old = std::mem::take(&mut self.lines);
+        let mut tail = Vec::new();
+        for (l, w) in old {
+            if l < first {
+                self.lines.push((l, w));
+            } else if l > old_last {
+                tail.push(((l as isize + delta) as usize, w));
+            }
+        }
+        for l in first..=new_last.min(new.len_lines().saturating_sub(1)) {
             // at most tab_size columns per char: most lines are known to fit without counting
             if doc.line_len(l) * doc.tab_size.max(1) <= width && doc.line_len(l) <= width {
                 continue;
@@ -127,6 +151,7 @@ impl Wraps {
                 self.lines.push((l, w));
             }
         }
+        self.lines.extend(tail);
     }
 }
 
@@ -195,6 +220,43 @@ mod tests {
         assert_eq!(w.spans(1, 10, 16), vec![(0, 10, 14), (1, 4, 6)]);
         assert_eq!(w.spans(1, 10, 14), vec![(0, 10, 14)]);
         assert_eq!(w.spans(0, 1, 3), vec![(0, 1, 3)]);
+    }
+
+    #[test]
+    fn after_an_edit_only_the_lines_changed_are_cut_again() {
+        let long = "    aaaa bbbb cccc dddd eeee";
+        let text: String = (0..3000).map(|k| if k % 7 == 0 { format!("{long} {k}\n") } else { format!("x{k}\n") }).collect();
+        let mut d = doc(&text);
+        let mut w = Wraps::default();
+        w.update(&d, 16);
+        // lines added, removed, cut, joined; one edit at a time and several at once: the same as
+        // cutting the whole text again
+        let edits: &[(usize, usize, &str)] = &[(10, 10, "zz\n"), (500, 900, ""), (40, 41, &long[..20]), (0, 0, "\n\n"), (2000, 2003, "\n"), (3, 3, "€")];
+        for (k, &(a, b, t)) in edits.iter().enumerate() {
+            let len = d.rope.len_chars();
+            let (a, b) = (a.min(len), b.min(len));
+            d.rope.remove(a..b);
+            d.rope.insert(a, t);
+            if k % 2 == 1 {
+                d.rope.insert(d.rope.len_chars() / 2, &format!("{long}\n"));
+            }
+            d.version += 1;
+            w.update(&d, 16);
+            let mut full = Wraps::default();
+            full.update(&d, 16);
+            assert_eq!(w.lines, full.lines, "after edit {k}");
+        }
+        // an undo: an older clone of the text comes back
+        let before = d.rope.clone();
+        d.rope.insert(100, "yy\n");
+        d.version += 1;
+        w.update(&d, 16);
+        d.rope = before;
+        d.version += 1;
+        w.update(&d, 16);
+        let mut full = Wraps::default();
+        full.update(&d, 16);
+        assert_eq!(w.lines, full.lines);
     }
 
     #[test]
