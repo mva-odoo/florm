@@ -288,8 +288,15 @@ impl App {
                         }
                     });
                 });
-                let themes: Vec<(String, Option<highlight::ThemePreview>)> =
-                    self.hl.theme_names().into_iter().map(|n| (n.clone(), self.hl.preview(&n))).collect();
+                // the previews of the themes, worked out again only when the themes change
+                if self.prefs.themes.as_ref().is_none_or(|(g, _, _)| *g != self.hl.generation) {
+                    let theme_dirs = config::theme_dirs();
+                    let names = self.hl.theme_names();
+                    let user: HashSet<String> = names.iter().filter(|n| theme_dirs.iter().any(|d| d.join(format!("{n}.tmTheme")).is_file())).cloned().collect();
+                    let list = names.into_iter().map(|n| (n.clone(), self.hl.preview(&n))).collect();
+                    self.prefs.themes = Some((self.hl.generation, list, user));
+                }
+                let (_, themes, user_themes) = self.prefs.themes.clone().unwrap_or_default();
                 pref_row(ui, rc, t!("Thème", "Theme"), t!("Couleurs de l'éditeur et de l'interface. Les .tmTheme du dossier « themes » de la configuration sont listés aussi.", "Colors of the editor and of the interface. The .tmTheme files of the “themes” folder of the configuration are listed too."), |ui| {
                     egui::ComboBox::from_id_salt("pref_theme").selected_text(&s.theme).width(220.0).show_ui(ui, |ui| {
                         for (t, _) in &themes {
@@ -311,8 +318,7 @@ impl App {
                     ui.add_space(8.0);
                 }
                 // a theme of one's own: the colors of the current one, changed here
-                let theme_dirs = config::theme_dirs();
-                let user_theme = |name: &str| theme_dirs.iter().any(|d| d.join(format!("{name}.tmTheme")).is_file());
+                let user_theme = |name: &str| user_themes.contains(name);
                 let current_is_user = user_theme(&s.theme);
                 let mut theme_act = None;
                 let mut drop_theme = false;
@@ -333,6 +339,9 @@ impl App {
                         ui.add_space(10.0);
                         theme_act = d.ui(ui, &builtin, accent).map(Some);
                     }
+                }
+                if theme_act.is_some() {
+                    self.prefs.themes = None;
                 }
                 match theme_act {
                     // start from the current theme
@@ -371,7 +380,8 @@ impl App {
                     None => {}
                 }
                 if drop_theme {
-                    for d in &theme_dirs {
+                    self.prefs.themes = None;
+                    for d in &config::theme_dirs() {
                         let _ = std::fs::remove_file(d.join(format!("{}.tmTheme", s.theme)));
                     }
                     self.hl.remove_theme(&s.theme);
@@ -1147,6 +1157,10 @@ impl App {
 
     /// Saves changed settings to settings.toml and applies their effects right away.
     pub(super) fn apply_settings_change(&mut self, before: &Settings) {
+        // nothing changed (most frames of the preferences): no copy, no comparison field by field
+        if self.settings == *before {
+            return;
+        }
         let s = self.settings.clone();
         if s.language != before.language {
             crate::i18n::set(crate::i18n::from_code(&s.language));

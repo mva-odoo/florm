@@ -81,6 +81,7 @@ pub struct Highlighting {
 }
 
 /// Small preview of a theme for the preferences: background, text, accent, keyword / string / comment colors.
+#[derive(Clone)]
 pub struct ThemePreview {
     pub bg: Color32,
     pub fg: Color32,

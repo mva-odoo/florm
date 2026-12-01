@@ -1236,6 +1236,8 @@ struct PrefsUi {
     lint_ignore: [String; 4],
     /// The theme being made, shown live (the one chosen before stays in the settings).
     theme_draft: Option<theme_edit::ThemeDraft>,
+    /// The themes with their previews and the user's own ones, for `Highlighting::generation`.
+    themes: Option<(u64, Vec<(String, Option<highlight::ThemePreview>)>, HashSet<String>)>,
     /// The template being edited in Préférences → Modèles.
     template: Option<template_edit::TemplateDraft>,
     shell: String,
@@ -1258,7 +1260,7 @@ struct PrefsUi {
 
 impl Default for PrefsUi {
     fn default() -> Self {
-        PrefsUi { skills: None, capture: None, proposed: None, key_action: None, section: PrefSection::Appearance, filter: String::new(), lint_args: String::new(), lint_ignore: Default::default(), theme_draft: None, template: None, shell: String::new(), exclude: String::new(), shared: String::new(), rulers: String::new(), font_list: None, font_list_loading: false, accounts: Default::default(), lang: None, lang_rulers: None }
+        PrefsUi { skills: None, capture: None, proposed: None, key_action: None, section: PrefSection::Appearance, filter: String::new(), lint_args: String::new(), lint_ignore: Default::default(), theme_draft: None, themes: None, template: None, shell: String::new(), exclude: String::new(), shared: String::new(), rulers: String::new(), font_list: None, font_list_loading: false, accounts: Default::default(), lang: None, lang_rulers: None }
     }
 }
 
