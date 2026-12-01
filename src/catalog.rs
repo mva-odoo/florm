@@ -288,6 +288,11 @@ assert d.compose_file(f, root) == os.path.join(root, "docker-compose.yml")
 assert d.compose_file(sub, sub) is None
 assert d.services("c.yml", ["docker", "compose"], run=lambda argv: "web\ndb\n") == ["web", "db"]
 assert d.compose_line(["docker", "compose"], "/p/my dir/compose.yml", "up", "-d") == "docker compose -f '/p/my dir/compose.yml' up -d"
+# the containers of a compose file (several config files: commas inside a label), else by project name
+assert d.parse_labels("a=1,com.docker.compose.project.config_files=/p/a.yml,/p/b.yml,z=2") == {"a": "1", "com.docker.compose.project.config_files": "/p/a.yml,/p/b.yml", "z": "2"}
+c = {"project": "other", "config_files": ["/p/a.yml", "/p/b.yml"]}
+assert d.of_compose(c, "/p/b.yml") and not d.of_compose(c, "/q/b.yml")
+assert d.of_compose(cs[1], "/x/Shop/compose.yml") and not d.of_compose(cs[0], "/x/shop/compose.yml")
 print("ok")
 "#;
         let out = crate::os::command(crate::lint::python()).arg("-c").arg(check).current_dir(&lib).env("PYTHONPATH", &lib).output().unwrap();

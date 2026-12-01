@@ -7,14 +7,42 @@ use crate::catalog;
 use crate::ext::{self, Incoming};
 use serde_json::{json, Value};
 
+pub(super) mod view;
+
+/// Where a screen of an extension is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Place {
+    /// A tab with its title (a screen not declared in its extension.toml).
+    Tab,
+    /// A page of its own, its symbol beside Git at the start of the tabs.
+    Top,
+    /// In the bottom panel, its symbol beside the terminal's.
+    Bottom,
+}
+
+/// A screen of an extension, shown in a tab (`View::Ext`) or in the bottom panel
+/// (`BottomTab::Ext`): what it sent, drawn by `ext_view_ui`.
+pub(super) struct ExtView {
+    pub ext: usize,
+    pub place: Place,
+    pub title: String,
+    /// Its id for the extension.
+    pub id: String,
+    /// toolbar, note, sections (see `view.rs`).
+    pub content: Value,
+}
+
 #[derive(Default)]
 pub(super) struct ExtUi {
     pub host: ext::Host,
     pub loaded: bool,
     /// A list or a field shown for an extension: its answer goes to (extension, request id).
     pub wait: Option<(usize, Value)>,
-    /// The commands asked and not answered yet: request id → (extension, title).
-    pub asked: HashMap<i64, (usize, String)>,
+    /// The commands asked and not answered yet: request id → (extension, title, the screen
+    /// whose button asked it).
+    pub asked: HashMap<i64, (usize, String, Option<u64>)>,
+    /// The screens of the extensions, by the key of their tab.
+    pub views: HashMap<u64, ExtView>,
     /// The file shown at the last frame (the `focus` event when it changes).
     pub focused: Option<u64>,
     /// The catalogue: its entries and whether each is installed (None: not read yet).
@@ -33,6 +61,7 @@ pub(super) struct ExtUi {
 impl App {
     /// Reads the extensions (again).
     pub(super) fn ext_reload(&mut self) {
+        self.ext_views_close(None);
         self.ext.host.reload(&ext::dir());
         self.ext.loaded = true;
         self.ext.wait = None;
@@ -127,7 +156,7 @@ impl App {
         let context = self.ext_context(self.active);
         let title = self.ext.host.list[k].commands.iter().find(|c| c.id == id).map(|c| c.title.clone()).unwrap_or_else(|| id.clone());
         let rid = self.ext.host.request(k, "command", json!({"id": id, "context": context}));
-        self.ext.asked.insert(rid, (k, title));
+        self.ext.asked.insert(rid, (k, title, None));
     }
 
     /// Tells the extensions that want it that `name` happened to document `idx` (open, save,
@@ -172,7 +201,8 @@ impl App {
                 }
                 Incoming::Exited(k, _) => {
                     let name = self.ext.host.list.get(k).map(|m| m.name.clone()).unwrap_or_default();
-                    self.ext.asked.retain(|_, (e, _)| *e != k);
+                    self.ext.asked.retain(|_, (e, _, _)| *e != k);
+                    self.ext_views_close(Some(k));
                     if self.ext.wait.as_ref().is_some_and(|(e, _)| *e == k) {
                         self.ext.wait = None;
                     }
@@ -181,6 +211,7 @@ impl App {
                 Incoming::Msg(k, v) => self.ext_message(k, v),
             }
         }
+        self.ext_views_follow_bottom();
         // a list or a field closed with Esc: the extension gets None
         if let Some((k, id)) = self.ext.wait.clone() {
             let shown = matches!(self.overlay.as_ref().map(|o| &o.mode), Some(Mode::ExtPick(_) | Mode::Prompt(Prompt::ExtInput(_))));
@@ -231,7 +262,7 @@ impl App {
         let Some(method) = v["method"].as_str().map(String::from) else {
             // the answer to a command: an error said
             if let Some(rid) = v["id"].as_i64() {
-                if let Some((_, title)) = self.ext.asked.remove(&rid) {
+                if let Some((_, title, _)) = self.ext.asked.remove(&rid) {
                     if v.get("error").is_some() {
                         let e = ext::error_text(&v);
                         self.log(format!("[{name}] {title} :\n{e}"));
@@ -319,6 +350,7 @@ impl App {
                     None => answer = Err(tf!("Commande inconnue : « {want} »", "Unknown command: “{want}”")),
                 }
             }
+            "view" => answer = self.ext_view_set(k, &name, p),
             "terminal" => {
                 let cmd = p["cmd"].as_str().unwrap_or("").to_string();
                 self.install_type(&cmd, false);
@@ -377,6 +409,8 @@ impl App {
         let mut toggle: Option<(String, bool)> = None;
         let mut restart: Option<usize> = None;
         let mut open: Option<PathBuf> = None;
+        let mut moved: Option<(usize, String, Place)> = None;
+        let places: Vec<Vec<Place>> = self.ext.host.list.iter().enumerate().map(|(k, m)| m.views.iter().map(|d| self.ext_place(k, &d.id)).collect()).collect();
         for (k, m) in self.ext.host.list.iter().enumerate() {
             let mut on = !self.settings.extensions_off.iter().any(|n| *n == m.name);
             let running = self.ext.host.running(k);
@@ -405,6 +439,20 @@ impl App {
                     let key = crate::keymap::Combo::parse(&c.key).map(|k| format!("   {}", k.label())).unwrap_or_default();
                     ui.label(RichText::new(format!("▸ {}{key}", c.title)).small());
                 }
+                for (d, place) in m.views.iter().zip(&places[k]) {
+                    ui.horizontal(|ui| {
+                        let sym = d.symbol.chars().next().unwrap_or('◆');
+                        ui.label(RichText::new(tf!("{sym} Écran « {} » :", "{sym} Screen “{}”:", d.title)).small());
+                        for (p, label, tip) in [
+                            (Place::Top, t!("en haut", "at the top"), t!("Une page entière, son symbole à côté de Git et Claude", "A whole page, its symbol beside Git and Claude")),
+                            (Place::Bottom, t!("en bas", "at the bottom"), t!("Dans le panneau du bas, son symbole à côté de celui du terminal", "In the bottom panel, its symbol beside the terminal's")),
+                        ] {
+                            if ui.selectable_label(*place == p, RichText::new(label).small()).on_hover_text(tip).clicked() && *place != p {
+                                moved = Some((k, d.id.clone(), p));
+                            }
+                        }
+                    });
+                }
                 if !m.events.is_empty() {
                     ui.label(RichText::new(tf!("Réagit à : {}", "Reacts to: {}", m.events.join(", "))).small().weak());
                 }
@@ -422,6 +470,9 @@ impl App {
             }
             let list = serde_json::to_string(&self.settings.extensions_off).unwrap_or_else(|_| "[]".into());
             self.persist("extensions_off", list);
+        }
+        if let Some((k, id, place)) = moved {
+            self.ext_view_move(k, &id, place);
         }
         if let Some(k) = restart {
             self.ext.host.stop(k);
@@ -758,6 +809,147 @@ florm.main()
         let i = app.active;
         assert!(app.save(i));
         wait(&mut app, &|a| a.status.as_ref().is_some_and(|s| s.text.starts_with("saved a.txt")));
+        app.ext.host.stop_all();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The screen of an extension: shown in a tab, a button calls its action (which updates it),
+    /// an update of a closed screen is refused, closing the tab tells the extension.
+    #[test]
+    fn a_screen_of_an_extension() {
+        if crate::os::command(crate::lint::python()).arg("--version").output().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("florm_ext_view_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (proj, x) = (dir.join("proj"), dir.join("extensions").join("x"));
+        std::fs::create_dir_all(&proj).unwrap();
+        std::fs::create_dir_all(&x).unwrap();
+        std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+        std::fs::write(x.join("extension.toml"), "name = \"X\"\ncmd = \"python3 main.py\"\n[[command]]\nid = \"show\"\ntitle = \"Show\"\n").unwrap();
+        std::fs::write(
+            x.join("main.py"),
+            r#"import florm
+n = [0]
+
+def draw(show=False):
+    return florm.view("main", "Things %d" % n[0], [florm.section("S", [florm.row("a", "first", "●", "green", [florm.button("Add", "add", "5")])])], show=show)
+
+@florm.command("show")
+def show(ctx):
+    draw(True)
+
+@florm.action("add")
+def add(ctx, arg):
+    n[0] += int(arg)
+    florm.status("view %s: %s" % (ctx.view, draw()))
+
+@florm.on("view_closed")
+def closed(ctx):
+    florm.status("closed %s, again: %s" % (ctx.view, draw()))
+
+florm.main()
+"#,
+        )
+        .unwrap();
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &dir);
+        let ctx = egui::Context::default();
+        let mut app = App::with_ctx(&ctx, Some(proj.clone()));
+        let _ = app.ext_items();
+        let wait = |app: &mut App, done: &dyn Fn(&App) -> bool| {
+            let t = Instant::now();
+            while !done(app) {
+                assert!(t.elapsed() < Duration::from_secs(10), "status: {:?}", app.status.as_ref().map(|s| s.text.clone()));
+                app.ext_frame(&ctx);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        app.ext_command(0, "show".into());
+        wait(&mut app, &|a| matches!(a.docs.get(a.active).map(|d| d.view), Some(document::View::Ext(_))));
+        let document::View::Ext(key) = app.docs[app.active].view else { unreachable!() };
+        assert_eq!(app.docs[app.active].title(), "Things 0");
+        assert_eq!(app.ext.views[&key].content["sections"][0]["rows"][0]["text"], "a");
+        // the button: its action, which updates the screen (its title follows)
+        app.ext_view_action(key, "add".into(), "5".into(), "Add".into());
+        wait(&mut app, &|a| a.status.as_ref().is_some_and(|s| s.text == "view main: True"));
+        assert_eq!(app.docs[app.active].title(), "Things 5");
+        // closed: told, and an update does not open it again
+        let i = app.active;
+        app.close_tab(i, true);
+        wait(&mut app, &|a| a.status.as_ref().is_some_and(|s| s.text == "closed main, again: False"));
+        assert!(app.ext.views.is_empty() && !app.docs.iter().any(|d| matches!(d.view, document::View::Ext(_))));
+        app.ext.host.stop_all();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A screen declared in extension.toml: at the bottom (its symbol beside the terminal's), closed
+    /// when the panel shows something else; moved to the top by the user, it is an icon tab.
+    #[test]
+    fn a_declared_screen_at_the_bottom_then_at_the_top() {
+        if crate::os::command(crate::lint::python()).arg("--version").output().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("florm_ext_place_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (proj, x) = (dir.join("proj"), dir.join("extensions").join("x"));
+        std::fs::create_dir_all(&proj).unwrap();
+        std::fs::create_dir_all(&x).unwrap();
+        std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+        std::fs::write(
+            x.join("extension.toml"),
+            "name = \"X\"\ncmd = \"python3 main.py\"\n[[command]]\nid = \"show\"\ntitle = \"Show\"\n[[view]]\nid = \"main\"\ntitle = \"Things\"\nsymbol = \"◆\"\ncommand = \"show\"\nplace = \"bottom\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            x.join("main.py"),
+            r#"import florm
+
+@florm.command("show")
+def show(ctx):
+    florm.view("main", "Things", [florm.section("S", [florm.row("a")])], show=True)
+
+@florm.on("view_closed")
+def closed(ctx):
+    florm.status("closed " + ctx.view)
+
+florm.main()
+"#,
+        )
+        .unwrap();
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &dir);
+        let ctx = egui::Context::default();
+        let mut app = App::with_ctx(&ctx, Some(proj.clone()));
+        let _ = app.ext_items();
+        let wait = |app: &mut App, done: &dyn Fn(&App) -> bool| {
+            let t = Instant::now();
+            while !done(app) {
+                assert!(t.elapsed() < Duration::from_secs(10), "status: {:?}", app.status.as_ref().map(|s| s.text.clone()));
+                app.ext_frame(&ctx);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        let bottom = app.ext_view_entries(Place::Bottom);
+        assert_eq!(bottom.iter().map(|e| (e.glyph, e.title.as_str())).collect::<Vec<_>>(), [('◆', "Things")]);
+        assert!(app.ext_view_entries(Place::Top).is_empty());
+        // its symbol clicked: the command shows it in the bottom panel, no tab
+        app.ext_view_open(&bottom[0]);
+        let key = bottom[0].key;
+        wait(&mut app, &|a| a.bottom == Some(BottomTab::Ext(key)));
+        assert!(!app.docs.iter().any(|d| matches!(d.view, document::View::Ext(_))));
+        // the panel shows the terminal: the screen is closed, the extension told
+        app.bottom = Some(BottomTab::Terminal);
+        wait(&mut app, &|a| a.status.as_ref().is_some_and(|s| s.text == "closed main"));
+        assert!(app.ext.views.is_empty());
+        // moved to the top: kept in the settings, an icon tab once shown
+        app.ext_view_move(0, "main", Place::Top);
+        assert_eq!(app.settings.extension_views, ["X/main=top"]);
+        let top = app.ext_view_entries(Place::Top);
+        assert_eq!(top.len(), 1);
+        app.ext_view_open(&top[0]);
+        wait(&mut app, &|a| a.docs.get(a.active).is_some_and(|d| d.view == document::View::Ext(key)));
+        assert!(app.is_icon_view(document::View::Ext(key)));
         app.ext.host.stop_all();
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -41,7 +41,7 @@ def containers(run=run):
             c = json.loads(line)
         except ValueError:
             continue
-        labels = dict(kv.split("=", 1) for kv in (c.get("Labels") or "").split(",") if "=" in kv)
+        labels = parse_labels(c.get("Labels") or "")
         items.append({
             "name": c.get("Names", "").split(",")[0],
             "image": c.get("Image", ""),
@@ -50,10 +50,42 @@ def containers(run=run):
             "ports": c.get("Ports", ""),
             "project": labels.get("com.docker.compose.project", ""),
             "service": labels.get("com.docker.compose.service", ""),
+            "config_files": [f for f in labels.get("com.docker.compose.project.config_files", "").split(",") if f],
         })
     order = {"running": 0, "restarting": 1, "paused": 2}
     items.sort(key=lambda c: (order.get(c["state"], 3), c["project"], c["name"]))
     return items
+
+
+def parse_labels(text):
+    """The labels of `docker ps` ("a=1,b=x,y"): a piece without "=" belongs to the value before it
+    (the config files of compose are separated by commas too)."""
+    labels, last = {}, None
+    for piece in text.split(","):
+        if "=" in piece:
+            last, _, v = piece.partition("=")
+            labels[last] = v
+        elif last is not None:
+            labels[last] += "," + piece
+    return labels
+
+
+def project_name(file):
+    """The default project name compose gives the folder of `file`."""
+    name = os.path.basename(os.path.dirname(os.path.abspath(file))).lower()
+    return "".join(ch for ch in name if ch.isalnum() or ch in "-_")
+
+
+def of_compose(c, file):
+    """Container `c` belongs to the compose file `file`."""
+    if c["config_files"]:
+        return any(os.path.abspath(f) == os.path.abspath(file) for f in c["config_files"])
+    return bool(c["project"]) and c["project"] == project_name(file)
+
+
+def color(state):
+    """The color of a state on the screen."""
+    return {"running": "green", "paused": "yellow", "restarting": "yellow", "dead": "red"}.get(state, "gray")
 
 
 def symbol(state):

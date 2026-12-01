@@ -13,6 +13,14 @@
     florm.main()
 
 ctx: file, root (the project), language, selection (its text), line and col (from 1).
+
+A screen of its own, in a tab (rows with buttons; a button calls its @florm.action):
+
+    florm.view("main", "My screen", [florm.section("Items", [florm.row("a", buttons=[florm.button("Open", "open", "a")])])], show=True)
+
+    @florm.action("open")
+    def open_item(ctx, arg):             # ctx.view: the id of the screen
+        ...
 print() goes to Florm's Output panel. An exception is shown in the status bar, its trace in Output.
 """
 
@@ -25,10 +33,12 @@ import traceback
 __all__ = [
     "command", "on", "main", "status", "message", "output", "text", "replace_selection",
     "insert", "set_text", "open", "pick", "input", "run", "terminal", "Context",
+    "action", "view", "section", "row", "button",
 ]
 
 _commands = {}
 _events = {}
+_actions = {}
 _in = sys.stdin.buffer
 # the messages to Florm on a copy of stdout; print(), and the programs run without capturing
 # their output (subprocess, os.system), go to stderr, read by Florm into Output: they must not
@@ -62,6 +72,7 @@ class Context:
         self.selection = d.get("selection", "")
         self.line = d.get("line", 0)
         self.col = d.get("col", 0)
+        self.view = d.get("view")
         self.raw = d
 
     def __repr__(self):
@@ -136,8 +147,17 @@ def command(id):
     return wrap
 
 
+def action(name):
+    """The function of a button of a screen (florm.button(label, name, arg)): f(ctx, arg)."""
+    def wrap(f):
+        _actions[name] = f
+        return f
+    return wrap
+
+
 def on(event):
-    """A function called on an event of extension.toml (events = ["save", ...])."""
+    """A function called on an event of extension.toml (events = ["save", ...]); "view_closed"
+    (ctx.view: the screen whose tab was closed) needs no declaration."""
     def wrap(f):
         _events.setdefault(event, []).append(f)
         return f
@@ -207,6 +227,28 @@ def terminal(cmd):
     _request("terminal", {"cmd": cmd})
 
 
+def button(label, action, arg="", tip="", color=""):
+    """A button of a screen: calls @florm.action(action) with arg. color: green, red, yellow, gray."""
+    return {"label": label, "action": action, "arg": str(arg), "tip": tip, "color": color}
+
+
+def row(text, detail="", symbol="", color="", buttons=()):
+    """A row of a section: a symbol (colored), a text, a detail (grayed), its buttons on the right."""
+    return {"text": text, "detail": detail, "symbol": symbol, "color": color, "buttons": list(buttons)}
+
+
+def section(title, rows, empty="", buttons=()):
+    """A section of a screen: a title (its buttons beside it), its rows, `empty` when there is none."""
+    return {"title": title, "rows": list(rows), "empty": empty, "buttons": list(buttons)}
+
+
+def view(id, title, sections=(), toolbar=(), note="", note_color="", show=False):
+    """A screen of the extension, in a tab: shown (show=True opens it) or updated (it can be called
+    from a thread, e.g. to refresh it). False when its tab is not open and show is False."""
+    content = {"sections": list(sections), "toolbar": list(toolbar), "note": note, "note_color": note_color}
+    return bool(_request("view", {"id": id, "title": title, "content": content, "show": show}))
+
+
 # ------------------------------------------------------------------ the loop
 
 def _handle(msg):
@@ -225,6 +267,16 @@ def _handle(msg):
         elif method == "event":
             for f in _events.get(params.get("name"), []):
                 f(Context(params.get("context")))
+        elif method == "action":
+            f = _actions.get(params.get("action"))
+            if f is None:
+                raise FlormError(f"no function for the action {params.get('action')!r} (@florm.action)")
+            ctx = Context(params.get("context"))
+            ctx.view = params.get("view")
+            result = f(ctx, params.get("arg", ""))
+        elif method == "view_closed":
+            for f in _events.get("view_closed", []):
+                f(Context({"view": params.get("view")}))
         if rid is not None:
             _send({"jsonrpc": "2.0", "id": rid, "result": result if isinstance(result, (str, int, float, bool, list, dict)) else None})
     except Exception as e:

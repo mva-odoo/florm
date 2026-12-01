@@ -85,16 +85,21 @@ impl App {
                         } else {
                             // the name of the view
                             let (icon, title, note) = match cur {
-                                BottomTab::Debug => (icons::ViewIcon::Debug, t!("Débogueur", "Debugger"), match self.debug_status() {
+                                BottomTab::Debug => (icons::ViewIcon::Debug, t!("Débogueur", "Debugger").to_string(), match self.debug_status() {
                                     Some(true) => Some((t!("en pause", "paused").to_string(), warn())),
                                     Some(false) => Some((t!("en cours", "running").to_string(), ok())),
                                     None => None,
                                 }),
                                 BottomTab::Problems => {
                                     let nd: usize = self.docs.iter().map(|d| d.diagnostics.len()).sum();
-                                    (icons::ViewIcon::Problems, t!("Problèmes", "Problems"), (nd > 0).then(|| (nd.to_string(), warn())))
+                                    (icons::ViewIcon::Problems, t!("Problèmes", "Problems").to_string(), (nd > 0).then(|| (nd.to_string(), warn())))
                                 }
-                                _ => (icons::ViewIcon::Output, t!("Sortie", "Output"), None),
+                                BottomTab::Ext(key) => {
+                                    let glyph = self.ext_view_entries(super::super::extensions::Place::Bottom).into_iter().find(|e| e.key == key).map_or('◆', |e| e.glyph);
+                                    let title = self.ext.views.get(&key).map(|v| v.title.clone()).unwrap_or_default();
+                                    (icons::ViewIcon::Glyph(glyph), title, None)
+                                }
+                                _ => (icons::ViewIcon::Output, t!("Sortie", "Output").to_string(), None),
                             };
                             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -151,6 +156,7 @@ impl App {
                             let shell = self.term_shell();
                             self.term.ui(ui, shell.as_deref(), self.hl.colors, self.hl.is_light());
                         }
+                        Some(BottomTab::Ext(key)) => self.ext_view_ui(ui, key),
                         Some(BottomTab::Output) => {
                             // only the lines in sight are laid out (up to 5000 kept)
                             let row_h = ui.text_style_height(&egui::TextStyle::Monospace);

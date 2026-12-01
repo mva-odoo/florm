@@ -612,6 +612,29 @@ command of a Python extension (only once, ~30 MB).
   `replace_selection`, `insert`, `set_text` (undone by Ctrl+Z), `open(path, line)`,
   `pick(list, title)` (the index chosen, None on Esc), `input(title)`, `run("save")` (a command of
   Florm, the identifiers of `[keys]`), `terminal("make test")`.
+- A **screen** of its own, in a tab: sections of rows (a colored symbol, a text, a detail) with their
+  buttons. `view(id, title, sections, toolbar, show=True)` opens it, the same call without `show`
+  updates it (from a thread too, to refresh it); each button calls its `@florm.action(name)` function
+  with its argument, and `@florm.on("view_closed")` says it was closed:
+  ```python
+  florm.view("main", "My things", [florm.section("Things", [
+      florm.row("a", "the detail", "●", "green", [florm.button("Open", "open", "a")])])], show=True)
+
+  @florm.action("open")
+  def open_thing(ctx, arg):      # arg == "a"; ctx.view == "main"
+      ...
+  ```
+  Declared in `extension.toml`, the screen has its **symbol** among the views: at the top, beside Git
+  and Claude (a whole page), or at the bottom, beside the terminal. A click on the symbol runs its
+  command. **Preferences → Extensions**: « at the top » / « at the bottom » for each screen.
+  ```toml
+  [[view]]
+  id = "main"
+  title = "My things"
+  symbol = "◆"
+  command = "show"               # a command of [[command]], which calls view(…, show=True)
+  place = "top"                  # or "bottom"
+  ```
 - In another language: Florm talks to it in JSON-RPC on its input and output, like to a language
   server (`Content-Length` header); the methods are those of `florm.py`.
 
@@ -623,7 +646,14 @@ into your folders, **Update** when the catalogue has another version (the state 
 stays), **Uninstall** removes. An extension that does not come from Florm asks to confirm: it will
 run with your rights. **⟳ Update the catalogues** fetches them again.
 
-**The Docker extension** (in Florm's catalogue, it needs `docker`): « **Docker: containers…** »
+**The Docker extension** (in Florm's catalogue, it needs `docker`): « **Docker: screen (containers
+and compose)** » (palette), or the 🐳 beside Git (at the bottom beside the terminal if you prefer:
+Preferences → Extensions), opens the Docker screen, refreshed by itself every 3 s. At the top, the services
+of the project's `compose.yml` (● running, ○ stopped or not created), with **▶ up -d**, **■ down**,
+build, pull and the logs of all; on each service: **Logs**, **Shell**, ⟳ restart, ■ stop or ▶ start.
+Below, the other containers: Logs, Shell, ⟳, ■ / ▶, **{ }** inspect (the JSON in a tab), **✕** remove
+(after a confirmation). Logs, shells and up / down / build / pull open in Florm's terminal; start,
+stop and restart run without a terminal (« … » on the row meanwhile). « **Docker: containers…** »
 (palette) lists every container, the running ones first (● running, ○ stopped, with their compose
 project and service), then what to do with it: follow its **logs** or open a **shell** in it (in
 Florm's terminal), start, stop, restart, remove (after a confirmation), inspect (the JSON opens in a

@@ -5,10 +5,11 @@
 //! Python library (`florm.py`, on the PYTHONPATH of the extensions) makes one a few lines.
 //!
 //! Florm → extension: `initialize` (request), `command` {id, context} (request, answered when
-//! done), `event` {name, context} (notification).
+//! done), `event` {name, context} (notification), `action` {view, action, arg, context} (a button
+//! of its screen, request), `view_closed` {view} (notification).
 //! Extension → Florm: `status`, `message`, `output`, `editor/text`, `editor/replace_selection`,
-//! `editor/insert`, `editor/set_text`, `open`, `pick`, `input`, `run`, `terminal` (see
-//! `app/extensions.rs`).
+//! `editor/insert`, `editor/set_text`, `open`, `pick`, `input`, `run`, `terminal`, `view` (its
+//! screen in a tab) (see `app/extensions.rs`, `app/extensions/view.rs`).
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -29,6 +30,23 @@ pub struct ExtCommand {
     pub key: String,
 }
 
+/// A screen of the extension (`[[view]]`): its symbol among the views, at the top (a page of its
+/// own, beside Git) or at the bottom (beside the terminal).
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct ViewDecl {
+    /// The id given to `view` by the extension.
+    pub id: String,
+    pub title: String,
+    /// One character ("🐳", "◆").
+    #[serde(default)]
+    pub symbol: String,
+    /// The command that shows it (an id of its [[command]]).
+    pub command: String,
+    /// "top" (default) or "bottom"; the user chooses in the preferences.
+    #[serde(default)]
+    pub place: String,
+}
+
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Manifest {
     pub name: String,
@@ -41,6 +59,8 @@ pub struct Manifest {
     /// open, save, close, focus.
     #[serde(default)]
     pub events: Vec<String>,
+    #[serde(default, rename = "view")]
+    pub views: Vec<ViewDecl>,
     #[serde(default)]
     pub version: String,
     #[serde(skip)]

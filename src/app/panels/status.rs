@@ -469,6 +469,14 @@ impl App {
             (BottomTab::Terminal, icons::ViewIcon::Terminal, format!("Terminal{}", keys(Cmd::ToggleTerminal)), Cmd::ToggleTerminal, None, None),
         ];
         ui.spacing_mut().item_spacing.x = 0.0;
+        // the screens of the extensions put at the bottom, at the left of the terminal
+        let exts = self.ext_view_entries(super::super::extensions::Place::Bottom);
+        let mut open_ext = None;
+        let tabs: Vec<_> = tabs
+            .into_iter()
+            .map(|(tab, icon, tip, cmd, color, note)| (tab, icon, tip, Some(cmd), color, note))
+            .chain(exts.iter().map(|e| (BottomTab::Ext(e.key), icons::ViewIcon::Glyph(e.glyph), e.title.clone(), None, None, None)))
+            .collect();
         for (k, (tab, icon, tip, cmd, color, note)) in tabs.into_iter().enumerate() {
             let shown = self.bottom == Some(tab);
             let color = color.unwrap_or(if shown { accent } else { muted });
@@ -497,10 +505,15 @@ impl App {
             if r.on_hover_text(tip).clicked() {
                 if shown {
                     self.bottom = None;
-                } else {
+                } else if let Some(cmd) = cmd {
                     self.pending.push(cmd);
+                } else {
+                    open_ext = exts.iter().position(|e| BottomTab::Ext(e.key) == tab);
                 }
             }
+        }
+        if let Some(i) = open_ext {
+            self.ext_view_open(&exts[i]);
         }
         ui.spacing_mut().item_spacing.x = 8.0;
         ui.add_space(6.0);

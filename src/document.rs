@@ -323,6 +323,8 @@ pub enum View {
     Settings,
     /// The history of lines, of a file, a search in the commits or the reflog.
     History,
+    /// A screen of an extension (its key in `ExtUi::views`).
+    Ext(u64),
 }
 
 /// Files shown as images rather than text.

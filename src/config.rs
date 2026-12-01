@@ -66,6 +66,8 @@ pub struct Settings {
     pub tree_sitter_off: Vec<String>,
     /// Extensions turned off (their names).
     pub extensions_off: Vec<String>,
+    /// Where the screens of the extensions go, when the user chose: "Docker/docker=bottom".
+    pub extension_views: Vec<String>,
     /// Catalogue repositories of extensions and packs ("owner/repo" or a git address).
     pub extension_catalogs: Vec<String>,
     /// The toolbar of formatting buttons above a Markdown source (the source stays editable).
@@ -314,6 +316,7 @@ impl Default for Settings {
             packs_ignored: Vec::new(),
             tree_sitter_off: Vec::new(),
             extensions_off: Vec::new(),
+            extension_views: Vec::new(),
             extension_catalogs: Vec::new(),
             markdown_toolbar: true,
             tree_git_info: true,

@@ -187,6 +187,10 @@ impl App {
                 crate::app::work_panel(ui).show(ui, |ui| self.line_history_ui(ui));
                 None
             }
+            document::View::Ext(key) => {
+                crate::app::work_panel(ui).show(ui, |ui| self.ext_view_ui(ui, key));
+                None
+            }
             document::View::Help => {
                 let (key, text) = if crate::i18n::en() {
                     ("guide_en", include_str!("../../assets/guide.en.md"))
@@ -824,6 +828,9 @@ impl App {
         self.debug_keep_breakpoints(&d);
         if d.view == document::View::History {
             self.line_history = None;
+        }
+        if let document::View::Ext(key) = d.view {
+            self.ext_view_closed(key);
         }
         // a terminal sent back to the bottom panel keeps running
         if let document::View::Terminal(id) = d.view.clone() {

@@ -471,6 +471,8 @@ pub enum ViewIcon {
     Problems,
     Output,
     Debug,
+    /// The symbol of a screen of an extension.
+    Glyph(char),
 }
 
 /// Claude's color (its asterisk), whatever the theme.
@@ -480,6 +482,9 @@ pub const CLAUDE: Color32 = Color32::from_rgb(0xd9, 0x77, 0x57);
 pub fn paint_view(painter: &Painter, center: Pos2, icon: ViewIcon, color: Color32) {
     let st = Stroke::new(1.4_f32, color);
     match icon {
+        ViewIcon::Glyph(c) => {
+            painter.text(center, Align2::CENTER_CENTER, c, FontId::proportional(15.0), color);
+        }
         ViewIcon::Search => paint_search(painter, center, color),
         ViewIcon::Terminal => paint_terminal(painter, center, color),
         ViewIcon::Claude => {

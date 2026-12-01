@@ -80,6 +80,7 @@ impl App {
                                 icon_act = Some(match (t.view, t.shown) {
                                     (Some(v), true) => IconAct::Leave(v),
                                     (None, true) => IconAct::HideBottom,
+                                    _ if t.ext.is_some() => IconAct::Ext(k),
                                     _ => IconAct::Cmd(t.cmd),
                                 });
                             }
@@ -163,7 +164,7 @@ impl App {
                         // side by side, as in Zed
                         ui.spacing_mut().item_spacing.x = 0.0;
                         for (i, d) in self.docs.iter().enumerate() {
-                            if pane.is_some_and(|p| p != d.pane) || crate::app::icon_view(d.view) {
+                            if pane.is_some_and(|p| p != d.pane) || self.is_icon_view(d.view) {
                                 continue;
                             }
                             let shown = match pane {
@@ -240,6 +241,11 @@ impl App {
             Some(IconAct::Leave(v)) => self.leave_tab(v),
             Some(IconAct::HideBottom) => self.bottom = None,
             Some(IconAct::Cmd(c)) => self.pending.push(c),
+            Some(IconAct::Ext(k)) => {
+                if let Some(e) = icon_tabs.into_iter().nth(k).and_then(|t| t.ext) {
+                    self.ext_view_open(&e);
+                }
+            }
             None => {}
         }
         if let Some(i) = close {
@@ -305,6 +311,8 @@ struct IconTab {
     shown: bool,
     color: Color32,
     tip: String,
+    /// A screen of an extension: what a click opens.
+    ext: Option<super::super::extensions::view::ViewEntry>,
 }
 
 /// What a click on an icon tab asks.
@@ -313,6 +321,8 @@ enum IconAct {
     Leave(crate::document::View),
     HideBottom,
     Cmd(Cmd),
+    /// The screen of an extension (its index among the icon tabs).
+    Ext(usize),
 }
 
 impl App {
@@ -349,7 +359,14 @@ impl App {
             if view == View::Settings {
                 tip.push_str(t!("\nClic droit : Langages (outils, tree-sitter), Extensions", "\nRight click: Languages (tools, tree-sitter), Extensions"));
             }
-            v.push(IconTab { icon, view: Some(view), cmd, shown, color: tint.unwrap_or(if shown { accent } else { muted }), tip });
+            v.push(IconTab { icon, view: Some(view), cmd, shown, color: tint.unwrap_or(if shown { accent } else { muted }), tip, ext: None });
+        }
+        // the screens of the extensions put at the top
+        for e in self.ext_view_entries(super::super::extensions::Place::Top) {
+            let view = View::Ext(e.key);
+            let shown = active_view == Some(view);
+            let icon = icons::ViewIcon::Glyph(e.glyph);
+            v.push(IconTab { icon, view: Some(view), cmd: Cmd::OpenSettings, shown, color: if shown { accent } else { muted }, tip: e.title.clone(), ext: Some(e) });
         }
         v
     }

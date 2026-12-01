@@ -239,6 +239,8 @@ enum BottomTab {
     Terminal,
     Output,
     Debug,
+    /// A screen of an extension (its key in `ExtUi::views`).
+    Ext(u64),
 }
 
 impl BottomTab {
@@ -281,6 +283,7 @@ impl BottomTab {
             BottomTab::Terminal => Cmd::ToggleTerminal,
             BottomTab::Output => Cmd::ShowOutput,
             BottomTab::Debug => Cmd::DebugShow,
+            BottomTab::Ext(_) => Cmd::TogglePanel,
         }
     }
 }
@@ -1867,7 +1870,7 @@ fn doc_tab(d: &Document) -> (TabIcon<'_>, String) {
         View::Git | View::History => Some(ViewIcon::Git),
         View::Settings => Some(ViewIcon::Settings),
         View::Claude => Some(ViewIcon::Claude),
-        View::Text | View::Image | View::Preview(_) => None,
+        View::Text | View::Image | View::Preview(_) | View::Ext(_) => None,
     };
     let title = d.title();
     match view {
@@ -1930,6 +1933,16 @@ fn icon_tab(ui: &mut egui::Ui, icon: icons::ViewIcon, active: bool, first: bool,
 /// The views shown as icon tabs: no tab of their own with a title in the strip.
 fn icon_view(v: document::View) -> bool {
     matches!(v, document::View::Settings | document::View::Claude | document::View::Git | document::View::PullRequests | document::View::Search)
+}
+
+impl App {
+    /// `v` is shown as an icon tab (the views above, the screens of extensions put at the top).
+    fn is_icon_view(&self, v: document::View) -> bool {
+        match v {
+            document::View::Ext(key) => self.ext.views.get(&key).is_some_and(|e| e.place == extensions::Place::Top),
+            _ => icon_view(v),
+        }
+    }
 }
 
 fn tab_widget(
