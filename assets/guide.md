@@ -779,7 +779,12 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   confie : **Florm tape la commande dans le terminal du panneau du bas**, sans la lancer ; tu la
   relis et tu appuies sur **Entrée** (ou tu l'effaces). Elle est tapée dans le dossier de Claude, et
   quand elle se termine, Florm dit à Claude si elle a réussi, avec les dernières lignes du terminal :
-  il continue sans que tu aies à le lui écrire. Linux : paquets
+  il continue sans que tu aies à le lui écrire. Pour **lire GitHub** (« que penses-tu de la PR 123 ? »),
+  Claude n'a pas besoin de toi : il lance `florm-gh pr diff 123`, `florm-gh pr view 123 --comments`,
+  `florm-gh run view … --log-failed`…, et Florm lance `gh` avec ton compte, hors du bac à sable, puis lui
+  donne le résultat. Seule la lecture passe (voir une PR, son diff, ses commentaires, les issues, les tests
+  de la CI, l'API en GET) : ton jeton ne lui est jamais donné, et pour commenter ou fusionner, la commande
+  est tapée dans ton terminal comme les autres. Linux : paquets
   `bubblewrap` et `socat` ; macOS : intégré (Seatbelt) ; Windows : non disponible. Désactivé,
   il n'y a aucun bac à sable, même si tes réglages de Claude Code en activent un. Le changer ne
   demande pas de redémarrer Florm : les conversations ouvertes repartent avec le nouveau réglage

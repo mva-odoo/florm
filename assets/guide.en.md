@@ -753,7 +753,12 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   `ssh`, `gh pr create`…), Claude hands over to you: **Florm types
   the command in the terminal of the bottom panel**, without running it; you check it and press
   **Enter** (or erase it). It is typed in Claude's folder, and when it ends, Florm tells Claude whether
-  it succeeded, with the last lines of the terminal: it goes on without you having to write it. Linux: `bubblewrap` and `socat` packages;
+  it succeeded, with the last lines of the terminal: it goes on without you having to write it. To **read GitHub**
+  (« what do you think of PR 123? »), Claude does not need you: it runs `florm-gh pr diff 123`,
+  `florm-gh pr view 123 --comments`, `florm-gh run view … --log-failed`…, and Florm runs `gh` with your
+  account, outside the sandbox, then gives it the result. Only reading goes through (a PR, its diff, its
+  comments, the issues, the CI runs, the API with GET): your token is never given to it, and to comment or
+  merge, the command is typed in your terminal like the others. Linux: `bubblewrap` and `socat` packages;
   macOS: built in (Seatbelt); Windows: not available. Off, there is no sandbox,
   even if your settings of Claude Code turn one on. Changing it needs no restart of Florm: the open
   conversations start again with the new setting (those at work, once they are done). On,

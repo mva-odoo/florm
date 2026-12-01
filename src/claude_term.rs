@@ -131,6 +131,183 @@ pub fn handed_over(command: &str) -> Option<&str> {
     })
 }
 
+/// What Claude runs to read GitHub with the user's `gh` (see `gh_read`).
+pub const GH_READ: &str = "florm-gh";
+
+/// `florm-gh <args of gh> [| …]`, split: the words of gh, and what follows them for the shell (a
+/// pipe, `; …`, a redirection). An error when it is not that, or when a word needs the shell
+/// (`$…`, `` `…` ``: Florm runs gh itself, without a shell).
+fn gh_words(command: &str) -> Result<(Vec<String>, String), String> {
+    let c = command.trim_start();
+    let Some(rest) = c.strip_prefix(GH_READ).filter(|r| r.is_empty() || r.starts_with(char::is_whitespace)) else {
+        return Err(String::new());
+    };
+    let mut words = Vec::new();
+    let mut word = String::new();
+    // a word started (`''` is one, empty), and quoted (`2` before `>` is a word then)
+    let (mut started, mut quoted) = (false, false);
+    let mut it = rest.char_indices().peekable();
+    let mut tail = "";
+    while let Some((i, ch)) = it.next() {
+        match ch {
+            '\'' => {
+                started = true;
+                quoted = true;
+                loop {
+                    match it.next() {
+                        Some((_, '\'')) => break,
+                        Some((_, c)) => word.push(c),
+                        None => return Err("unterminated quote".into()),
+                    }
+                }
+            }
+            '"' => {
+                started = true;
+                quoted = true;
+                loop {
+                    match it.next() {
+                        Some((_, '"')) => break,
+                        Some((_, '\\')) => match it.next() {
+                            Some((_, c)) if "\\\"$`".contains(c) => word.push(c),
+                            Some((_, c)) => {
+                                word.push('\\');
+                                word.push(c);
+                            }
+                            None => return Err("unterminated quote".into()),
+                        },
+                        Some((_, '$' | '`')) => return Err("no variables nor `$(…)` in the arguments of florm-gh".into()),
+                        Some((_, c)) => word.push(c),
+                        None => return Err("unterminated quote".into()),
+                    }
+                }
+            }
+            '\\' => {
+                started = true;
+                if let Some((_, c)) = it.next() {
+                    word.push(c);
+                }
+            }
+            '$' | '`' => return Err("no variables nor `$(…)` in the arguments of florm-gh".into()),
+            '|' | ';' | '&' | '>' | '<' | '\n' | '(' | ')' => {
+                // `2>/dev/null`: the number belongs to the redirection
+                let fd = matches!(ch, '>' | '<') && started && !quoted && word.chars().all(|c| c.is_ascii_digit());
+                tail = &rest[if fd { i - word.len() } else { i }..];
+                if fd {
+                    started = false;
+                }
+                break;
+            }
+            c if c.is_whitespace() => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                }
+                started = false;
+                quoted = false;
+            }
+            c => {
+                started = true;
+                word.push(c);
+            }
+        }
+    }
+    if started {
+        words.push(word);
+    }
+    Ok((words, tail.trim().to_string()))
+}
+
+/// Why gh with `args` would not only read (None: it only reads). Only what shows pull requests,
+/// issues, the runs of the CI, repositories and releases, and the GET of the API, is let through.
+fn gh_not_read_only(args: &[String]) -> Option<String> {
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    if a.iter().any(|w| matches!(*w, "-w" | "--web")) {
+        return Some("--web opens a browser".into());
+    }
+    let read = match a.first().copied() {
+        Some("status") => true,
+        Some("pr") => matches!(a.get(1).copied(), Some("view" | "diff" | "list" | "checks" | "status")),
+        Some("issue") => matches!(a.get(1).copied(), Some("view" | "list" | "status")),
+        Some("run" | "workflow" | "repo" | "release") => matches!(a.get(1).copied(), Some("view" | "list")),
+        Some("search") => matches!(a.get(1).copied(), Some("prs" | "issues" | "repos" | "commits" | "code")),
+        Some("api") => {
+            // gh sends a POST as soon as there are fields, unless the method says GET
+            let mut method = None;
+            let (mut fields, mut input, mut graphql) = (false, false, false);
+            let mut i = 1;
+            while i < a.len() {
+                let w = a[i];
+                let value = |i: usize| a.get(i + 1).copied().unwrap_or("");
+                if w == "-X" || w == "--method" {
+                    method = Some(value(i).to_string());
+                    i += 1;
+                } else if let Some(m) = w.strip_prefix("--method=").or_else(|| w.strip_prefix("-X")) {
+                    method = Some(m.to_string());
+                } else if w == "-F" || w == "--field" || (w.starts_with("-F") && w.len() > 2) || w.starts_with("--field=") {
+                    // a typed field reads a file of the disk (`-F key=@file`), outside the sandbox
+                    return Some("-F / --field can read a file (`=@file`): use -f / --raw-field".into());
+                } else if matches!(w, "-f" | "--raw-field") {
+                    fields = true;
+                    i += 1;
+                } else if w.starts_with("--raw-field=") || (w.len() > 2 && w.starts_with("-f")) {
+                    fields = true;
+                } else if w == "--input" || w.starts_with("--input=") {
+                    input = true;
+                } else if matches!(w, "-H" | "--header" | "-q" | "--jq" | "-t" | "--template" | "--hostname" | "--cache" | "-p" | "--preview") {
+                    i += 1;
+                } else if !w.starts_with('-') && w.trim_start_matches('/') == "graphql" {
+                    graphql = true;
+                }
+                i += 1;
+            }
+            let get = method.as_deref().map_or(!fields, |m| m.eq_ignore_ascii_case("GET"));
+            if graphql {
+                return Some("graphql can change things (mutations): use the REST endpoints".into());
+            }
+            get && !input
+        }
+        _ => false,
+    };
+    (!read).then(|| format!("`gh {}` does not only read", a.iter().take(2).copied().collect::<Vec<_>>().join(" ")))
+}
+
+/// `florm-gh <args>`, from the hook (outside the sandbox): gh run with the user's account if it
+/// only reads, its output kept in a file next to `file` that the call of Claude, rewritten, shows
+/// (`cat`, then what followed: a pipe…). The new command and whether something followed, or why
+/// not (for Claude; empty: not a call of florm-gh).
+fn gh_read(file: &Path, command: &str, cwd: &str) -> Result<(String, bool), String> {
+    let (args, tail) = gh_words(command)?;
+    if args.is_empty() {
+        return Err("florm-gh: the arguments of gh are missing (e.g. `florm-gh pr view 123`)".into());
+    }
+    if let Some(why) = gh_not_read_only(&args) {
+        return Err(format!("florm-gh only reads ({why}). To change something on GitHub, hand the command to the user: `{HAND_OVER} gh …`."));
+    }
+    let mut c = crate::os::command("gh");
+    c.args(&args).env("GH_PROMPT_DISABLED", "1").env("NO_COLOR", "1").stdin(std::process::Stdio::null());
+    if !cwd.is_empty() && Path::new(cwd).is_dir() {
+        c.current_dir(cwd);
+    }
+    let out = c.output().map_err(|e| format!("florm-gh: gh cannot be run ({e}); is it installed?"))?;
+    // the outputs of the hour before go (one file a call: Claude may run several at once)
+    let dir = file.parent().unwrap_or(Path::new("."));
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.contains(".gh-") && n.ends_with(".txt") && e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < old) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let saved = file.with_extension(format!("gh-{nanos}-{}.txt", std::process::id()));
+    let mut text = out.stdout;
+    text.extend_from_slice(&out.stderr);
+    std::fs::write(&saved, text).map_err(|e| format!("florm-gh: {e}"))?;
+    let cat = format!("cat {}", Shell::Posix.quote(&saved.display().to_string()));
+    Ok(if tail.is_empty() { (format!("{cat}; exit {}", out.status.code().unwrap_or(1)), false) } else { (format!("{cat} {tail}"), true) })
+}
+
 /// The file of conversation `key` (its state), and the settings given to its `claude`.
 pub fn files(key: u64) -> (PathBuf, PathBuf) {
     let d = dir();
@@ -209,7 +386,8 @@ pub fn settings(exe: &Path, file: &Path, sandbox: bool, hidden: &[String]) -> Va
             // the files it changes: reloaded at once in Florm, listed beside the conversation
             "PostToolUse": [{ "matcher": "Edit|MultiEdit|Write|NotebookEdit", "hooks": [{ "type": "command", "command": format!("\"{exe}\" {HOOK_FLAG} \"{file}\" edit") }] }],
             // `florm-terminal <command>`: given to the user in Florm's terminal, not run here
-            "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": format!("\"{exe}\" {HOOK_FLAG} \"{file}\" run") }] }],
+            // `florm-gh <args>`: gh run here with the user's account, when it only reads
+            "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": format!("\"{exe}\" {HOOK_FLAG} \"{file}\" run{}", if sandbox { " sandbox" } else { "" }), "timeout": 600 }] }],
         },
         "statusLine": { "type": "command", "command": format!("\"{exe}\" {STATUS_FLAG} \"{file}\"") },
     });
@@ -267,9 +445,27 @@ fn stdin_json() -> Value {
 /// A hook: `what` happened (its event from Claude Code on stdin). `start`: its session (at the
 /// start, after /clear); `edit`: a file changed, appended to `files_of`; the others its state,
 /// what it waits for, and its first message kept as the title.
-pub fn hook(file: &Path, what: &str) {
+pub fn hook(file: &Path, what: &str, sandboxed: bool) {
     let event = stdin_json();
     if what == "run" {
+        let input = &event["tool_input"];
+        let command = input["command"].as_str().unwrap_or("");
+        match gh_read(file, command, event["cwd"].as_str().unwrap_or("")) {
+            Ok((new, tail)) => {
+                let mut input = input.clone();
+                input["command"] = json!(new);
+                // the call runs as Claude wrote it after `cat` (a pipe…): let through in the
+                // sandbox, else asked like any command
+                let decision = if sandboxed || !tail { "allow" } else { "ask" };
+                println!("{}", json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": "florm-gh: gh run by Florm (read only)", "updatedInput": input } }));
+                return;
+            }
+            Err(why) if !why.is_empty() => {
+                eprintln!("{why}");
+                std::process::exit(2);
+            }
+            Err(_) => {}
+        }
         // a Bash call of Claude: `florm-terminal <command>` is written for Florm, which types it
         // in the user's terminal, and the call is stopped (exit 2: its reason goes to Claude)
         if let Some(cmd) = handed_over(event["tool_input"]["command"].as_str().unwrap_or("")) {
@@ -430,7 +626,7 @@ pub fn status(file: &Path) {
 pub fn run_flag(args: &[String]) -> bool {
     match (args.get(1).map(String::as_str), args.get(2)) {
         (Some(HOOK_FLAG), Some(file)) => {
-            hook(Path::new(file), args.get(3).map_or("", String::as_str));
+            hook(Path::new(file), args.get(3).map_or("", String::as_str), args.get(4).is_some_and(|a| a == "sandbox"));
             true
         }
         (Some(STATUS_FLAG), Some(file)) => {
@@ -480,7 +676,7 @@ mod tests {
         // off is said too: the user's own settings cannot turn it back on
         assert!(settings(Path::new("/opt/florm"), &f, false, &[]).to_string().contains(r#""sandbox":{"enabled":false}"#));
         let s = settings(Path::new("/opt/florm"), &f, true, &["/home/u/.claude-perso/.credentials.json".to_string()]).to_string();
-        assert!(s.contains(r#"\"/opt/florm\" --claude-hook"#) && s.contains("UserPromptSubmit") && s.contains("SessionStart") && s.contains("SessionEnd") && s.contains(r#""matcher":"Edit|MultiEdit|Write|NotebookEdit""#) && s.contains("statusLine") && s.contains(r#""allowUnsandboxedCommands":false,"enabled":true"#) && s.contains(r#""denyRead":["~/.ssh","~/.gnupg","~/.config/gh""#) && s.contains("Read(~/.ssh/**)") && s.contains("Read(~/.config/gh/**)") && s.contains("/home/u/.claude-perso/.credentials.json") && s.contains(r#""matcher":"Bash""#), "{s}");
+        assert!(s.contains(r#"\"/opt/florm\" --claude-hook"#) && s.contains("UserPromptSubmit") && s.contains("SessionStart") && s.contains("SessionEnd") && s.contains(r#""matcher":"Edit|MultiEdit|Write|NotebookEdit""#) && s.contains("statusLine") && s.contains(r#""allowUnsandboxedCommands":false,"enabled":true"#) && s.contains(r#""denyRead":["~/.ssh","~/.gnupg","~/.config/gh""#) && s.contains("Read(~/.ssh/**)") && s.contains("Read(~/.config/gh/**)") && s.contains("/home/u/.claude-perso/.credentials.json") && s.contains(r#""matcher":"Bash""#) && s.contains(r#"run sandbox"#), "{s}");
         assert!(!settings(Path::new("/opt/florm"), &f, false, &[]).to_string().contains(".ssh"));
         // `florm-terminal <command>`: the command handed over, quotes taken off; others: none
         assert_eq!(handed_over("florm-terminal git push origin main"), Some("git push origin main"));
@@ -540,6 +736,55 @@ mod tests {
         on_event(&f, "end", &json!({"session_id": "s1"}));
         assert_eq!(read(&f).state, "ended");
         let _ = (std::fs::remove_file(&f), std::fs::remove_file(files_of(&f)));
+    }
+
+    /// `florm-gh`: the words of gh (quotes as the shell reads them), what follows for the shell,
+    /// and only what reads let through.
+    #[test]
+    fn florm_gh_only_reads() {
+        let w = |c: &str| gh_words(c).map(|(w, t)| (w.join("|"), t));
+        assert_eq!(w("florm-gh pr view 12 --comments"), Ok(("pr|view|12|--comments".into(), String::new())));
+        assert_eq!(w(r#"florm-gh api 'repos/o/r/pulls?per_page=5' -q ".[].title" | head -3"#), Ok(("api|repos/o/r/pulls?per_page=5|-q|.[].title".into(), "| head -3".into())));
+        assert_eq!(w("florm-gh pr diff 12 2>/dev/null; echo"), Ok(("pr|diff|12".into(), "2>/dev/null; echo".into())));
+        assert_eq!(w("florm-gh pr list --search ''"), Ok(("pr|list|--search|".into(), String::new())));
+        assert_eq!(w("florm-ghx pr view"), Err(String::new()));
+        assert_eq!(w("gh pr view"), Err(String::new()));
+        assert!(w("florm-gh pr view $N").is_err() && w(r#"florm-gh pr view "$(id)""#).is_err() && w("florm-gh pr view 'x").is_err());
+        let ro = |c: &str| gh_not_read_only(&gh_words(c).unwrap().0).is_none();
+        for c in [
+            "florm-gh pr view 12 --comments",
+            "florm-gh pr diff 12",
+            "florm-gh pr checks 12",
+            "florm-gh run view 4 --log-failed",
+            "florm-gh issue list -R o/r",
+            "florm-gh api repos/o/r/pulls/12/comments --paginate",
+            "florm-gh api -X GET search/issues -f q=bug",
+            "florm-gh api -X GET search/issues --raw-field=q=@x",
+            "florm-gh api --method=get repos/o/r",
+        ] {
+            assert!(ro(c), "{c}");
+        }
+        for c in [
+            "florm-gh pr merge 12",
+            "florm-gh pr comment 12 -b hi",
+            "florm-gh pr checkout 12",
+            "florm-gh pr view 12 --web",
+            "florm-gh auth token",
+            "florm-gh repo delete o/r",
+            "florm-gh api repos/o/r/issues -f title=x",
+            "florm-gh api -X DELETE repos/o/r",
+            "florm-gh api -XPATCH repos/o/r",
+            "florm-gh api repos/o/r/issues --input body.json",
+            "florm-gh api graphql -F query=@q.graphql",
+            // a typed field reads a file outside the sandbox, even with GET
+            "florm-gh api -X GET search/issues -F q=@/home/u/.ssh/id_ed25519",
+            "florm-gh api -X GET search/issues -Fq=@x",
+            "florm-gh api -X GET search/issues --field=q=@x",
+            "florm-gh secret list",
+            "florm-gh",
+        ] {
+            assert!(!ro(c), "{c}");
+        }
     }
 
     #[test]
