@@ -361,8 +361,24 @@ pub(super) fn remote_viewer() -> egui_commonmark::CommonMarkViewer<'static> {
 /// A text from elsewhere ready for `remote_viewer`: its addresses made links (`autolink`), and
 /// only its http(s) images kept (an image `![](file:///dev/zero)` would be read from the disk
 /// without end; on Windows `\\host\share\a.png` would connect to that machine).
+/// Kept for each text: the comments of a pull request are shown at each frame, parsed again
+/// each time they took milliseconds per frame on a long conversation.
 pub(super) fn remote(text: &str) -> String {
-    rewrite_images(&autolink(text), |dest| crate::os::web_url(dest).map(|_| dest.to_string()))
+    use std::cell::RefCell;
+    thread_local!(static DONE: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new()));
+    if let Some(r) = DONE.with(|d| d.borrow().get(text).cloned()) {
+        return r;
+    }
+    let r = rewrite_images(&autolink(text), |dest| crate::os::web_url(dest).map(|_| dest.to_string()));
+    DONE.with(|d| {
+        let mut d = d.borrow_mut();
+        // the texts of a few pull requests: started again past that
+        if d.len() > 1000 {
+            d.clear();
+        }
+        d.insert(text.to_string(), r.clone());
+    });
+    r
 }
 
 /// The options egui_commonmark parses with (its `parser_options`, not exported).
@@ -510,11 +526,31 @@ pub(super) fn autolink(text: &str) -> String {
 
 /// `hl`: to color the code blocks (None: plain).
 pub(super) fn markdown(ui: &mut egui::Ui, cache: &mut egui_commonmark::CommonMarkCache, hl: Option<&Highlighting>, text: &str) {
-    for (k, part) in blocks(text).into_iter().enumerate() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    // cut and prepared once for each text (drawn at each frame)
+    thread_local!(static PARTS: RefCell<HashMap<String, Rc<Vec<MdPart>>>> = RefCell::new(HashMap::new()));
+    let parts = PARTS.with(|p| p.borrow().get(text).cloned()).unwrap_or_else(|| {
+        let parts: Rc<Vec<MdPart>> = Rc::new(
+            blocks(text).into_iter().map(|part| match part {
+                MdPart::Text(t) => MdPart::Text(remote(&html_text(&t))),
+                p => p,
+            }).collect(),
+        );
+        PARTS.with(|p| {
+            let mut p = p.borrow_mut();
+            if p.len() > 200 {
+                p.clear();
+            }
+            p.insert(text.to_string(), parts.clone());
+        });
+        parts
+    });
+    for (k, part) in parts.iter().enumerate() {
         match part {
             // an id of its own: the viewer names what it draws from its place in the text it is given
             MdPart::Text(t) => {
-                ui.push_id(k, |ui| remote_viewer().show(ui, cache, &remote(&html_text(&t))));
+                ui.push_id(k, |ui| remote_viewer().show(ui, cache, t));
             }
             MdPart::Table { header, rows } => {
                 ui.push_id(k, |ui| table(ui, cache, &header, &rows));
