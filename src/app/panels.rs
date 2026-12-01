@@ -399,7 +399,12 @@ impl App {
             self.watch.term_enter = Some(Instant::now());
         }
         let busy_term = self.watch.term_enter.is_some_and(|t| t.elapsed() < Duration::from_secs(30));
-        let every = if busy_term { Duration::from_millis(500) } else { Duration::from_secs(2) };
+        // window behind another one: less often (coming back to it checks at once)
+        let every = match (busy_term, focused) {
+            (true, _) => Duration::from_millis(500),
+            (false, true) => Duration::from_secs(2),
+            (false, false) => Duration::from_secs(5),
+        };
         if self.watch.last_check.elapsed() > every && !self.watch.busy {
             self.watch.last_check = Instant::now();
             // the dates of the files open, of the repositories and of the folders shown in the tree
@@ -407,15 +412,21 @@ impl App {
             let watched = self.tree.as_ref().map(|t| t.watched()).unwrap_or_default();
             let repos = self.repos.clone();
             let files: Vec<(u64, std::time::SystemTime, PathBuf)> = self.docs.iter().filter_map(|d| Some((d.uid, d.mtime?, d.path.clone()?))).collect();
+            let known = self.watch.git_stamps.clone();
             self.watch.busy = true;
-            self.jobs.spawn(move || JobResult::DiskCheck {
+            // nothing changed (most of the time): no new image just for that
+            self.jobs.spawn_quiet(move || {
                 // folders added or removed by another program show up in the tree
-                dirs: crate::sidebar::scan(watched),
-                stamps: repos.into_iter().map(|r| {
+                let dirs = crate::sidebar::scan(watched);
+                let stamps: Vec<_> = repos.into_iter().map(|r| {
                     let st = git::stamp(&r);
                     (r, st)
-                }).collect(),
-                files: files.into_iter().map(|(uid, seen, p)| (uid, seen, std::fs::metadata(&p).and_then(|m| m.modified()).map_err(|e| e.kind()))).collect(),
+                }).collect();
+                let files: Vec<_> = files.into_iter().map(|(uid, seen, p)| (uid, seen, std::fs::metadata(&p).and_then(|m| m.modified()).map_err(|e| e.kind()))).collect();
+                let changed = !dirs.is_empty()
+                    || stamps.iter().any(|(r, st)| known.get(r) != Some(st))
+                    || files.iter().any(|(_, seen, now)| now.as_ref().ok() != Some(seen));
+                (JobResult::DiskCheck { dirs, stamps, files }, changed)
             });
         }
         ctx.request_repaint_after(every);
