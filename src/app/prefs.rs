@@ -696,6 +696,9 @@ impl App {
                 pref_row(ui, rc, t!("Claude a fini : clignoter", "Claude is done: blink"), t!("Quand Claude a fini de répondre et que sa conversation n'est pas affichée, son onglet clignote quelques secondes, puis reste vert jusqu'à ce que tu la regardes.", "When Claude is done answering and its conversation is not shown, its tab blinks a few seconds, then stays green until you look at it."), |ui| {
                     toggle_switch(ui, &mut s.claude_done_blink);
                 });
+                pref_row(ui, rc, t!("Largeur de la conversation", "Width of the conversation"), t!("Sur un écran large, la conversation peut garder des lignes d'au plus ce nombre de colonnes, centrée, pour mieux se lire. 0 : toute la largeur.", "On a wide screen, the conversation can keep lines of at most this many columns, centered, to read better. 0: the whole width."), |ui| {
+                    ui.add(egui::DragValue::new(&mut s.claude_max_columns).range(0..=500).speed(1).custom_formatter(|v, _| if v == 0.0 { t!("toute la largeur", "whole width").to_string() } else { tf!("{v} colonnes", "{v} columns") }));
+                });
                 pref_row(ui, rc, t!("Claude a fini : son", "Claude is done: sound"), t!("Joué à la fin de chaque réponse de Claude. ▶ pour l'écouter.", "Played at the end of each answer of Claude. ▶ to listen to it."), |ui| {
                     let name = |k: &str| crate::sound::SOUNDS.iter().find(|x| x.0 == k).map_or(t!("Aucun", "None"), |x| t!(x.1, x.2));
                     ui.add_enabled_ui(!s.claude_done_sound.is_empty(), |ui| {
@@ -1200,6 +1203,9 @@ impl App {
         }
         if s.vertical_scroll_margin != before.vertical_scroll_margin {
             self.persist("vertical_scroll_margin", s.vertical_scroll_margin.to_string());
+        }
+        if s.claude_max_columns != before.claude_max_columns {
+            self.persist("claude_max_columns", s.claude_max_columns.to_string());
         }
         if s.auto_save_delay_ms != before.auto_save_delay_ms {
             self.persist("auto_save_delay_ms", s.auto_save_delay_ms.to_string());

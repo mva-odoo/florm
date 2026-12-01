@@ -787,6 +787,8 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   récent, ou **📁 Un autre dossier…**), **+ Contexte**, le compte 👤,
   l'**Historique** (les conversations d'avant, gardées entre les sessions) et **⟳** pour relancer
   Claude (la conversation reprend où elle en était).
+- **Largeur** : la conversation prend toute la largeur ; sur un grand écran, Préférences → Claude →
+  **Largeur de la conversation** la limite à un nombre de colonnes (ex. 120), centrée.
 - **La conversation affichée** s'agrandit dans la liste de gauche : son **contexte** en % et son
   **coût**, son **modèle** (et son compte s'il y en a plusieurs), lus dans la barre d'état de
   Claude Code. Florm recharge les fichiers et rafraîchit Git dès que Claude les change.

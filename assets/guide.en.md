@@ -761,6 +761,8 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   recent project, or **📁 Another folder…**), **+ Context**, the 👤
   account, the **History** (the earlier conversations, kept between sessions) and **⟳** to restart
   Claude (the conversation goes on where it was).
+- **Width**: the conversation takes the whole width; on a large screen, Preferences → Claude →
+  **Width of the conversation** limits it to a number of columns (e.g. 120), centered.
 - **The conversation shown** grows in the list on the left: its **context** in % and its
   **cost**, its **model** (and its account when there are several), read in the status line of
   Claude Code. Florm reloads the files and refreshes Git as soon as Claude changes them.

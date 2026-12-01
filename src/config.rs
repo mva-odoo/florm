@@ -49,6 +49,8 @@ pub struct Settings {
     pub claude_done_blink: bool,
     /// Sound played when Claude is done (`sound::SOUNDS`); empty: none.
     pub claude_done_sound: String,
+    /// The widest the conversation with Claude gets, in columns, centered; 0: the whole width.
+    pub claude_max_columns: usize,
     /// Claude accounts: "name=configuration folder" (empty folder: the usual one of Claude Code).
     pub claude_accounts: Vec<String>,
     /// The account of new conversations and of the other calls (commit messages…); empty: the first.
@@ -307,6 +309,7 @@ impl Default for Settings {
             claude: true,
             claude_done_blink: true,
             claude_done_sound: "chime".into(),
+            claude_max_columns: 0,
             claude_accounts: Vec::new(),
             claude_account: String::new(),
             claude_account_folders: Vec::new(),
@@ -424,6 +427,8 @@ claude = false
 # réseau filtré (Linux : paquets bubblewrap et socat ; macOS : Seatbelt, intégré ; pas sous Windows).
 # false : aucun bac à sable, même si les réglages de Claude Code en activent un. Pris en compte sans redémarrer Florm
 claude_sandbox = true
+# largeur maximale de la conversation avec Claude, en colonnes, centrée (ex. 120) ; 0 : toute la largeur
+claude_max_columns = 0
 # comptes Claude ("nom=dossier de configuration", dossier vide = celui habituel de Claude Code), par ex.
 # ["Pro=", "Perso=~/.claude-perso"] ; compte des nouvelles conversations et des messages de commit…
 claude_accounts = []

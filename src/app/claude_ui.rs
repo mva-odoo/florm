@@ -155,9 +155,6 @@ fn conv_title(c: &ClaudeUi) -> String {
     }
 }
 
-/// The widest the conversation with Claude gets, in columns.
-const CLAUDE_COLUMNS: usize = 120;
-
 impl App {
     /// Shows Claude: the tab of the current conversation, else the Claude tab (made when missing).
     pub(super) fn open_claude(&mut self) {
@@ -457,17 +454,22 @@ impl App {
         let account_name = claude_account::find(&accounts, &self.claude.account).name.clone();
         let accent = self.hl.colors.accent;
         let (term, colors, light) = (&mut self.term, self.hl.colors, self.hl.is_light());
+        let max_columns = self.settings.claude_max_columns;
         let c = &mut self.claude;
         let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, history: &history, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox };
         let a = bar::bar(ui, c, accent, d);
         let mut paste_image = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(colors.bg)).show(ui, |ui| match c.term {
             Some(id) => {
-                // lines of 120 columns at most, centered: on a wide screen, longer lines are hard to read
-                let font = egui::TextStyle::Monospace.resolve(ui.style());
-                let cw = ui.fonts_mut(|f| crate::editor_view::char_width(f, &font));
+                // at most `claude_max_columns` columns, centered (0: the whole width)
                 let full = ui.available_rect_before_wrap();
-                let w = full.width().min(CLAUDE_COLUMNS as f32 * cw + 12.0);
+                let w = if max_columns == 0 {
+                    full.width()
+                } else {
+                    let font = egui::TextStyle::Monospace.resolve(ui.style());
+                    let cw = ui.fonts_mut(|f| crate::editor_view::char_width(f, &font));
+                    full.width().min(max_columns as f32 * cw + 12.0)
+                };
                 let rect = egui::Rect::from_center_size(full.center(), egui::vec2(w, full.height()));
                 let focus = std::mem::take(&mut c.focus);
                 paste_image = ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| term.embedded_ui(ui, id, focus, colors, light)).inner;
