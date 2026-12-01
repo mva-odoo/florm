@@ -336,8 +336,8 @@ impl App {
                     self.open_path(p);
                 }
             }
-            NextTab if !self.docs.is_empty() => self.active = (self.active + 1) % self.docs.len(),
-            PrevTab if !self.docs.is_empty() => self.active = (self.active + self.docs.len() - 1) % self.docs.len(),
+            NextTab => self.tab_step(1),
+            PrevTab => self.tab_step(-1),
             ToggleSidebar => self.show_sidebar = !self.show_sidebar,
             SplitRight | SplitDown => {
                 let dir = if cmd == SplitRight { SplitDir::Right } else { SplitDir::Down };

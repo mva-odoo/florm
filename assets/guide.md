@@ -19,7 +19,8 @@ Tous les raccourcis se changent dans **Préférences → Raccourcis** (Ctrl+,).
 | **Ctrl+.** | Corrections rapides du problème sous le curseur (aussi l'ampoule en bout de ligne) : importer un nom du projet, ignorer (`# noqa`), `ruff --fix`, corriger avec Claude, et les corrections du serveur de langage dans tous les langages (importer un nom en Go, Rust, TypeScript…), en tête de liste ; le curseur peut être n'importe où sur la ligne |
 | **Alt+Z** | Retour à la ligne automatique des lignes trop longues (l'affichage seulement ; ↑ ↓ suivent les rangées) |
 | **Maj+F12** | Les usages du symbole (serveur de langage, sinon le mot entier dans le dossier) |
-| **Alt+-** / **Alt++** | Revenir à la position précédente du curseur / aller à la suivante (aussi d'un fichier à l'autre) |
+| **Alt+-** / **Alt++** | Revenir à la position précédente du curseur / aller à la suivante (aussi d'un fichier à l'autre, et vers Git, Claude, les Préférences…) |
+| **Ctrl+Tab** / **Ctrl+Maj+Tab** | L'onglet suivant / précédent, dans l'ordre de la barre (les vues en icônes, Git, Claude…, et l'autre côté d'un éditeur divisé n'en font pas partie) |
 | **Ctrl+Alt+P** | Changer de projet (chaque dossier ouvert en est un, retrouvé comme tu l'as laissé) |
 | **Ctrl+\** | Diviser l'éditeur : le fichier courant à droite ; **Ctrl+1** passe d'un côté à l'autre |
 

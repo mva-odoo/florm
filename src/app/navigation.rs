@@ -22,10 +22,12 @@ impl App {
     }
 
     /// Records the previous place when the cursor jumps (another file, or 8+ lines away).
+    /// A view (Git, Claude, the preferences…) is a place too: Alt+- comes back to it.
     pub(super) fn track_nav(&mut self) {
-        let Some(d) = self.docs.get(self.active).filter(|d| d.view == document::View::Text) else { return };
-        let pos = d.primary_sel().head;
-        let line = d.rope.char_to_line(pos);
+        let Some(d) = self.docs.get(self.active) else { return };
+        let text = d.view == document::View::Text;
+        let pos = if text { d.primary_sel().head } else { 0 };
+        let line = if text { d.rope.char_to_line(pos) } else { 0 };
         let cur = NavPos { uid: d.uid, path: d.path.clone(), pos };
         if let Some((last, last_line)) = self.nav.last.take() {
             let jumped = last.uid != cur.uid || line.abs_diff(last_line) >= 8;
@@ -64,11 +66,29 @@ impl App {
             }
             self.activate_tab(i);
             let d = &mut self.docs[i];
-            let p = t.pos.min(d.len());
-            let (l, c) = d.line_col(p);
-            d.goto_line(l, c);
+            if d.view == document::View::Text {
+                let p = t.pos.min(d.len());
+                let (l, c) = d.line_col(p);
+                d.goto_line(l, c);
+            }
             self.nav.jumping = true;
             return;
+        }
+    }
+
+    /// Ctrl+Tab / Ctrl+Shift+Tab: the next (`step` 1) or previous (-1) tab of the strip, as shown:
+    /// the tabs of the focused panel, not the views shown as icons (Git, Claude…).
+    pub(super) fn tab_step(&mut self, step: isize) {
+        let pane = self.is_split().then_some(self.panes.focused);
+        let tabs: Vec<usize> = (0..self.docs.len()).filter(|&i| pane.is_none_or(|p| self.docs[i].pane == p) && !self.is_icon_view(self.docs[i].view)).collect();
+        let Some(&last) = tabs.last() else { return };
+        let next = match tabs.iter().position(|&i| i == self.active) {
+            Some(k) => tabs[(k as isize + step).rem_euclid(tabs.len() as isize) as usize],
+            None if step > 0 => tabs[0],
+            None => last,
+        };
+        if next != self.active {
+            self.activate_tab(next);
         }
     }
 
@@ -82,4 +102,52 @@ impl App {
         }
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ctrl_tab_follows_the_strip_and_alt_minus_the_views() {
+        let dir = std::env::temp_dir().join(format!("florm_nav_tabs_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (conf, proj) = (dir.join("conf"), dir.join("proj"));
+        std::fs::create_dir_all(&conf).unwrap();
+        std::fs::create_dir_all(&proj).unwrap();
+        std::fs::write(conf.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+        for n in ["a.txt", "b.txt"] {
+            std::fs::write(proj.join(n), "x\n").unwrap();
+        }
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &conf);
+        let ctx = egui::Context::default();
+        let mut app = App::with_ctx(&ctx, Some(proj.clone()));
+        app.docs.clear();
+        app.open_path(proj.join("a.txt"));
+        app.open_view_tab(document::View::Git, "Git".into());
+        app.open_path(proj.join("b.txt"));
+        let name = |app: &App| app.docs[app.active].path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+        let a = app.docs.iter().position(|d| d.path.as_ref().is_some_and(|p| p.ends_with("a.txt"))).unwrap();
+        app.activate_tab(a);
+        // Git is an icon: Ctrl+Tab goes from a to b and back to a
+        app.tab_step(1);
+        assert_eq!(name(&app).as_deref(), Some("b.txt"));
+        app.tab_step(1);
+        assert_eq!(name(&app).as_deref(), Some("a.txt"));
+        app.tab_step(-1);
+        assert_eq!(name(&app).as_deref(), Some("b.txt"));
+        // from a view, Alt+- comes back to the file before it
+        app.track_nav();
+        let git = app.docs.iter().position(|d| d.view == document::View::Git).unwrap();
+        app.activate_tab(git);
+        app.track_nav();
+        app.nav_go(true);
+        assert_eq!(name(&app).as_deref(), Some("b.txt"));
+        // and Alt++ goes back to the view
+        app.track_nav();
+        app.nav_go(false);
+        assert_eq!(app.docs[app.active].view, document::View::Git);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

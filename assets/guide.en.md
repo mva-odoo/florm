@@ -19,7 +19,8 @@ Every shortcut can be changed in **Preferences → Shortcuts** (Ctrl+,).
 | **Ctrl+.** | Quick fixes for the problem under the cursor (also the light bulb at the end of the line): import a name of the project, ignore (`# noqa`), `ruff --fix`, fix with Claude, and the fixes of the language server in every language (import a name in Go, Rust, TypeScript…), at the top of the list; the cursor can be anywhere on the line |
 | **Alt+Z** | Word wrap of the lines that are too long (display only; ↑ ↓ follow the rows) |
 | **Shift+F12** | Usages of the symbol (language server, else the whole word in the folder) |
-| **Alt+-** / **Alt++** | Go back to the previous cursor position / forward to the next one (across files too) |
+| **Alt+-** / **Alt++** | Go back to the previous cursor position / forward to the next one (across files too, and to Git, Claude, the Preferences…) |
+| **Ctrl+Tab** / **Ctrl+Shift+Tab** | The next / previous tab, in the order of the bar (the views shown as icons, Git, Claude…, and the other side of a split editor are not part of it) |
 | **Ctrl+Alt+P** | Switch project (each open folder is one, found again as you left it) |
 | **Ctrl+\** | Split the editor: the current file on the right; **Ctrl+1** goes from one side to the other |
 
