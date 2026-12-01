@@ -190,25 +190,33 @@ impl App {
                 }
             });
         }
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let mut any = false;
-            for (i, d) in self.docs.iter().enumerate() {
-                if d.diagnostics.is_empty() {
+        // one row per file and per problem, only those on screen drawn (thousands of warnings)
+        let rows: Vec<(usize, Option<usize>)> = self
+            .docs
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| !d.diagnostics.is_empty())
+            .flat_map(|(i, d)| std::iter::once((i, None)).chain((0..d.diagnostics.len()).map(move |k| (i, Some(k)))))
+            .collect();
+        if rows.is_empty() {
+            ui.label(RichText::new(t!("Aucun problème détecté (le lint Python/JS s'exécute à l'enregistrement).", "No problem detected (Python/JS lint runs on save).")).weak());
+        }
+        let row_h = ui.text_style_height(&egui::TextStyle::Monospace).max(ui.text_style_height(&egui::TextStyle::Body));
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, rows.len(), |ui, range| {
+            for &(i, k) in &rows[range] {
+                let d = &self.docs[i];
+                let Some(k) = k else {
+                    ui.add(egui::Label::new(RichText::new(d.title()).strong()).truncate());
                     continue;
+                };
+                let g = &d.diagnostics[k];
+                let (icon, col) = if g.severity == Severity::Error { ("✖", err()) } else { ("⚠", warn()) };
+                let text = format!("  {icon} {}:{}  {}  [{}]", g.line + 1, g.col + 1, g.message, g.source);
+                // on one line (rows of one height): the whole message under the mouse
+                let r = ui.add(egui::Label::new(RichText::new(text).color(col).monospace()).truncate().sense(Sense::click()));
+                if r.clicked() {
+                    goto = Some((i, g.line, g.col));
                 }
-                any = true;
-                ui.label(RichText::new(d.title()).strong());
-                for g in &d.diagnostics {
-                    let (icon, col) = if g.severity == Severity::Error { ("✖", err()) } else { ("⚠", warn()) };
-                    let text = format!("  {icon} {}:{}  {}  [{}]", g.line + 1, g.col + 1, g.message, g.source);
-                    let r = ui.add(egui::Label::new(RichText::new(text).color(col).monospace()).sense(Sense::click()));
-                    if r.clicked() {
-                        goto = Some((i, g.line, g.col));
-                    }
-                }
-            }
-            if !any {
-                ui.label(RichText::new(t!("Aucun problème détecté (le lint Python/JS s'exécute à l'enregistrement).", "No problem detected (Python/JS lint runs on save).")).weak());
             }
         });
         if let Some((i, l, c)) = goto {
