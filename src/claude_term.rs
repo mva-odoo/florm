@@ -587,17 +587,32 @@ pub fn open_asked(file: &Path) -> bool {
 }
 
 /// The tokens read by the last answer of a session: its file of messages (`transcript_path`),
-/// read from the end.
+/// read from the end. Only its end is read (more if no answer is there): the file grows with
+/// the session (megabytes of tool results) and the status line asks at each of its updates.
 fn context_of(transcript: &str) -> u64 {
-    let Ok(text) = std::fs::read_to_string(transcript) else { return 0 };
-    text.lines()
-        .rev()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .find_map(|v| {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(transcript) else { return 0 };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let mut tail = 256 * 1024u64;
+    loop {
+        let from = len.saturating_sub(tail);
+        let mut buf = Vec::new();
+        if f.seek(SeekFrom::Start(from)).is_err() || f.read_to_end(&mut buf).is_err() {
+            return 0;
+        }
+        let text = String::from_utf8_lossy(&buf);
+        // the first line may be cut (not from the start): left out
+        let text = if from > 0 { text.split_once('\n').map_or("", |(_, t)| t) } else { &text };
+        let found = text.lines().rev().filter(|l| l.contains("\"usage\"")).filter_map(|l| serde_json::from_str::<Value>(l).ok()).find_map(|v| {
             let u = &v["message"]["usage"];
             u.is_object().then(|| ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].iter().map(|k| u[*k].as_u64().unwrap_or(0)).sum())
-        })
-        .unwrap_or(0)
+        });
+        match found {
+            Some(n) => return n,
+            None if from == 0 => return 0,
+            None => tail *= 4,
+        }
+    }
 }
 
 /// The status line: what Claude Code gives of its session (on stdin) kept in `file`; the line it
@@ -801,6 +816,10 @@ mod tests {
             r#"{"type":"user","message":{"content":"y"}}"#,
         ];
         std::fs::write(&f, lines.join("\n")).unwrap();
+        assert_eq!(context_of(&f.to_string_lossy()), 1015);
+        // the answer far before the end (a megabyte of tool results after it): read further back
+        let big = format!(r#"{{"type":"user","message":{{"content":"{}"}}}}"#, "z".repeat(1 << 20));
+        std::fs::write(&f, [lines[1], &big, lines[2]].join("\n")).unwrap();
         assert_eq!(context_of(&f.to_string_lossy()), 1015);
         let _ = std::fs::remove_file(&f);
     }
