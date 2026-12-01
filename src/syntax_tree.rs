@@ -332,9 +332,30 @@ impl SyntaxTree {
 
     /// The colored byte spans of lines `lines` (each line's spans relative to its start), the
     /// colors of the scopes given by `color`. The tree must be in sync with `rope`.
+    /// A very long line (minified file) is left without colors, as with syntect: read again at
+    /// each of its edits, it took a copy and a color per byte of the whole line.
     pub fn line_spans(&self, rope: &Rope, lines: Range<usize>, color: &dyn Fn(&'static str) -> Color32) -> Vec<Vec<(Color32, Range<usize>)>> {
-        let Some(tree) = &self.tree else { return Vec::new() };
+        const LONG_LINE: usize = 10_000;
+        if self.tree.is_none() || self.grammar.compiled().is_none() {
+            return Vec::new();
+        }
         let lines = lines.start.min(rope.len_lines())..lines.end.min(rope.len_lines());
+        let mut out = Vec::with_capacity(lines.len());
+        let mut run = lines.start;
+        for l in lines.clone() {
+            if rope.line(l).len_bytes() > LONG_LINE {
+                out.extend(self.block_spans(rope, run..l, color));
+                out.push(Vec::new());
+                run = l + 1;
+            }
+        }
+        out.extend(self.block_spans(rope, run..lines.end, color));
+        out
+    }
+
+    /// `line_spans` of lines that are not too long.
+    fn block_spans(&self, rope: &Rope, lines: Range<usize>, color: &dyn Fn(&'static str) -> Color32) -> Vec<Vec<(Color32, Range<usize>)>> {
+        let Some(tree) = &self.tree else { return Vec::new() };
         if lines.is_empty() {
             return Vec::new();
         }
@@ -452,6 +473,15 @@ mod tests {
 
     fn scope_at(spans: &[(Color32, Range<usize>)], byte: usize) -> Option<u8> {
         spans.iter().find(|(_, r)| r.contains(&byte)).map(|(c, _)| c.r())
+    }
+
+    #[test]
+    fn a_very_long_line_is_left_without_colors() {
+        let long = format!("x = [{}]\n", "1, ".repeat(5000));
+        let (_, spans) = colors(&format!("def f():\n{long}def g():\n"));
+        assert_eq!(spans.len(), 4, "one entry per line");
+        assert!(!spans[0].is_empty() && !spans[2].is_empty(), "the lines around keep their colors");
+        assert!(spans[1].is_empty());
     }
 
     /// Keywords, functions, strings and comments get their scopes; the precise patterns win
