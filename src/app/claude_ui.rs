@@ -155,6 +155,9 @@ fn conv_title(c: &ClaudeUi) -> String {
     }
 }
 
+/// The widest the conversation with Claude gets, in columns.
+const CLAUDE_COLUMNS: usize = 120;
+
 impl App {
     /// Shows Claude: the tab of the current conversation, else the Claude tab (made when missing).
     pub(super) fn open_claude(&mut self) {
@@ -459,7 +462,16 @@ impl App {
         let a = bar::bar(ui, c, accent, d);
         let mut paste_image = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(colors.bg)).show(ui, |ui| match c.term {
-            Some(id) => paste_image = term.embedded_ui(ui, id, std::mem::take(&mut c.focus), colors, light),
+            Some(id) => {
+                // lines of 120 columns at most, centered: on a wide screen, longer lines are hard to read
+                let font = egui::TextStyle::Monospace.resolve(ui.style());
+                let cw = ui.fonts_mut(|f| crate::editor_view::char_width(f, &font));
+                let full = ui.available_rect_before_wrap();
+                let w = full.width().min(CLAUDE_COLUMNS as f32 * cw + 12.0);
+                let rect = egui::Rect::from_center_size(full.center(), egui::vec2(w, full.height()));
+                let focus = std::mem::take(&mut c.focus);
+                paste_image = ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| term.embedded_ui(ui, id, focus, colors, light)).inner;
+            }
             None => {
                 ui.add_space(20.0);
                 ui.vertical_centered(|ui| ui.label(RichText::new(t!("Choisis un dossier en haut pour lancer Claude.", "Choose a folder at the top to start Claude.")).weak()));

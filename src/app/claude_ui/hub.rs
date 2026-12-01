@@ -309,7 +309,14 @@ impl App {
                     ConvState::Idle => t!("Au repos", "Idle"),
                 };
                 let tip = if more.is_empty() { tip.to_string() } else { format!("{tip}\n{}", more.join(" · ")) };
-                let resp = resp.on_hover_text(tip);
+                // beside the list, not under the pointer: it hid the conversation below
+                let open = egui::Tooltip::should_show_tooltip(&resp, false);
+                egui::Popup::from_response(&resp)
+                    .kind(egui::PopupKind::Tooltip)
+                    .align(egui::RectAlign::RIGHT_START)
+                    .gap(6.0)
+                    .open(open)
+                    .show(|ui| ui.label(tip));
                 if resp.clicked() && !on_close {
                     act = Some(ListAct::Show(r.id));
                 }

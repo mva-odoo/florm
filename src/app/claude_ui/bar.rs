@@ -130,23 +130,27 @@ pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, accent: Color32, d: BarDa
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("✳ Claude").font(crate::view_bar::crumb_font()).color(accent));
                 crate::view_bar::sep(ui);
-                // its folder is set once something was said
-                ui.add_enabled_ui(c.is_empty(), |ui| {
+                // its folder is set once something was said: then a plain label (a disabled list
+                // was faded until hard to read), the dot in the color of its project
+                let color = hub::project_color(dir_name, ui.visuals().dark_mode);
+                if c.is_empty() {
                     let mut labels: Vec<String> = dirs.iter().map(|(_, l)| l.clone()).collect();
                     labels.push(t!("📁 Un autre dossier…", "📁 Another folder…").to_string());
                     let current = dirs.iter().position(|(d, _)| c.dir.as_ref() == Some(d));
-                    // in the color of its project, as in the list of the conversations
-                    let color = hub::project_color(dir_name, ui.visuals().dark_mode);
                     let text = RichText::new(format!("● {dir_name}")).font(crate::view_bar::crumb_font()).color(color);
-                    match crate::view_bar::flat(ui, |ui| crate::pick::combo(ui, ("claude_dir", c.id), text, &labels, current)) {
+                    let r = ui.scope(|ui| match crate::view_bar::flat(ui, |ui| crate::pick::combo(ui, ("claude_dir", c.id), text, &labels, current)) {
                         Some(k) if k < dirs.len() => a.dir = Some(dirs[k].0.clone()),
                         Some(_) => a.pick_dir = true,
                         None => {}
-                    }
-                })
-                .response
-                .on_disabled_hover_text(t!("Pour changer : « Nouvelle conversation »", "To change: “New conversation”"))
-                .on_hover_text(t!("Le dossier où Claude travaille : un dépôt du projet, un projet récent ou n'importe quel dossier", "The folder Claude works in: a repository of the project, a recent project or any folder"));
+                    });
+                    r.response.on_hover_text(t!("Le dossier où Claude travaille : un dépôt du projet, un projet récent ou n'importe quel dossier", "The folder Claude works in: a repository of the project, a recent project or any folder"));
+                } else {
+                    let mut job = egui::text::LayoutJob::default();
+                    let font = crate::view_bar::crumb_font();
+                    job.append("● ", 0.0, egui::TextFormat::simple(font.clone(), color));
+                    job.append(dir_name, 0.0, egui::TextFormat::simple(font, ui.visuals().text_color()));
+                    ui.label(job).on_hover_text(t!("Le dossier où Claude travaille. Pour en changer : « Nouvelle conversation »", "The folder Claude works in. To change it: “New conversation”"));
+                }
                 context_menu(ui, c, &mut a);
                 // the account it runs with (its session follows it); always there, to find how to add one
                 ui.menu_button(format!("👤 {account_name}"), |ui| {
