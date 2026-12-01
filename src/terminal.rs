@@ -1039,6 +1039,24 @@ impl Terminal {
         }
     }
 
+    /// Whether session `id` is running a program (a build, logs followed…) instead of waiting at
+    /// the shell's prompt: what is typed there would not reach the shell. Unknown (Windows): busy.
+    pub fn busy(&self, id: u64) -> bool {
+        let Some(s) = self.sessions.iter().find(|s| s.id == id) else { return false };
+        if s.exited.load(Ordering::Relaxed) {
+            return false;
+        }
+        #[cfg(unix)]
+        {
+            match (s.master.process_group_leader(), s.child.process_id()) {
+                (Some(fg), Some(shell)) => fg as u32 != shell,
+                _ => true,
+            }
+        }
+        #[cfg(not(unix))]
+        true
+    }
+
     /// Whether the program of session `id` ended (or the session is gone).
     pub fn exited(&self, id: u64) -> bool {
         self.sessions.iter().find(|s| s.id == id).is_none_or(|s| s.exited.load(Ordering::Relaxed))

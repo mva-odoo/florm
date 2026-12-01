@@ -353,6 +353,10 @@ impl App {
             "view" => answer = self.ext_view_set(k, &name, p),
             "terminal" => {
                 let cmd = p["cmd"].as_str().unwrap_or("").to_string();
+                // a terminal still busy with the last one (a build, logs followed): a new one
+                if self.install_term.is_some_and(|t| self.term.busy(t)) {
+                    self.install_term = None;
+                }
                 self.install_type(&cmd, false);
                 if let Some(t) = self.install_term {
                     self.term.type_text(t, "\r");
