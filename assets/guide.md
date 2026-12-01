@@ -647,7 +647,8 @@ le sien à la première commande d'une extension Python (une seule fois, ~30 Mo)
   ```
   Déclaré dans `extension.toml`, l'écran a son **symbole** parmi les vues : en haut, à côté de Git
   et Claude (une page entière), ou en bas, à côté du terminal. Un clic sur le symbole lance sa
-  commande. **Préférences → Extensions** : « en haut » / « en bas » pour chaque écran.
+  commande. **Préférences → Extensions** : pour chaque écran, la liste « En haut, une page entière » /
+  « En bas, à côté du terminal ».
   ```toml
   [[view]]
   id = "main"
@@ -680,13 +681,17 @@ nouveau.
 
 **L'extension Docker** (dans le catalogue de Florm, il lui faut `docker`) :
 - « **Docker : écran (conteneurs et compose)** » (palette), ou la 🐳 à côté de Git (en bas à côté
-  du terminal si tu préfères : Préférences → Extensions) : l'écran Docker, rafraîchi tout seul
-  toutes les 3 s. En haut, les services du `compose.yml` du projet (● actif, ○ arrêté ou pas créé),
-  avec **▶ up -d**, **■ down**, build, pull et les logs de tous ; sur chaque service : **Logs**,
-  **Shell**, ⟳ redémarrer, ■ arrêter ou ▶ démarrer. En dessous, les autres conteneurs : Logs, Shell,
-  ⟳, ■ / ▶, **{ }** inspecter (le JSON dans un onglet), **✕** supprimer (après confirmation). Les logs,
-  les shells et up / down / build / pull s'ouvrent dans le terminal de Florm ; démarrer, arrêter et
-  redémarrer se font sans terminal (« … » sur la ligne pendant ce temps).
+  du terminal si tu préfères : Préférences → Extensions) : l'écran Docker. Il s'affiche tout de suite
+  et Docker est lu à part, toutes les 3 s : un clic répond sans attendre. Une section par **docker
+  compose** : celui du projet, ceux de ses sous-dossiers (`docker/compose.yml`…), ceux d'où viennent
+  les conteneurs, et ceux ajoutés avec **＋ compose…** (un chemin, retenu ; ✕ pour l'oublier). Chacune
+  dit combien de services tournent et lance **tout le compose** : **▶ up -d**, ⟳ tout redémarrer,
+  **■ down**, build, pull, les logs de tous, 📄 ouvrir le fichier ; sur chaque service (● actif, ○
+  arrêté ou pas créé) : **Logs**, **Shell**, ⟳ redémarrer, ■ arrêter ou ▶ démarrer. En dessous, les
+  autres conteneurs : Logs, Shell, ⟳, ■ / ▶, **{ }** inspecter (le JSON dans un onglet), **✕**
+  supprimer (après confirmation). Les logs, les shells et up / down / build / pull s'ouvrent dans le
+  terminal de Florm ; démarrer, arrêter et redémarrer se font sans terminal (« … » sur la ligne
+  pendant ce temps).
 - « **Docker : conteneurs…** » (palette) : tous les conteneurs, ceux qui tournent d'abord (● actif,
   ○ arrêté, avec leur projet compose et leur service), puis ce qu'on veut en faire : **logs** suivis
   ou **shell** dedans (dans le terminal de Florm), démarrer, arrêter, redémarrer, supprimer (après

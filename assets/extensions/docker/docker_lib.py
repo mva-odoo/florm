@@ -31,7 +31,7 @@ def run(argv):
 def containers(run=run):
     """Every container (running or not): dicts with name, image, state, status, ports, project and
     service (of compose, empty otherwise), the running ones first."""
-    out = run(["docker", "ps", "-a", "--no-trunc", "--format", "{{json .}}"])
+    out = run(["docker", "ps", "-a", "--format", "{{json .}}"])
     items = []
     for line in out.splitlines():
         line = line.strip()
@@ -120,6 +120,42 @@ def compose_file(start, root=None):
         d = parent
 
 
+SKIPPED = {"node_modules", "__pycache__", "venv", ".venv", "target", "dist", "build"}
+
+
+def compose_files_in(root, depth=2):
+    """The compose files of folder `root` and of its subfolders, `depth` levels down (not in the
+    hidden folders nor in node_modules…), the nearest first."""
+    found = []
+    level = [os.path.abspath(root)] if root and os.path.isdir(root) else []
+    for _ in range(depth + 1):
+        nxt = []
+        for d in level:
+            for name in COMPOSE_FILES:
+                p = os.path.join(d, name)
+                if os.path.isfile(p):
+                    found.append(p)
+                    break
+            try:
+                subs = sorted(os.scandir(d), key=lambda e: e.name)
+            except OSError:
+                continue
+            nxt += [e.path for e in subs if e.is_dir(follow_symlinks=False) and not e.name.startswith(".") and e.name not in SKIPPED]
+        level = nxt
+    return found
+
+
+def compose_projects(items, exists=os.path.isfile):
+    """The compose files the containers come from (their labels, when the file is still there):
+    file → project name, in the order of the containers."""
+    out = {}
+    for c in items:
+        for f in c["config_files"][:1]:
+            if c["project"] and f not in out and exists(f):
+                out[f] = c["project"]
+    return out
+
+
 def compose_argv(which=shutil.which):
     """`docker compose` (the plugin), else the old `docker-compose`."""
     if which("docker-compose") and not which("docker"):
@@ -127,9 +163,15 @@ def compose_argv(which=shutil.which):
     return ["docker", "compose"]
 
 
-def compose_line(base, file, *args):
-    """The command line of compose on `file` (quoted for a shell), its folder as project folder."""
-    return " ".join([*base, "-f", shlex.quote(file), *args])
+def compose_argv_of(base, file, project=None):
+    """The argv of compose on `file` (its folder as project folder), with the project name of its
+    containers when they have one (started with -p, it is not the folder's)."""
+    return [*base, *(["-p", project] if project and project != project_name(file) else []), "-f", file]
+
+
+def compose_line(base, file, *args, project=None):
+    """The command line of compose on `file` (quoted for a shell)."""
+    return " ".join(shlex.quote(a) if i >= len(base) else a for i, a in enumerate([*compose_argv_of(base, file, project), *args]))
 
 
 def services(file, base=None, run=run):

@@ -293,6 +293,14 @@ assert d.parse_labels("a=1,com.docker.compose.project.config_files=/p/a.yml,/p/b
 c = {"project": "other", "config_files": ["/p/a.yml", "/p/b.yml"]}
 assert d.of_compose(c, "/p/b.yml") and not d.of_compose(c, "/q/b.yml")
 assert d.of_compose(cs[1], "/x/Shop/compose.yml") and not d.of_compose(cs[0], "/x/shop/compose.yml")
+# the compose files of a project, down to its subfolders (not in node_modules); those of the containers
+deep = os.path.join(root, "docker", "dev"); os.makedirs(deep); open(os.path.join(deep, "compose.yaml"), "w").write("")
+nm = os.path.join(root, "node_modules", "x"); os.makedirs(nm); open(os.path.join(nm, "compose.yaml"), "w").write("")
+assert d.compose_files_in(root) == [os.path.join(root, "docker-compose.yml"), os.path.join(deep, "compose.yaml")], d.compose_files_in(root)
+assert d.compose_projects([{"project": "p1", "config_files": ["/a.yml"]}, {"project": "", "config_files": []}], exists=lambda f: True) == {"/a.yml": "p1"}
+# started with -p: compose is told the project's name
+assert d.compose_line(["docker", "compose"], "/p/shop/compose.yml", "down", project="prod") == "docker compose -p prod -f /p/shop/compose.yml down"
+assert d.compose_line(["docker", "compose"], "/p/shop/compose.yml", "down", project="shop") == "docker compose -f /p/shop/compose.yml down"
 print("ok")
 "#;
         let out = crate::os::command(crate::lint::python()).arg("-c").arg(check).current_dir(&lib).env("PYTHONPATH", &lib).output().unwrap();

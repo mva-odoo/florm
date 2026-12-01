@@ -626,7 +626,8 @@ command of a Python extension (only once, ~30 MB).
   ```
   Declared in `extension.toml`, the screen has its **symbol** among the views: at the top, beside Git
   and Claude (a whole page), or at the bottom, beside the terminal. A click on the symbol runs its
-  command. **Preferences → Extensions**: « at the top » / « at the bottom » for each screen.
+  command. **Preferences → Extensions**: for each screen, the list « At the top, a whole page » /
+  « At the bottom, beside the terminal ».
   ```toml
   [[view]]
   id = "main"
@@ -648,11 +649,15 @@ run with your rights. **⟳ Update the catalogues** fetches them again.
 
 **The Docker extension** (in Florm's catalogue, it needs `docker`): « **Docker: screen (containers
 and compose)** » (palette), or the 🐳 beside Git (at the bottom beside the terminal if you prefer:
-Preferences → Extensions), opens the Docker screen, refreshed by itself every 3 s. At the top, the services
-of the project's `compose.yml` (● running, ○ stopped or not created), with **▶ up -d**, **■ down**,
-build, pull and the logs of all; on each service: **Logs**, **Shell**, ⟳ restart, ■ stop or ▶ start.
-Below, the other containers: Logs, Shell, ⟳, ■ / ▶, **{ }** inspect (the JSON in a tab), **✕** remove
-(after a confirmation). Logs, shells and up / down / build / pull open in Florm's terminal; start,
+Preferences → Extensions), opens the Docker screen. It shows at once and Docker is read apart,
+every 3 s: a click answers without waiting. One section per **docker compose**: the project's, those
+of its subfolders (`docker/compose.yml`…), those the containers come from, and those added with
+**＋ compose…** (a path, remembered; ✕ to forget it). Each says how many services run and starts
+**the whole compose**: **▶ up -d**, ⟳ restart all, **■ down**, build, pull, the logs of all, 📄 open
+the file; on each service (● running, ○ stopped or not created): **Logs**, **Shell**, ⟳ restart, ■
+stop or ▶ start. Below, the other containers: Logs, Shell, ⟳, ■ / ▶, **{ }** inspect (the JSON in a
+tab), **✕** remove (after a confirmation). Logs, shells and up / down / build / pull open in
+Florm's terminal; start,
 stop and restart run without a terminal (« … » on the row meanwhile). « **Docker: containers…** »
 (palette) lists every container, the running ones first (● running, ○ stopped, with their compose
 project and service), then what to do with it: follow its **logs** or open a **shell** in it (in

@@ -440,18 +440,29 @@ impl App {
                     ui.label(RichText::new(format!("▸ {}{key}", c.title)).small());
                 }
                 for (d, place) in m.views.iter().zip(&places[k]) {
+                    // like the other settings: the text on the left, a list on the right
+                    ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         let sym = d.symbol.chars().next().unwrap_or('◆');
-                        ui.label(RichText::new(tf!("{sym} Écran « {} » :", "{sym} Screen “{}”:", d.title)).small());
-                        for (p, label, tip) in [
-                            (Place::Top, t!("en haut", "at the top"), t!("Une page entière, son symbole à côté de Git et Claude", "A whole page, its symbol beside Git and Claude")),
-                            (Place::Bottom, t!("en bas", "at the bottom"), t!("Dans le panneau du bas, son symbole à côté de celui du terminal", "In the bottom panel, its symbol beside the terminal's")),
-                        ] {
-                            if ui.selectable_label(*place == p, RichText::new(label).small()).on_hover_text(tip).clicked() && *place != p {
-                                moved = Some((k, d.id.clone(), p));
-                            }
-                        }
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(tf!("{sym} Écran « {} »", "{sym} Screen “{}”", d.title)).strong());
+                            ui.label(RichText::new(t!("Où son symbole se met, et où l'écran s'ouvre.", "Where its symbol goes, and where the screen opens.")).weak().size(12.5));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let label = |p: Place| match p {
+                                Place::Bottom => t!("En bas, à côté du terminal", "At the bottom, beside the terminal"),
+                                _ => t!("En haut, une page entière", "At the top, a whole page"),
+                            };
+                            egui::ComboBox::from_id_salt(("ext_view_place", k, &d.id)).selected_text(label(*place)).width(220.0).show_ui(ui, |ui| {
+                                for p in [Place::Top, Place::Bottom] {
+                                    if ui.selectable_label(*place == p, label(p)).clicked() && *place != p {
+                                        moved = Some((k, d.id.clone(), p));
+                                    }
+                                }
+                            });
+                        });
                     });
+                    ui.add_space(4.0);
                 }
                 if !m.events.is_empty() {
                     ui.label(RichText::new(tf!("Réagit à : {}", "Reacts to: {}", m.events.join(", "))).small().weak());
