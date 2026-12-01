@@ -537,7 +537,7 @@ impl Session {
         if target.is_none() && self.embedded {
             let link = {
                 let p = self.parser.lock().unwrap();
-                command_at(p.screen(), &text, &cells, at)
+                command_at(p.screen(), &text, &cells, at).map(|l| command_across_rows(p.screen(), l))
             };
             self.link_cache = Some((key, link.clone()));
             return link;
@@ -1535,6 +1535,85 @@ fn command_at(sc: &vt100::Screen, text: &[char], cells: &[(u16, u16)], at: usize
     Some(Link { target: Target::Command(cmd), cells: covered })
 }
 
+/// The command of `link` with its parts on the rows above and below: Claude Code cuts its long
+/// lines itself (real line breaks, not the terminal's wrapping), and only half of a command was
+/// taken. A row goes on on the next one when it is full up to near the edge and the code goes on at
+/// the start of the next one (after its indentation); a word cut at the very edge is joined
+/// without a space.
+fn command_across_rows(sc: &vt100::Screen, link: Link) -> Link {
+    let Target::Command(cmd) = &link.target else { return link };
+    let (rows, cols) = (sc.size().0.get(), sc.size().1.get());
+    let code = |r: u16, c: u16| sc.cell(r, c).is_some_and(|x| !x.contents().trim().is_empty() && x.fgcolor() != vt100::Color::Default);
+    let filled = |r: u16| (0..cols).filter(|&c| sc.cell(r, c).is_some_and(|x| !x.contents().trim().is_empty())).collect::<Vec<u16>>();
+    // row `r` goes on on row `r + 1`: (its last filled column, the first one of the next row)
+    let goes_on = |r: u16| -> Option<(u16, u16)> {
+        if r + 1 >= rows {
+            return None;
+        }
+        let (a, b) = (filled(r), filled(r + 1));
+        let (&last, &first) = (a.last()?, b.first()?);
+        (last + 16 >= cols && code(r, last) && code(r + 1, first)).then_some((last, first))
+    };
+    // the code run of row `r` from column `from` (forward) or up to column `to` (backward)
+    let run = |r: u16, from: u16, to: u16| -> (String, Vec<(u16, u16)>) {
+        let mut text = String::new();
+        let mut cells = Vec::new();
+        for c in from..=to {
+            let Some(x) = sc.cell(r, c) else { break };
+            let t = x.contents();
+            if !t.trim().is_empty() && x.fgcolor() == vt100::Color::Default {
+                break;
+            }
+            text.push_str(if t.is_empty() { " " } else { t });
+            if !t.trim().is_empty() {
+                cells.push((r, c));
+            }
+        }
+        (text.trim_end().to_string(), cells)
+    };
+    let (Some(&(r0, c0)), Some(&(r1, c1))) = (link.cells.first(), link.cells.last()) else { return link };
+    let mut cmd = cmd.clone();
+    let mut cells = link.cells.clone();
+    // below: while the command ends at the end of its row
+    let (mut r, mut end) = (r1, c1);
+    while let Some((last, first)) = goes_on(r).filter(|(last, _)| *last == end) {
+        let (more, more_cells) = run(r + 1, first, cols - 1);
+        if more.is_empty() {
+            break;
+        }
+        let glue = if last + 1 >= cols { "" } else { " " };
+        cmd = format!("{cmd}{glue}{}", more.trim().trim_end_matches('`'));
+        end = more_cells.last().map_or(end, |c| c.1);
+        cells.extend(more_cells);
+        r += 1;
+        // the run stopped before the end of its row: the command ends there
+        if filled(r).last() != Some(&end) {
+            break;
+        }
+    }
+    // above: while the command starts at the start of its row
+    let (mut r, mut start) = (r0, c0);
+    while r > 0 && filled(r).first() == Some(&start) {
+        let Some((last, _)) = goes_on(r - 1) else { break };
+        // the code run that ends the row above, back to the prose
+        let mut from = last;
+        while from > 0 && sc.cell(r - 1, from - 1).is_some_and(|x| x.contents().trim().is_empty() || x.fgcolor() != vt100::Color::Default) {
+            from -= 1;
+        }
+        let (before, before_cells) = run(r - 1, from, last);
+        let before = before.trim().trim_start_matches('`').to_string();
+        if before.is_empty() {
+            break;
+        }
+        let glue = if last + 1 >= cols { "" } else { " " };
+        cmd = format!("{before}{glue}{cmd}");
+        start = before_cells.first().map_or(start, |c| c.1);
+        cells.splice(0..0, before_cells);
+        r -= 1;
+    }
+    Link { target: Target::Command(cmd), cells }
+}
+
 /// A link of the screen: what it opens and the cells it covers (visible rows).
 #[derive(Clone, Debug, PartialEq)]
 struct Link {
@@ -2079,6 +2158,42 @@ mod tests {
         assert_eq!(at(1, 4).as_deref(), Some("cargo test --release"));
         assert_eq!(at(2, 5).as_deref(), Some("ls -la /tmp"));
         assert_eq!(at(3, 5), None);
+    }
+
+    /// Claude Code cuts its long lines itself: a command on two rows is taken whole, from either
+    /// row; a word cut at the very edge is joined without a space; short lines stay apart.
+    #[test]
+    fn a_command_cut_over_two_rows_is_taken_whole() {
+        let mut p = vt100::Parser::new(nz(8), nz(40), 0);
+        let rows = [
+            "  Lance \x1b[34mdocker compose -f /home/x.yml\x1b[0m",
+            "  \x1b[34mup -d --build\x1b[0m puis attends",
+            "",
+            "  \x1b[32mgit push origin feature/a-very-long-br\x1b[0m",
+            "  \x1b[32manch\x1b[0m",
+            "",
+            "  \x1b[32mls\x1b[0m",
+            "  \x1b[32mpwd\x1b[0m",
+        ];
+        p.process(rows.join("\r\n").as_bytes());
+        let sc = p.screen();
+        let at = |row: u16, col: u16| {
+            let (text, cells) = line_at(sc, row);
+            let k = cells.iter().position(|&c| c == (row, col)).unwrap();
+            command_at(sc, &text, &cells, k).map(|l| command_across_rows(sc, l)).map(|l| match l.target {
+                Target::Command(c) => c,
+                _ => String::new(),
+            })
+        };
+        let whole = Some("docker compose -f /home/x.yml up -d --build");
+        assert_eq!(at(0, 10).as_deref(), whole);
+        assert_eq!(at(1, 3).as_deref(), whole);
+        assert_eq!(at(1, 20), None);
+        let branch = Some("git push origin feature/a-very-long-branch");
+        assert_eq!(at(3, 3).as_deref(), branch);
+        assert_eq!(at(4, 4).as_deref(), branch);
+        assert_eq!(at(6, 2).as_deref(), Some("ls"));
+        assert_eq!(at(7, 3).as_deref(), Some("pwd"));
     }
 
     #[test]
