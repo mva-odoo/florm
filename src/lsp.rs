@@ -935,7 +935,12 @@ pub fn parse_semantic_tokens(rope: &Rope, v: &Value, legend: &(Vec<String>, Vec<
     let Some(data) = v["data"].as_array() else { return Vec::new() };
     let nums: Vec<u64> = data.iter().filter_map(Value::as_u64).collect();
     let (mut line, mut col) = (0usize, 0usize);
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(nums.len() / 5);
+    // the kind of each (type, modifiers), worked out once
+    let mut kinds: HashMap<(usize, u64), Option<u8>> = HashMap::new();
+    // UTF-16 columns to chars: a cursor walks each line once, its tokens come in order
+    // (from the start of the line for each token, a long line took quadratic time)
+    let mut cur: Option<(usize, usize, usize, std::iter::Peekable<ropey::iter::Chars>)> = None; // (line, utf16, char, rest)
     for t in nums.chunks_exact(5) {
         let (dl, dc, len, ty, mods) = (t[0] as usize, t[1] as usize, t[2] as usize, t[3] as usize, t[4]);
         if dl > 0 {
@@ -944,15 +949,38 @@ pub fn parse_semantic_tokens(rope: &Rope, v: &Value, legend: &(Vec<String>, Vec<
         } else {
             col += dc;
         }
-        let Some(name) = legend.0.get(ty) else { continue };
-        let m: Vec<&str> = legend.1.iter().enumerate().filter(|(k, _)| mods & (1 << k) != 0).map(|(_, n)| n.as_str()).collect();
-        let Some(kind) = semantic_kind(name, &m) else { continue };
+        let kind = *kinds.entry((ty, mods)).or_insert_with(|| {
+            let name = legend.0.get(ty)?;
+            let m: Vec<&str> = legend.1.iter().enumerate().filter(|(k, _)| mods & (1 << k) != 0).map(|(_, n)| n.as_str()).collect();
+            semantic_kind(name, &m)
+        });
+        let Some(kind) = kind else { continue };
         if line >= rope.len_lines() {
             break;
         }
-        // UTF-16 columns to chars
-        let a = from_position(rope, &json!({"line": line, "character": col}));
-        let b = from_position(rope, &json!({"line": line, "character": col + len}));
+        let c = match &mut cur {
+            Some(c) if c.0 == line && c.1 <= col => c,
+            _ => {
+                let start = rope.line_to_char(line);
+                cur.insert((line, 0, start, rope.chars_at(start).peekable()))
+            }
+        };
+        // clamped to the line, as `from_position`
+        let mut walk = |to: usize| {
+            while c.1 < to {
+                match c.3.peek() {
+                    Some(&ch) if ch != '\n' => {
+                        c.1 += ch.len_utf16();
+                        c.2 += 1;
+                        c.3.next();
+                    }
+                    _ => break,
+                }
+            }
+            c.2
+        };
+        let a = walk(col);
+        let b = walk(col + len);
         if b > a {
             out.push((a, b, kind));
         }
@@ -1038,6 +1066,26 @@ mod tests {
         // a readonly variable: a constant
         let v = json!({"data": [1, 11, 1, 3, 1]});
         assert_eq!(parse_semantic_tokens(&rope, &v, &legend), vec![(27, 28, 5)]);
+    }
+
+    #[test]
+    fn semantic_tokens_decoded_as_position_by_position() {
+        // accents, a char of two UTF-16 units, tokens past the end of their line, several lines
+        let rope = Rope::from_str("é😀 ab cd\n\n x😀y z\r\nlast line here\n");
+        let legend = (vec!["function".into()], vec![]);
+        let mut data = Vec::new();
+        let mut want = Vec::new();
+        let (mut line, mut col) = (0u64, 0u64);
+        for (l, c, len) in [(0u64, 0u64, 1u64), (0, 1, 2), (0, 4, 2), (0, 7, 9), (2, 1, 1), (2, 2, 2), (2, 4, 1), (2, 6, 4), (3, 5, 4), (3, 10, 40)] {
+            data.extend([l - line, if l == line { c - col } else { c }, len, 0, 0]);
+            (line, col) = (l, c);
+            let a = from_position(&rope, &json!({"line": l, "character": c}));
+            let b = from_position(&rope, &json!({"line": l, "character": c + len}));
+            if b > a {
+                want.push((a, b, 2));
+            }
+        }
+        assert_eq!(parse_semantic_tokens(&rope, &json!({ "data": data }), &legend), want);
     }
 
     #[test]
