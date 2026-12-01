@@ -469,7 +469,11 @@ impl App {
         if self.history.graph.is_none() || self.history.repo != self.repo {
             self.load_history();
         }
-        self.git_refresh();
+        // the status of the repository shown only: every repository took a second (50 of them,
+        // odoo's of 200,000 files among them) before it showed, and the others are already watched
+        if let Some(r) = self.repo.clone() {
+            self.git_scan(Some(HashSet::from([r])));
+        }
     }
 
     /// The git view is shown (in its tab).

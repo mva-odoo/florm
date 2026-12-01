@@ -830,7 +830,9 @@ impl App {
                     // hidden, the graph may have missed changes: read again
                     self.show_tab(document::View::Git);
                     self.load_history();
-                    self.git_refresh();
+                    if let Some(r) = self.repo.clone() {
+                        self.git_scan(Some(std::collections::HashSet::from([r])));
+                    }
                 }
             }
             _ => {}
