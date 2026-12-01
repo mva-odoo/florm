@@ -87,6 +87,8 @@ pub enum JobResult {
     Compare(String, Result<String, String>),
     /// Log of a check (its name).
     PrLog(String, Result<String, String>),
+    /// The symbols of a file saved, for the index of the project.
+    Indexed(PathBuf, Vec<crate::symbols::Symbol>),
     /// The matches of the find bar, searched in the background in a large file (its ticket).
     FindMatches { ticket: u64, matches: Vec<(usize, usize)> },
     Analyzed {

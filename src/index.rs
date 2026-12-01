@@ -148,6 +148,11 @@ pub struct Index {
     uses: Vec<u32>,
 }
 
+/// The symbols of file `path` of text `text`, None for a language without symbols.
+pub fn symbols_of(path: &Path, text: &str) -> Option<Vec<symbols::Symbol>> {
+    Some(entries(text, symbols::syntax_for(path)?))
+}
+
 fn entries(text: &str, syntax: &str) -> Vec<symbols::Symbol> {
     let mut v = symbols::extract_for_index(text, syntax);
     v.retain(|s| s.kind != Kind::Heading);
@@ -399,9 +404,16 @@ impl Index {
     }
 
     /// A file changed (saved): its symbols are extracted again.
+    #[cfg(test)]
     pub fn update(&mut self, path: &Path, text: &str) {
-        let (Some(syntax), Some(p)) = (symbols::syntax_for(path), path.to_str()) else { return };
-        let v = entries(text, syntax);
+        if let Some(v) = symbols_of(path, text) {
+            self.update_with(path, v);
+        }
+    }
+
+    /// The symbols of a file saved (`symbols_of`, read off the UI thread) put in place of its old ones.
+    pub fn update_with(&mut self, path: &Path, v: Vec<symbols::Symbol>) {
+        let Some(p) = path.to_str() else { return };
         let k = match self.search(p) {
             Ok(k) => {
                 let f = self.files[k];

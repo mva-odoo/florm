@@ -39,11 +39,25 @@ pub fn keep(path: &Path) {
     keep_in(&dir_of(path), path, now_ms());
 }
 
-fn keep_in(dir: &Path, path: &Path, at: u64) {
+/// The text of `path` to keep (`keep_text`), None when there is none or it is too large.
+pub fn read(path: &Path) -> Option<Vec<u8>> {
     if std::fs::metadata(path).map_or(true, |m| !m.is_file() || m.len() > MAX_SIZE) {
-        return;
+        return None;
     }
-    let Ok(text) = std::fs::read(path) else { return };
+    std::fs::read(path).ok()
+}
+
+/// Keeps `text` as the version of `path` now (read before it was written over).
+pub fn keep_text(path: &Path, text: Vec<u8>) {
+    keep_bytes(&dir_of(path), path, text, now_ms());
+}
+
+fn keep_in(dir: &Path, path: &Path, at: u64) {
+    let Some(text) = read(path) else { return };
+    keep_bytes(dir, path, text, at);
+}
+
+fn keep_bytes(dir: &Path, path: &Path, text: Vec<u8>, at: u64) {
     let old = versions_in(dir);
     if old.first().and_then(|(_, p)| std::fs::read(p).ok()).is_some_and(|last| last == text) {
         return;

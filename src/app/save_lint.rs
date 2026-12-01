@@ -71,14 +71,19 @@ impl App {
             }
         }
         let doc = &mut self.docs[idx];
-        // the version replaced, and the new one, in the local history
-        if let Some(p) = &doc.path {
-            crate::local_history::keep(p);
-        }
+        // the version replaced, and the new one, in the local history: the old one read now
+        // (before it is written over), both kept off the UI thread
+        let replaced = doc.path.as_deref().and_then(crate::local_history::read);
         match doc.save(trim, final_newline) {
             Ok(()) => {
                 let path = doc.path.clone().unwrap();
-                crate::local_history::keep(&path);
+                let p = path.clone();
+                std::thread::spawn(move || {
+                    if let Some(old) = replaced {
+                        crate::local_history::keep_text(&p, old);
+                    }
+                    crate::local_history::keep(&p);
+                });
                 self.set_status(tf!("Enregistré : {}", "Saved: {}", path.display()));
                 self.after_save(idx, &path);
                 true
@@ -191,8 +196,13 @@ impl App {
 
     fn after_save(&mut self, idx: usize, path: &Path) {
         self.ext_event("save", idx);
-        if let (Some(ix), Some(d)) = (self.index.symbols.as_mut(), self.docs.get(idx)) {
-            ix.update(path, &d.rope.to_string());
+        // its symbols read off the UI thread (the text is shared, not copied)
+        if let (Some(_), Some(d)) = (self.index.symbols.as_ref(), self.docs.get(idx)) {
+            let (path, rope) = (path.to_path_buf(), d.rope.clone());
+            self.jobs.spawn(move || {
+                let syms = crate::index::symbols_of(&path, &rope.to_string()).unwrap_or_default();
+                JobResult::Indexed(path, syms)
+            });
         }
         if config::is_settings_file(path) {
             self.reload_settings();
