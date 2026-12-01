@@ -787,7 +787,9 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   login… are not readable, and your SSH agent is not given to it. What needs them (a `git push`,
   `ssh`, `gh pr create`…), Claude hands over to you: **Florm types
   the command in the terminal of the bottom panel**, without running it; you check it and press
-  **Enter** (or erase it). It is typed in Claude's folder, and when it ends, Florm tells Claude whether
+  **Enter** (or erase it). With or without the sandbox, this is also how it offers you what is yours
+  to run (publishing a release, starting the app to try it…), without asking first whether it may
+  send it. It is typed in Claude's folder, and when it ends, Florm tells Claude whether
   it succeeded, with the last lines of the terminal: it goes on without you having to write it. To **read GitHub**
   (« what do you think of PR 123? »), Claude does not need you: it runs `florm-gh pr diff 123`,
   `florm-gh pr view 123 --comments`, `florm-gh run view … --log-failed`…, and Florm runs `gh` with your

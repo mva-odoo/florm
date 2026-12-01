@@ -813,7 +813,9 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   connexion de Claude… sont illisibles, et ton agent SSH ne lui est pas donné. Ce qui en a besoin
   (un `git push`, `ssh`, `gh pr create`…), Claude te le
   confie : **Florm tape la commande dans le terminal du panneau du bas**, sans la lancer ; tu la
-  relis et tu appuies sur **Entrée** (ou tu l'effaces). Elle est tapée dans le dossier de Claude, et
+  relis et tu appuies sur **Entrée** (ou tu l'effaces). Avec ou sans bac à sable, c'est aussi ainsi
+  qu'il te propose ce qui est à toi de lancer (publier une version, lancer l'application pour
+  l'essayer…), sans te demander d'abord s'il peut te l'envoyer. Elle est tapée dans le dossier de Claude, et
   quand elle se termine, Florm dit à Claude si elle a réussi, avec les dernières lignes du terminal :
   il continue sans que tu aies à le lui écrire. Pour **lire GitHub** (« que penses-tu de la PR 123 ? »),
   Claude n'a pas besoin de toi : il lance `florm-gh pr diff 123`, `florm-gh pr view 123 --comments`,

@@ -397,9 +397,12 @@ pub fn settings(exe: &Path, file: &Path, sandbox: bool, hidden: &[String]) -> Va
     // `claude_term_start`)
     let secrets: Vec<String> = SECRETS.iter().map(|s| s.to_string()).chain(hidden.iter().cloned()).collect();
     v["sandbox"] = if sandbox { json!({ "enabled": true, "allowUnsandboxedCommands": false, "filesystem": { "denyRead": secrets } }) } else { json!({ "enabled": false }) };
+    // `florm-terminal <command>` runs nothing (its hook types the command for the user to run):
+    // never asked nor refused by Claude Code's checks of the commands
+    v["permissions"] = json!({ "allow": [format!("Bash({HAND_OVER}:*)")] });
     if sandbox {
         let deny: Vec<String> = secrets.iter().flat_map(|p| [format!("Read({p})"), format!("Read({p}/**)"), format!("Edit({p})"), format!("Edit({p}/**)")]).collect();
-        v["permissions"] = json!({ "deny": deny });
+        v["permissions"]["deny"] = json!(deny);
     }
     v
 }
@@ -678,6 +681,8 @@ mod tests {
         let s = settings(Path::new("/opt/florm"), &f, true, &["/home/u/.claude-perso/.credentials.json".to_string()]).to_string();
         assert!(s.contains(r#"\"/opt/florm\" --claude-hook"#) && s.contains("UserPromptSubmit") && s.contains("SessionStart") && s.contains("SessionEnd") && s.contains(r#""matcher":"Edit|MultiEdit|Write|NotebookEdit""#) && s.contains("statusLine") && s.contains(r#""allowUnsandboxedCommands":false,"enabled":true"#) && s.contains(r#""denyRead":["~/.ssh","~/.gnupg","~/.config/gh""#) && s.contains("Read(~/.ssh/**)") && s.contains("Read(~/.config/gh/**)") && s.contains("/home/u/.claude-perso/.credentials.json") && s.contains(r#""matcher":"Bash""#) && s.contains(r#"run sandbox"#), "{s}");
         assert!(!settings(Path::new("/opt/florm"), &f, false, &[]).to_string().contains(".ssh"));
+        // handing a command over is never asked nor refused, sandbox or not
+        assert!(s.contains(r#""allow":["Bash(florm-terminal:*)"]"#) && settings(Path::new("/opt/florm"), &f, false, &[]).to_string().contains("Bash(florm-terminal:*)"), "{s}");
         // `florm-terminal <command>`: the command handed over, quotes taken off; others: none
         assert_eq!(handed_over("florm-terminal git push origin main"), Some("git push origin main"));
         assert_eq!(handed_over("  florm-terminal 'ssh prod uptime' "), Some("ssh prod uptime"));

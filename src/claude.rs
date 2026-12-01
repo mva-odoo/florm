@@ -29,7 +29,7 @@ pub struct FlormContext {
 }
 
 /// The text added to Claude's system prompt (`--append-system-prompt`) from `ctx`, in the
-/// language of the interface; empty when Florm knows nothing worth saying.
+/// language of the interface.
 pub fn florm_context(ctx: &FlormContext) -> String {
     let mut parts: Vec<String> = Vec::new();
     if !ctx.commit_rules.trim().is_empty() {
@@ -46,10 +46,14 @@ pub fn florm_context(ctx: &FlormContext) -> String {
     if !here.is_empty() {
         parts.push(tf!("## Où en est l'utilisateur\n{}", "## Where the user is\n{}", here.join(" ; ")));
     }
+    parts.push(t!(
+        "## Proposer une commande à l'utilisateur\nQuand une commande est à lancer par l'utilisateur lui-même (pousser, publier une version, lancer l'application pour essayer, une commande qui a besoin de ses accès…), ne te contente pas de l'écrire dans ta réponse et ne lui demande pas s'il veut que tu la lui envoies : lance tout de suite `florm-terminal <commande>` (par exemple `florm-terminal git push origin ma-branche`). Florm la tape dans son terminal sans la lancer et la lui montre ; il la relit et appuie sur Entrée, ou l'efface. Une seule à la fois (enchaîne avec `&&` si besoin). Florm te dit ensuite comment elle s'est terminée : attends-le avant de continuer.",
+        "## Handing a command to the user\nWhen a command is for the user to run themselves (pushing, publishing a release, starting the app to try it, a command that needs their access…), do not only write it in your answer and do not ask whether they want you to send it: run `florm-terminal <command>` right away (for example `florm-terminal git push origin my-branch`). Florm types it in their terminal without running it and shows it to them; they check it and press Enter, or clear it. One at a time (chain with `&&` if needed). Florm then tells you how it ended: wait for that before going on."
+    ).to_string());
     if ctx.sandbox {
         parts.push(t!(
-            "## Commandes hors du bac à sable\nTes commandes tournent dans un bac à sable, sans les clés SSH, les jetons (GitHub, cloud…) ni les accès de l'utilisateur. Une commande qui en a besoin, ou qui doit sortir du bac à sable (git push / pull / fetch par SSH, ssh, scp, gh, un déploiement…), ne marchera pas ici : ne l'essaie pas et ne demande pas de la taper avec `!`. Lance-la sous la forme `florm-terminal <commande>` (par exemple `florm-terminal git push origin ma-branche`) : Florm la tape dans le terminal de l'utilisateur, qui la relit et la lance lui-même. Puis attends qu'il te dise comment ça s'est passé.\n\nPour **lire** GitHub (pull requests, leurs diffs et leurs commentaires, issues, tests de la CI et leurs journaux), lance `florm-gh <arguments de gh>`, par exemple `florm-gh pr view 123 --comments`, `florm-gh pr diff 123`, `florm-gh run view 456 --log-failed` ou `florm-gh api repos/o/r/pulls/123/comments` : Florm lance gh avec le compte de l'utilisateur et te donne sa sortie (tu peux la passer à `| head`, `| grep`…). Seule la lecture passe (pr view/diff/list/checks, issue, run, repo, release, search, api en GET) ; pour changer quelque chose (commenter, créer ou fusionner une PR…), `florm-terminal gh …`.",
-            "## Commands outside the sandbox\nYour commands run in a sandbox, without the user's SSH keys, tokens (GitHub, cloud…) nor access. A command that needs them, or has to leave the sandbox (git push / pull / fetch over SSH, ssh, scp, gh, a deployment…), will not work here: do not try it and do not ask to type it with `!`. Run it as `florm-terminal <command>` (for example `florm-terminal git push origin my-branch`): Florm types it in the user's terminal, who checks it and runs it. Then wait for the user to tell you how it went.\n\nTo **read** GitHub (pull requests, their diffs and comments, issues, CI runs and their logs), run `florm-gh <arguments of gh>`, for example `florm-gh pr view 123 --comments`, `florm-gh pr diff 123`, `florm-gh run view 456 --log-failed` or `florm-gh api repos/o/r/pulls/123/comments`: Florm runs gh with the user's account and gives you its output (you can pipe it to `| head`, `| grep`…). Only reading goes through (pr view/diff/list/checks, issue, run, repo, release, search, api with GET); to change something (comment, create or merge a PR…), `florm-terminal gh …`."
+            "## Commandes hors du bac à sable\nTes commandes tournent dans un bac à sable, sans les clés SSH, les jetons (GitHub, cloud…) ni les accès de l'utilisateur. Une commande qui en a besoin, ou qui doit sortir du bac à sable (git push / pull / fetch par SSH, ssh, scp, gh, un déploiement…), ne marchera pas ici : ne l'essaie pas et ne demande pas de la taper avec `!`. Confie-la-lui avec `florm-terminal` (voir plus haut).\n\nPour **lire** GitHub (pull requests, leurs diffs et leurs commentaires, issues, tests de la CI et leurs journaux), lance `florm-gh <arguments de gh>`, par exemple `florm-gh pr view 123 --comments`, `florm-gh pr diff 123`, `florm-gh run view 456 --log-failed` ou `florm-gh api repos/o/r/pulls/123/comments` : Florm lance gh avec le compte de l'utilisateur et te donne sa sortie (tu peux la passer à `| head`, `| grep`…). Seule la lecture passe (pr view/diff/list/checks, issue, run, repo, release, search, api en GET) ; pour changer quelque chose (commenter, créer ou fusionner une PR…), `florm-terminal gh …`.",
+            "## Commands outside the sandbox\nYour commands run in a sandbox, without the user's SSH keys, tokens (GitHub, cloud…) nor access. A command that needs them, or has to leave the sandbox (git push / pull / fetch over SSH, ssh, scp, gh, a deployment…), will not work here: do not try it and do not ask to type it with `!`. Hand it over with `florm-terminal` (see above).\n\nTo **read** GitHub (pull requests, their diffs and comments, issues, CI runs and their logs), run `florm-gh <arguments of gh>`, for example `florm-gh pr view 123 --comments`, `florm-gh pr diff 123`, `florm-gh run view 456 --log-failed` or `florm-gh api repos/o/r/pulls/123/comments`: Florm runs gh with the user's account and gives you its output (you can pipe it to `| head`, `| grep`…). Only reading goes through (pr view/diff/list/checks, issue, run, repo, release, search, api with GET); to change something (comment, create or merge a PR…), `florm-terminal gh …`."
         ).to_string());
     }
     if parts.is_empty() {
@@ -722,14 +726,13 @@ mod tests {
 
     #[test]
     fn florm_tells_claude_what_it_knows() {
-        assert!(florm_context(&FlormContext::default()).is_empty());
         let ctx = FlormContext {
             commit_rules: "[TAG] Zone : quoi".into(),
             repo: Some(("shop".into(), "2.0-fix".into())),
             sandbox: false,
         };
         let t = florm_context(&ctx);
-        assert!(t.contains("[TAG] Zone : quoi") && t.contains("2.0-fix") && !t.contains("florm-terminal"), "{t}");
+        assert!(t.contains("[TAG] Zone : quoi") && t.contains("2.0-fix") && t.contains("florm-terminal <") && !t.contains("florm-gh"), "{t}");
         // in the sandbox: how to hand a command over to the user
         let t = florm_context(&FlormContext { sandbox: true, ..Default::default() });
         assert!(t.contains("florm-terminal <") && t.contains("florm-gh pr diff"), "{t}");
