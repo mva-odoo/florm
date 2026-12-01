@@ -1469,8 +1469,9 @@ impl App {
     fn log(&mut self, s: impl Into<String>) {
         let s: String = s.into();
         self.output.extend(s.lines().map(String::from));
+        // cut by batches: draining one line at a time moved 5000 strings for each new line
         let n = self.output.len();
-        if n > 5000 {
+        if n > 6000 {
             self.output.drain(..n - 5000);
         }
     }

@@ -165,8 +165,9 @@ impl DebugUi {
         for l in text.trim_end_matches('\n').split('\n') {
             self.console.push((kind, l.to_string()));
         }
+        // cut by batches: draining one line at a time moved 5000 lines for each new line
         let n = self.console.len();
-        if n > 5000 {
+        if n > 6000 {
             self.console.drain(..n - 5000);
         }
     }
