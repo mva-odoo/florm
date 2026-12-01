@@ -9,6 +9,8 @@ pub(super) struct GhUi {
     /// Per repository: the repository pull requests go to ("owner/repo") and its default branch
     /// (None while asked, or when `gh` has no answer).
     base: HashMap<PathBuf, Option<(String, String)>>,
+    /// Repositories `gh` had no answer for: asked again when the window to open a PR opens.
+    base_failed: HashSet<PathBuf>,
     /// Pull requests of a branch (repository, branch).
     branch_prs: HashMap<(PathBuf, String), Vec<github::PrSummary>>,
     /// Pull requests containing a commit (hash).
@@ -62,13 +64,15 @@ impl App {
     pub(super) fn gh_base_loaded(&mut self, repo: PathBuf, r: Result<(String, String), String>) {
         let ok = r.ok().filter(|(n, _)| !n.is_empty());
         if ok.is_none() {
-            // asked again at the next opening of the window, not at every frame
-            self.gh.base.remove(&repo);
+            // kept as unknown: asked again at the next opening of the window, not at every frame
+            self.gh.base.insert(repo.clone(), None);
+            self.gh.base_failed.insert(repo.clone());
             if let Some(c) = self.gh.create.as_mut().filter(|c| c.repo == repo) {
                 c.error = Some(t!("GitHub ne répond pas pour ce dépôt (gh installé et connecté ?)", "GitHub does not answer for this repository (gh installed and logged in?)").into());
             }
             return;
         }
+        self.gh.base_failed.remove(&repo);
         self.gh.base.insert(repo, ok);
     }
 
@@ -177,6 +181,9 @@ impl App {
             .and_then(|u| remotes.iter().position(|(n, _)| *n == u))
             .or_else(|| remotes.iter().position(|(n, _)| n == "origin"))
             .unwrap_or(0);
+        if self.gh.base_failed.remove(&repo) {
+            self.gh.base.remove(&repo);
+        }
         self.gh_base(&repo);
         self.gh.create = Some(PrCreate {
             repo,
