@@ -2420,7 +2420,7 @@ mod font_tests {
         egui_extras::install_image_loaders(&ctx);
         for (path, want) in [(&png, egui::vec2(3.0, 2.0)), (&svg, egui::vec2(40.0, 20.0))] {
             assert!(document::is_image(path));
-            let uri = format!("file://{}", path.display());
+            let uri = crate::images::file_uri(path);
             let mut size = None;
             for _ in 0..200 {
                 let _ = crate::run_ui(&ctx, Default::default(), |ui| {

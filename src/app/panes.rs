@@ -285,7 +285,7 @@ impl App {
 
     fn image_view(&mut self, ui: &mut egui::Ui, i: usize) {
         let Some(path) = self.docs[i].path.clone() else { return };
-        let uri = format!("file://{}", path.display());
+        let uri = crate::images::file_uri(&path);
         let bg = self.hl.colors.bg;
         let mut zoom = self.docs[i].zoom;
         egui::Panel::top(egui::Id::unique("image_bar").with(i)).show(ui, |ui| {

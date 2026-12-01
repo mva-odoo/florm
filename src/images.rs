@@ -15,6 +15,12 @@ pub fn install(ctx: &egui::Context) {
     ctx.add_image_loader(Arc::new(SafeSvgLoader::default()));
 }
 
+/// The `file://` address of `path` for egui_extras' file loader: `file:///C:\…` on Windows (with
+/// two slashes only, it takes `C:\…` for a network host and cannot read the file).
+pub fn file_uri(path: &Path) -> String {
+    if cfg!(windows) { format!("file:///{}", path.display()) } else { format!("file://{}", path.display()) }
+}
+
 /// The path of a `file://` address, as egui_extras' file loader reads it.
 fn file_path(uri: &str) -> Option<&str> {
     let p = uri.strip_prefix("file://")?;

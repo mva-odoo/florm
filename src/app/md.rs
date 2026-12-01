@@ -465,7 +465,7 @@ pub(super) fn preview_image(dir: &Path, root: &Path, dest: &str) -> Option<Strin
         return None;
     }
     let real = crate::os::canon(&path);
-    real.starts_with(crate::os::canon(root)).then(|| format!("file://{}", real.display()))
+    real.starts_with(crate::os::canon(root)).then(|| crate::images::file_uri(&real))
 }
 
 pub(super) fn autolink(text: &str) -> String {
@@ -705,15 +705,15 @@ mod tests {
         std::os::unix::fs::symlink("/dev/zero", docs.join("zero.png")).unwrap();
         let at = |dest: &str| preview_image(&docs, &root, dest);
         let canon = crate::os::canon(&root);
-        assert_eq!(at("b.png"), Some(format!("file://{}", canon.join("docs/b.png").display())));
-        assert_eq!(at("../a.png?raw=true"), Some(format!("file://{}", canon.join("a.png").display())));
+        assert_eq!(at("b.png"), Some(crate::images::file_uri(&canon.join("docs/b.png"))));
+        assert_eq!(at("../a.png?raw=true"), Some(crate::images::file_uri(&canon.join("a.png"))));
         assert_eq!(at("https://x.io/a.png").as_deref(), Some("https://x.io/a.png"));
         for bad in ["zero.png", "../../../../../../dev/zero", "/dev/zero", "/etc/hostname", "file:///dev/zero", "data:image/png;base64,AA", "../", "\\\\evil\\s\\a.png", "missing.png"] {
             assert_eq!(at(bad), None, "{bad}");
         }
         // what the preview shows: the refused image as its text
         let md = rewrite_images("![z](zero.png) ![b](b.png)", |d| preview_image(&docs, &root, d));
-        assert_eq!(md, format!("z ![b](<file://{}>)", canon.join("docs/b.png").display()));
+        assert_eq!(md, format!("z ![b](<{}>)", crate::images::file_uri(&canon.join("docs/b.png"))));
         let _ = std::fs::remove_dir_all(&root);
     }
 
