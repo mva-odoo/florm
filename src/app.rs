@@ -850,7 +850,8 @@ struct GitScan {
 
 #[derive(Default)]
 struct GitUi {
-    status: Option<git::Status>,
+    /// Shared: the Git view reads it at every frame without copying it.
+    status: Option<Arc<git::Status>>,
     scan: GitScan,
     /// Claude is writing the commit message.
     suggesting: bool,
@@ -2676,7 +2677,7 @@ mod font_tests {
         app.repos = vec![proj.clone()];
         let st = git::status(&proj).unwrap();
         app.conflicts_found(&proj, &st);
-        app.git.status = Some(st.clone());
+        app.git.status = Some(Arc::new(st.clone()));
         let repo = app.conflicts.open_pending.take().expect("the first file opens");
         assert!(app.open_next_conflict(&repo, None));
         let i = app.active;

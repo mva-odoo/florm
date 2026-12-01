@@ -102,7 +102,7 @@ impl App {
                         // found stopped on conflicts (a rebase started here or in a terminal…):
                         // the first file in conflict opens, once for each stop
                         self.conflicts_found(&repo, &st);
-                        self.git.status = Some(st);
+                        self.git.status = Some(std::sync::Arc::new(st));
                     }
                 }
                 // not trusted: the Git view says so (restricted mode), it is not a failure
@@ -232,7 +232,7 @@ impl App {
         }
         if let Some((repo, Ok(st))) = status {
             if self.repo.as_ref() == Some(&repo) {
-                self.git.status = Some(st);
+                self.git.status = Some(std::sync::Arc::new(st));
             }
         }
         match result {
