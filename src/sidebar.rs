@@ -66,6 +66,9 @@ pub struct Node {
     /// When they were read: a change in the same tick of the file system's clock as the reading
     /// keeps the same date, the names are compared then.
     read_at: Option<std::time::SystemTime>,
+    /// `rows` as counted during pass `.0` of the window: counted once per pass, not again by each
+    /// of the folders around (a big folder opened made each image count it many times).
+    rows_seen: std::cell::Cell<(u64, usize)>,
 }
 
 impl Node {
@@ -74,7 +77,7 @@ impl Node {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
-        Node { path, name, is_dir, expanded: false, children: None, mtime: None, read_at: None }
+        Node { path, name, is_dir, expanded: false, children: None, mtime: None, read_at: None, rows_seen: Default::default() }
     }
 
     fn load(&mut self) {
@@ -176,8 +179,15 @@ impl Node {
     }
 
     /// Rows this node takes in the tree: itself and its shown descendants.
-    fn rows(&self) -> usize {
-        1 + if self.is_dir && self.expanded { self.children.iter().flatten().map(Node::rows).sum() } else { 0 }
+    /// `rows`, counted once during pass `pass`.
+    fn rows_in(&self, pass: u64) -> usize {
+        let (seen, n) = self.rows_seen.get();
+        if seen == pass && pass != 0 {
+            return n;
+        }
+        let n = 1 + if self.is_dir && self.expanded { self.children.iter().flatten().map(|c| c.rows_in(pass)).sum() } else { 0 };
+        self.rows_seen.set((pass, n));
+        n
     }
 
     fn toggle(&mut self) {
@@ -525,7 +535,7 @@ fn node_ui(
     // out of sight (a big folder opened): its rows only take their room
     let wanted = scroll_to.as_deref().is_some_and(|p| p.starts_with(&node.path));
     if !wanted {
-        let h = node.rows() as f32 * ROW_H;
+        let h = node.rows_in(ui.ctx().cumulative_pass_nr() + 1) as f32 * ROW_H;
         let top = ui.cursor().top();
         let clip = ui.clip_rect();
         if top + h < clip.top() || top > clip.bottom() {
@@ -629,10 +639,15 @@ fn node_ui(
             *act = Some(TreeAction::Show(node.path.clone()));
         }
     }
-    let note = if excluded { t!("\n\nExclu de l'index : ni dans Ctrl+P, ni dans F12, ni dans la recherche", "\n\nExcluded from the index: not in Ctrl+P, F12 or the search").to_string() } else { String::new() };
-    let r = match repo {
-        Some((_, tip)) => r.on_hover_text_at_pointer(format!("{}{note}\n\n{tip}", node.path.display())),
-        None => r.on_hover_text_at_pointer(format!("{}{note}", node.path.display())),
+    // the tip written only under the mouse (not for each row at each image)
+    let r = if r.hovered() {
+        let note = if excluded { t!("\n\nExclu de l'index : ni dans Ctrl+P, ni dans F12, ni dans la recherche", "\n\nExcluded from the index: not in Ctrl+P, F12 or the search").to_string() } else { String::new() };
+        match repo {
+            Some((_, tip)) => r.on_hover_text_at_pointer(format!("{}{note}\n\n{tip}", node.path.display())),
+            None => r.on_hover_text_at_pointer(format!("{}{note}", node.path.display())),
+        }
+    } else {
+        r
     };
     r.context_menu(|ui| menu(ui, &node.path, node.is_dir, node.is_dir.then_some(excluded), act));
     if node.is_dir && node.expanded {
