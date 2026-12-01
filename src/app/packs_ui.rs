@@ -540,7 +540,10 @@ mod tests {
             texts(&mut app, name, Vec::new());
             tools.extend(texts(&mut app, name, Vec::new()).into_iter().map(|(t, _)| t));
         }
-        for want in ["✖ LSP · pylsp", "✓ Lint · intégré", "gdb :", "pacman -S gdb", "✓ Syntaxe · tree-sitter"] {
+        // the command to type for gdb is the one of this system
+        let gdb = packs::shipped().into_iter().flat_map(|p| p.tools).find(|t| t.bin == "gdb").unwrap();
+        let gdb_hint = gdb.hint().split(" · ").next().unwrap().to_string();
+        for want in ["✖ LSP · pylsp", "✓ Lint · intégré", "gdb :", gdb_hint.as_str(), "✓ Syntaxe · tree-sitter"] {
             assert!(tools.iter().any(|t| t == want), "{want}: {tools:?}");
         }
         // a click on a language's row: its page

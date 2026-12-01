@@ -928,6 +928,8 @@ mod tests {
         let (a, b) = (dir.join("a"), dir.join("b"));
         std::fs::create_dir_all(&a).unwrap();
         std::fs::create_dir_all(&b).unwrap();
+        // the project's path as the app keeps it (macOS: /var is a link to /private/var)
+        let (dir, a, b) = (crate::os::canon(&dir), crate::os::canon(&a), crate::os::canon(&b));
         std::fs::write(a.join("odoo-bin"), "#!/usr/bin/env python3\n").unwrap();
         std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
         let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());

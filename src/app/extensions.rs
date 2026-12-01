@@ -692,7 +692,8 @@ mod tests {
         .unwrap();
         std::fs::write(
             x.join("main.py"),
-            r#"import florm
+            r#"import os
+import florm
 
 @florm.command("upper")
 def upper(ctx):
@@ -714,7 +715,7 @@ def boom(ctx):
 
 @florm.on("save")
 def saved(ctx):
-    florm.status("saved %s, %d chars" % (ctx.file.split("/")[-1], len(florm.text())))
+    florm.status("saved %s, %d chars" % (os.path.basename(ctx.file), len(florm.text())))
 
 florm.main()
 "#,
@@ -727,7 +728,7 @@ florm.main()
         assert!(app.open_path(proj.join("a.txt")));
         app.docs[app.active].sels = vec![document::Sel::range(0, 5)];
         let items = app.ext_items();
-        assert_eq!(items.iter().map(|i| (i.label.as_str(), i.detail.as_str())).collect::<Vec<_>>(), [("✚ X : Upper", "Ctrl+Alt+U"), ("✚ X : Pick", ""), ("✚ X : Ask", ""), ("✚ X : Boom", "")]);
+        assert_eq!(items.iter().map(|i| (i.label.as_str(), i.detail.as_str())).collect::<Vec<_>>(), [("✚ X : Upper", if cfg!(target_os = "macos") { "Cmd+Alt+U" } else { "Ctrl+Alt+U" }), ("✚ X : Pick", ""), ("✚ X : Ask", ""), ("✚ X : Boom", "")]);
         let wait = |app: &mut App, done: &dyn Fn(&App) -> bool| {
             let t = Instant::now();
             while !done(app) {
@@ -808,7 +809,9 @@ florm.main()
         d.sels = vec![document::Sel::range(at, at)];
         app.ext_command(k, "test".into());
         wait(&mut app, &|a| a.overlay.as_ref().is_some_and(|o| matches!(o.mode, Mode::Prompt(Prompt::ExtInput(_)))));
-        assert_eq!(app.overlay.as_ref().unwrap().query, "./odoo-bin --stop-after-init --test-enable --test-tags /sale:TestOrder.test_confirm");
+        // on Windows, a script is not run by its first line: through python
+        let run = if cfg!(windows) { "python ./odoo-bin" } else { "./odoo-bin" };
+        assert_eq!(app.overlay.as_ref().unwrap().query, format!("{run} --stop-after-init --test-enable --test-tags /sale:TestOrder.test_confirm"));
         app.overlay = None;
         wait(&mut app, &|a| a.ext.wait.is_none());
         // 'sale.order' under the cursor: its model opened

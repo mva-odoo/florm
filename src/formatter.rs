@@ -113,7 +113,7 @@ mod tests {
         // nothing in the project: not formatted (even if prettier is installed elsewhere)
         assert_eq!(find(&file, Some(&root)), None);
         // prettier in node_modules of the project
-        let bin = root.join("web/node_modules/.bin");
+        let bin = root.join("web").join("node_modules").join(".bin");
         std::fs::create_dir_all(&bin).unwrap();
         let exe = |name: &str| {
             let p = bin.join(if cfg!(windows) { format!("{name}.cmd") } else { name.to_string() });

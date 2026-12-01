@@ -576,7 +576,10 @@ mod tests {
         std::fs::write(dir.join("abs"), "#!/opt/py/bin/python3.12 -u\n").unwrap();
         let py = script_python(&dir.join("odoo-bin"), &dir);
         assert_eq!(py.map(PathBuf::from), crate::lsp::in_path("python3"));
-        assert_eq!(script_python(&dir.join("abs"), &dir).as_deref(), Some("/opt/py/bin/python3.12"));
+        // a Unix path (not absolute on Windows, where scripts do not run by their first line)
+        if cfg!(unix) {
+            assert_eq!(script_python(&dir.join("abs"), &dir).as_deref(), Some("/opt/py/bin/python3.12"));
+        }
         assert_eq!(script_python(&dir.join("run.sh"), &dir), None);
         let venv = dir.join(".venv").join(if cfg!(windows) { "Scripts" } else { "bin" });
         std::fs::create_dir_all(&venv).unwrap();

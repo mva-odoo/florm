@@ -158,6 +158,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let repo = dir.join("repo");
         std::fs::create_dir_all(&repo).unwrap();
+        // the project's path as the app keeps it (macOS: /var is a link to /private/var)
+        let (dir, repo) = (crate::os::canon(&dir), crate::os::canon(&repo));
         let g = |args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(&repo).output().unwrap().status.success(), "{args:?}");
         g(&["init", "-q"]);
         g(&["config", "user.email", "a@b.c"]);

@@ -388,6 +388,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("florm_debug_dir_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("proj").join("sub")).unwrap();
+        // the project's path as the app keeps it (macOS: /var is a link to /private/var)
+        let dir = crate::os::canon(&dir);
         std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
         let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("FLORM_CONFIG", &dir);
