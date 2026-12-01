@@ -1829,7 +1829,13 @@ impl eframe::App for App {
                 self.pending.push(Cmd::ToggleInlineDiff);
             }
         }
-        for c in std::mem::take(&mut self.pending) {
+        // run at the end of the frame, after it was drawn: one more frame shows what they did (else
+        // the screen waited for the next movement of the mouse)
+        let cmds = std::mem::take(&mut self.pending);
+        if !cmds.is_empty() {
+            ctx.request_repaint();
+        }
+        for c in cmds {
             self.exec(ctx, c);
         }
         if self.overlay.is_none()
