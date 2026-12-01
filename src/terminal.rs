@@ -1824,6 +1824,23 @@ fn draw_text(painter: &egui::Painter, pos: Pos2, text: &str, font: &FontId, fg: 
     }
 }
 
+/// Laid out width of character `ch`, measured once per font: the box drawing and icons of
+/// programs like Claude Code fill whole lines, measured again at every frame they cost hundreds
+/// of layouts per image.
+fn glyph_width(painter: &egui::Painter, font: &FontId, cw: f32, ch: char) -> f32 {
+    use std::collections::HashMap;
+    type Key = (char, u32, u32, egui::FontFamily);
+    thread_local!(static WIDTHS: std::cell::RefCell<HashMap<Key, f32>> = Default::default());
+    // the cell width changes with the font: a new font is measured again
+    let key = (ch, font.size.to_bits(), cw.to_bits(), font.family.clone());
+    if let Some(w) = WIDTHS.with(|m| m.borrow().get(&key).copied()) {
+        return w;
+    }
+    let w = painter.layout_no_wrap(ch.to_string(), font.clone(), Color32::WHITE).size().x;
+    WIDTHS.with(|m| m.borrow_mut().insert(key, w));
+    w
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint(ui: &egui::Ui, rect: Rect, pad: f32, rh: f32, cw: f32, font: &FontId, s: &Session, c: Colors, light: bool, focused: bool, link: Option<&Link>, marks: &[(u16, u16, u16, bool)]) {
     let painter = ui.painter_at(rect);
@@ -1874,7 +1891,12 @@ fn paint(ui: &egui::Ui, rect: Rect, pad: f32, rh: f32, cw: f32, font: &FontId, s
                     continue;
                 }
                 let t = cc.contents();
-                if t.is_ascii() {
+                // a character exactly as wide as its cell goes with the text around it
+                let fits = || {
+                    let mut chars = t.chars();
+                    matches!((chars.next(), chars.next()), (Some(ch), None) if !cc.is_wide() && (glyph_width(&painter, font, cw, ch) - cw).abs() < 0.5)
+                };
+                if t.is_ascii() || fits() {
                     if text.is_empty() {
                         text_col = k;
                     }
