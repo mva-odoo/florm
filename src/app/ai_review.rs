@@ -50,6 +50,8 @@ pub(super) struct AiReview {
     about: String,
     diff: Option<String>,
     language: String,
+    /// The remark the last click on a pill went to (the next click goes on from it).
+    cursor: Option<usize>,
 }
 
 /// What a remark asked for during the frame.
@@ -61,6 +63,8 @@ pub(super) enum NoteAct {
     Ask(usize),
     /// Close the review (its remarks are forgotten).
     Close,
+    /// Scroll to the next remark of this kind ("bug", "risk"…: its pill clicked).
+    Next(String),
 }
 
 impl AiReview {
@@ -90,11 +94,23 @@ impl AiReview {
             NoteAct::Open(path, line) => return Some((path, line)),
             NoteAct::Dismiss(k) if k < self.notes.len() => {
                 self.notes.remove(k);
+                self.cursor = None;
             }
-            NoteAct::Dismiss(_) | NoteAct::Ask(_) => {}
+            NoteAct::Dismiss(_) | NoteAct::Ask(_) | NoteAct::Next(_) => {}
             NoteAct::Close => *self = AiReview::default(),
         }
         None
+    }
+
+    /// The next remark of kind `kind` after the one gone to last (round to the first): its row in
+    /// `diff` (None: not in it, e.g. a file not changed there) and its place.
+    pub(super) fn next_of(&mut self, kind: &str, diff: Option<&HistoryDiff>) -> Option<(Option<usize>, String, usize)> {
+        let same = |n: &AiNote| severity(&n.note.severity, Color32::GRAY).0 == severity(kind, Color32::GRAY).0;
+        let all: Vec<usize> = (0..self.notes.len()).filter(|&k| same(&self.notes[k])).collect();
+        let k = *all.iter().find(|&&k| self.cursor.is_none_or(|c| k > c)).or(all.first())?;
+        self.cursor = Some(k);
+        let n = &self.notes[k].note;
+        Some((diff.and_then(|d| diff_row(d, &n.path, n.line, &n.side)), n.path.clone(), n.line))
     }
 }
 
@@ -125,6 +141,16 @@ fn severity(s: &str, accent: Color32) -> (&'static str, Color32) {
 fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {
     let bg = icons::mix(ui.visuals().panel_fill, color, 0.22);
     ui.label(RichText::new(format!(" {text} ")).small().strong().color(color).background_color(bg));
+}
+
+/// A pill that can be clicked (the count of a kind of remark): the pointing hand on it.
+fn pill_button(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
+    let bg = icons::mix(ui.visuals().panel_fill, color, 0.22);
+    let r = ui.add(egui::Label::new(RichText::new(format!(" {text} ")).small().strong().color(color).background_color(bg)).sense(Sense::click()));
+    if r.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    r
 }
 
 /// A remark like a review comment: an edge of the color of its kind, its kind and place, the
@@ -304,7 +330,10 @@ pub(super) fn review_bar(
                     for (key, label) in [("bug", "bug"), ("risk", t!("risque", "risk")), ("suggestion", "suggestion"), ("nit", t!("détail", "nit"))] {
                         let n = r.notes.iter().filter(|x| severity(&x.note.severity, accent).0 == severity(key, accent).0).count();
                         if n > 0 {
-                            pill(ui, &format!("{n} {label}{}", if n > 1 { "s" } else { "" }), severity(key, accent).1);
+                            let text = format!("{n} {label}{}", if n > 1 { "s" } else { "" });
+                            if pill_button(ui, &text, severity(key, accent).1).on_hover_text(t!("Clic : aller à la suivante", "Click: go to the next one")).clicked() {
+                                *act = Some(NoteAct::Next(key.to_string()));
+                            }
                         }
                     }
                     pill(ui, &tf!("{kept} gardée(s)", "{kept} kept"), if kept > 0 { ok() } else { Color32::GRAY });
@@ -480,6 +509,20 @@ impl App {
             self.ai_ask(false, k);
             return;
         }
+        if let NoteAct::Next(kind) = a {
+            match self.git.ai.next_of(&kind, self.history.diff.as_ref()) {
+                Some((Some(row), _, _)) => {
+                    // its file unfolded, the diff scrolled to it
+                    if let Some(f) = self.history.diff.as_ref().and_then(|d| d.files.iter().rev().find(|f| f.start <= row)) {
+                        self.history.collapsed.remove(&f.start);
+                    }
+                    self.history.jump = Some(history::FileJump::Line(row));
+                }
+                Some((None, path, line)) => self.ai_wip_act(NoteAct::Open(path, line)),
+                None => {}
+            }
+            return;
+        }
         let repo = self.git.ai.repo.clone();
         if let (Some((path, line)), Some(repo)) = (self.git.ai.apply(a), repo) {
             let Some(path) = crate::os::inside_repo(&repo, &path) else {
@@ -510,6 +553,20 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A click on a pill goes to the next remark of its kind, round to the first.
+    #[test]
+    fn the_pills_go_from_one_remark_to_the_next() {
+        let note = |sev: &str, line: usize| ReviewNote { path: "a.py".into(), line, side: "RIGHT".into(), severity: sev.into(), body: String::new() };
+        let mut r = AiReview::default();
+        r.notes = vec![note("risk", 3), note("bug", 5), note("risk", 9)].into_iter().map(AiNote::new).collect();
+        let line = |x: Option<(Option<usize>, String, usize)>| x.map(|(_, _, l)| l);
+        assert_eq!(line(r.next_of("risk", None)), Some(3));
+        assert_eq!(line(r.next_of("risk", None)), Some(9));
+        assert_eq!(line(r.next_of("risk", None)), Some(3), "round to the first");
+        assert_eq!(line(r.next_of("bug", None)), Some(5));
+        assert_eq!(line(r.next_of("nit", None)), None);
+    }
 
     #[test]
     fn remarks_under_their_line() {

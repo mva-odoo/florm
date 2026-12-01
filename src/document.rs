@@ -258,8 +258,6 @@ pub struct Document {
     pub lenses_asked: Option<u64>,
     /// A lens clicked (its index in `lenses`): the app runs it.
     pub lens_click: Option<usize>,
-    /// A tab of excerpts of several files (the results of a search) whose changes go back to them on Ctrl+S.
-    pub multi: Option<Vec<Excerpt>>,
     /// The snippet being filled: Tab goes to its next place, Shift+Tab back.
     pub snippet: Option<SnippetSession>,
     /// What Claude wrote for an inline edit (Ctrl+I), already in the text: kept or undone.
@@ -278,62 +276,6 @@ pub struct Document {
 }
 
 pub const NO_PANE: u8 = u8::MAX;
-
-/// An excerpt of a file in a tab of excerpts: its first line (from 0) and its lines as they were.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Excerpt {
-    pub path: PathBuf,
-    pub rel: String,
-    pub start: usize,
-    pub lines: Vec<String>,
-}
-
-impl Excerpt {
-    /// The line that starts it in the tab (not to be changed).
-    pub fn header(&self) -> String {
-        format!("▌ {}:{}", self.rel, self.start + 1)
-    }
-}
-
-/// The new lines of each excerpt in the text of a tab of excerpts. Err: a header was changed or removed.
-pub fn split_excerpts(text: &str, excerpts: &[Excerpt]) -> Result<Vec<Vec<String>>, String> {
-    let lines: Vec<&str> = text.strip_suffix('\n').unwrap_or(text).split('\n').collect();
-    let heads: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.starts_with("▌ ")).map(|(k, _)| k).collect();
-    if heads.len() != excerpts.len() || heads.first() != Some(&0) && !excerpts.is_empty() {
-        return Err(crate::t!("une ligne « ▌ fichier:ligne » a été changée ou enlevée", "a line “▌ file:line” was changed or removed").into());
-    }
-    let mut out = Vec::new();
-    for (k, e) in excerpts.iter().enumerate() {
-        if lines[heads[k]] != e.header() {
-            return Err(crate::tf!("l'en-tête « {} » a été changé", "the header “{}” was changed", e.header()));
-        }
-        let end = heads.get(k + 1).copied().unwrap_or(lines.len());
-        // the empty line kept between two excerpts is not theirs
-        let mut body: Vec<String> = lines[heads[k] + 1..end].iter().map(|s| s.to_string()).collect();
-        if k + 1 < excerpts.len() && body.last().is_some_and(|l| l.is_empty()) {
-            body.pop();
-        }
-        out.push(body);
-    }
-    Ok(out)
-}
-
-/// The text of a tab of excerpts.
-pub fn join_excerpts(excerpts: &[Excerpt]) -> String {
-    let mut t = String::new();
-    for (k, e) in excerpts.iter().enumerate() {
-        if k > 0 {
-            t.push('\n');
-        }
-        t.push_str(&e.header());
-        t.push('\n');
-        for l in &e.lines {
-            t.push_str(l);
-            t.push('\n');
-        }
-    }
-    t
-}
 
 /// An inline edit of Claude put in the text: chars `start..end` replaced `old`; the request
 /// (asked again by ↻). Kept by any other change of the text (`version` is the text with it).
@@ -909,7 +851,6 @@ impl Document {
             lenses: Vec::new(),
             lenses_asked: None,
             lens_click: None,
-            multi: None,
             snippet: None,
             proposal: None,
             ai_lines: None,
@@ -972,11 +913,6 @@ impl Document {
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| t!("sans titre", "untitled").into())
-    }
-
-    /// The text as it is now counts as saved (a tab of excerpts written back to its files).
-    pub fn mark_saved(&mut self) {
-        self.saved_content = self.content_id;
     }
 
     pub fn is_dirty(&self) -> bool {

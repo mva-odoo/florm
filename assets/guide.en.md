@@ -179,10 +179,6 @@ The `.gitignore` is respected.
   find `\\n`, replace with `\n`. Also in Ctrl+H.
 - **Keep case**: cat → dog, Cat → Dog, CAT → DOG.
 - **×** on a result (or a file) drops it: it will not be replaced.
-- **✏ Change the results** (like Zed's multibuffer): the lines found, with one line around, in a
-  tab where they are changed as code (several cursors, Vim, Claude…), under a header
-  `▌ file:line` not to touch. **Ctrl+S** writes each excerpt into its file; a file changed since the
-  search is left as it is (the message says which).
 
 ### Compare, local history
 
@@ -692,8 +688,12 @@ palette).
   nothing is sent. Each one is **kept**, edited (✏) or dropped (×), then **Publish** sends the
   kept ones as one GitHub review. **💬** on a remark talks it over with Claude to refine it
   (“shorter”, “in English”, “are you sure? look at `_compute_total`”): it answers under the remark
-  and rewrites it when needed, **↶ Previous version** goes back. Also in the Git view, for the
-  changes not committed yet.
+  and rewrites it when needed, **↶ Previous version** goes back. A click on a pill at the top (“2
+  risks”, “1 bug”…) goes to the next remark of that kind in the diff (then back to the first). Also
+  in the Git view, for the changes not committed yet.
+- **Ctrl+F** in the diff of a PR (or of the Git view): the search bar of the diff, the number of
+  lines found (highlighted), **Enter** / **Shift+Enter** or ↓ ↑ to go from one to the next (a folded
+  file unfolds), **Escape** closes.
 - **🗺 Explain** (header of the PR): Claude explains the PR idea by idea, in the Claude tab (see below).
   **🗺 Explain this comment**, under each conversation: Claude rephrases what the reviewer asks,
   says whether they are right and why, and what it would change.

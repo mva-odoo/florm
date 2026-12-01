@@ -183,10 +183,6 @@ Le `.gitignore` est respecté.
   vrais retours à la ligne : regex, chercher `\\n`, remplacer par `\n`. Aussi dans Ctrl+H.
 - **Garder la casse** : chat → chien, Chat → Chien, CHAT → CHIEN.
 - **×** sur un résultat (ou un fichier) l'écarte : il ne sera pas remplacé.
-- **✏ Modifier les résultats** (comme le multibuffer de Zed) : les lignes trouvées, avec une ligne
-  autour, dans un onglet où elles se modifient comme du code (plusieurs curseurs, Vim, Claude…),
-  sous un en-tête `▌ fichier:ligne` à ne pas toucher. **Ctrl+S** écrit chaque extrait dans son
-  fichier ; un fichier changé depuis la recherche est laissé tel quel (le message dit lequel).
 
 ### Comparer, historique local
 
@@ -715,7 +711,12 @@ avec `gh auth login` (connexion par le navigateur). Sans `gh`, la vue explique c
   celles gardées en une revue GitHub. **💬** sur une remarque en discute avec Claude pour
   l'affiner (« plus court », « en anglais », « tu es sûr ? regarde `_compute_total` ») : il
   répond sous la remarque et la réécrit si besoin, **↶ Version d'avant** revient en arrière.
-  Aussi dans la vue Git, pour les changements pas encore commités.
+  Un clic sur une pastille du haut (« 2 risques », « 1 bug »…) va à la remarque suivante de ce
+  genre dans le diff (puis revient à la première). Aussi dans la vue Git, pour les changements pas
+  encore commités.
+- **Ctrl+F** dans le diff d'une PR (ou de la vue Git) : la barre de recherche du diff, le nombre de
+  lignes trouvées (surlignées), **Entrée** / **Maj+Entrée** ou ↓ ↑ pour passer de l'une à l'autre
+  (un fichier replié se déplie), **Échap** ferme.
 - **🗺 Expliquer** (en-tête de la PR) : Claude explique la PR idée par idée, dans l'onglet Claude
   (voir plus bas). **🗺 Expliquer ce commentaire**, sous chaque conversation : Claude reformule ce que
   le relecteur demande, dit s'il a raison et pourquoi, et ce que ça changerait.

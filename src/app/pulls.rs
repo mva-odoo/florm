@@ -875,6 +875,18 @@ impl App {
                 self.pr_job(tf!("Revue publiée ({count} remarque(s))", "Review published ({count} remark(s))"), Some(n), Some(DRAFT_AI.into()), move || github::review(&repo, n, &commit, &body, &on_lines));
             }
             Some(PrAct::Ai(ai_review::NoteAct::Ask(k))) => self.ai_ask(true, k),
+            Some(PrAct::Ai(ai_review::NoteAct::Next(kind))) => match self.pr.ai.next_of(&kind, self.pr.files.diff.as_ref()) {
+                Some((Some(row), _, _)) => {
+                    // its file unfolded, the diff of the files scrolled to it
+                    if let Some(f) = self.pr.files.diff.as_ref().and_then(|d| d.files.iter().rev().find(|f| f.start <= row)) {
+                        self.pr.files.collapsed.remove(&f.start);
+                    }
+                    self.pr.files.jump = Some(history::FileJump::Line(row));
+                    self.pr.section = PrSection::Files;
+                }
+                Some((None, path, line)) => self.pr_open_file(&path, line),
+                None => {}
+            },
             Some(PrAct::Ai(a)) => {
                 if let Some((path, line)) = self.pr.ai.apply(a) {
                     self.pr_open_file(&path, line);

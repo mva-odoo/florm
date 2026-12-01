@@ -29,7 +29,6 @@ pub(crate) mod profile;
 mod ai_review;
 mod ai_complete;
 mod inline_ai;
-mod multibuffer;
 mod vim_keys;
 mod hints;
 mod mermaid;
@@ -626,8 +625,6 @@ struct SearchUi {
     colors: HashMap<(usize, usize), Vec<(Color32, std::ops::Range<usize>)>>,
     /// Syntax of each result file.
     syntaxes: HashMap<usize, String>,
-    /// « ✏ Modifier les résultats » clicked: the app opens them in a tab.
-    edit_request: bool,
 }
 
 /// Appends `text[a..b]` to `job` with the syntax colors of `spans` (byte ranges of `text`).

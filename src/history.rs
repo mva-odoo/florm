@@ -484,6 +484,8 @@ pub enum FileJump {
     To(usize),
     PageDown,
     PageUp,
+    /// To line `lines[i]` (its note under it when it has one), a third down the view.
+    Line(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -505,6 +507,106 @@ pub struct Notes<'a> {
     pub show: &'a mut dyn FnMut(&mut Ui, usize),
 }
 
+/// The search in a diff (Ctrl+F), kept per view.
+#[derive(Clone, Default)]
+struct DiffFind {
+    open: bool,
+    query: String,
+    /// The match shown (index in the matches).
+    current: usize,
+    focus: bool,
+}
+
+/// Asks the diff shown to open its search (Ctrl+F in a view that is not an editor).
+pub fn open_diff_find(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("diff_find_request"), true));
+}
+
+/// The lines found by the search, and the one shown.
+#[derive(Default)]
+pub struct Found {
+    lines: std::collections::HashSet<usize>,
+    current: Option<usize>,
+}
+
+/// A line found by the search: tinted, the one shown framed.
+fn tint_found(p: &egui::Painter, rect: Rect, found: &Found, i: usize) {
+    if found.lines.contains(&i) {
+        let y = crate::highlight::yellow();
+        p.rect_filled(rect, 0.0, y.gamma_multiply(0.16));
+        if found.current == Some(i) {
+            p.rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.5_f32, y), egui::StrokeKind::Inside);
+        }
+    }
+}
+
+/// The bar of the search of a diff (Ctrl+F): the text, the count, ↑ ↓ (Enter, Shift+Enter) and ×.
+/// The diff goes to the match shown (its file unfolded).
+fn find_bar(ui: &mut Ui, id: &str, lines: &[DiffLine], files: &[DiffFile], collapsed: &mut std::collections::HashSet<usize>, jump: &mut Option<FileJump>) -> Found {
+    let key = egui::Id::unique(id).with("find");
+    let mut st: DiffFind = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
+    if ui.ctx().data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("diff_find_request"))).is_some() {
+        st.open = true;
+        st.focus = true;
+    }
+    if !st.open {
+        return Found::default();
+    }
+    let q = st.query.to_lowercase();
+    let matches: Vec<usize> = if q.is_empty() {
+        Vec::new()
+    } else {
+        (0..lines.len()).filter(|&i| lines[i].kind != DiffKind::Hunk && !is_file_header(&lines[i].text) && lines[i].text.to_lowercase().contains(&q)).collect()
+    };
+    let mut go: Option<isize> = None;
+    let mut close = false;
+    ui.horizontal(|ui| {
+        let r = ui.add(egui::TextEdit::singleline(&mut st.query).desired_width(240.0).hint_text(t!("Rechercher dans le diff", "Find in the diff")));
+        if std::mem::take(&mut st.focus) {
+            r.request_focus();
+        }
+        if r.changed() {
+            st.current = 0;
+            go = Some(0);
+        }
+        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            go = Some(if ui.input(|i| i.modifiers.shift) { -1 } else { 1 });
+            r.request_focus();
+        }
+        if r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            close = true;
+        }
+        let count = if matches.is_empty() { t!("aucun", "none").to_string() } else { format!("{}/{}", st.current.min(matches.len() - 1) + 1, matches.len()) };
+        ui.label(egui::RichText::new(count).small().weak());
+        if ui.small_button("↑").on_hover_text(t!("Précédent (Maj+Entrée)", "Previous (Shift+Enter)")).clicked() {
+            go = Some(-1);
+        }
+        if ui.small_button("↓").on_hover_text(t!("Suivant (Entrée)", "Next (Enter)")).clicked() {
+            go = Some(1);
+        }
+        if ui.small_button("×").on_hover_text(t!("Fermer (Échap)", "Close (Escape)")).clicked() {
+            close = true;
+        }
+    });
+    if close {
+        ui.ctx().data_mut(|d| d.insert_temp(key, DiffFind::default()));
+        return Found::default();
+    }
+    if let (Some(step), false) = (go, matches.is_empty()) {
+        let n = matches.len() as isize;
+        st.current = (st.current as isize + step).rem_euclid(n) as usize;
+        let i = matches[st.current];
+        if let Some(f) = files.iter().rev().find(|f| f.start <= i) {
+            collapsed.remove(&f.start);
+        }
+        *jump = Some(FileJump::Line(i));
+    }
+    let current = matches.get(st.current.min(matches.len().saturating_sub(1))).copied();
+    let found = Found { lines: matches.into_iter().collect(), current };
+    ui.ctx().data_mut(|d| d.insert_temp(key, st));
+    found
+}
+
 /// Every file of a diff one under the other, like the "Files changed" page of a GitHub pull
 /// request: a header per file (status, path, +/−, `file_buttons`, click to fold), then its hunks
 /// (with `hunk_buttons` on each "@@" line).
@@ -517,12 +619,14 @@ pub fn stacked_diff_view(
     id: &str,
     hunk_buttons: &[DiffButton],
     file_buttons: &[DiffButton],
-    jump: Option<FileJump>,
+    mut jump: Option<FileJump>,
     mut notes: Option<Notes>,
 ) -> Option<DiffClick> {
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let (row_h, cw) = ui.fonts_mut(|f| (f.row_height(&font) + 2.0, crate::editor_view::char_width(f, &font)));
     let row_h = row_h.max(24.0);
+    // Ctrl+F: the search in the diff (its bar on top, the lines found tinted)
+    let found = find_bar(ui, id, lines, files, collapsed, &mut jump);
     let place = ui.available_rect_before_wrap();
     let side = side_by_side();
     // rows: lines before the first file (messages), then each file; built again only when the
@@ -622,6 +726,14 @@ pub fn stacked_diff_view(
             FileJump::To(k) => header_rows.iter().find(|(_, f)| *f == k).map(|(r, _)| tops[*r]),
             FileJump::PageDown => Some(top + view_h * 0.9),
             FileJump::PageUp => Some((top - view_h * 0.9).max(0.0)),
+            FileJump::Line(i) => rows
+                .iter()
+                .position(|row| match row {
+                    StackRow::Line(l) => *l == i,
+                    StackRow::Pair(l, r) => *l == Some(i) || *r == Some(i),
+                    _ => false,
+                })
+                .map(|r| (tops[r] - view_h / 3.0).max(0.0)),
         };
         if let Some(y) = target {
             area = area.vertical_scroll_offset(y.max(0.0));
@@ -665,6 +777,9 @@ pub fn stacked_diff_view(
                 StackRow::Gap => {}
                 StackRow::Pair(l, rt) => {
                     paint_pair(ui, rect, half, lines, l, rt, &font, cw);
+                    for i in [l, rt].into_iter().flatten() {
+                        tint_found(ui.painter(), rect, &found, i);
+                    }
                     if resp.hovered() {
                         ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0_f32, weak.gamma_multiply(0.4)), egui::StrokeKind::Middle);
                     }
@@ -722,6 +837,7 @@ pub fn stacked_diff_view(
                     }
                     let text_x = if side { cw * 7.0 } else { nums_w };
                     p.text(Pos2::new(rect.left() + text_x, y), Align2::LEFT_CENTER, &l.text, font.clone(), color);
+                    tint_found(p, rect, &found, i);
                     if l.kind == DiffKind::Hunk && !hunk_buttons.is_empty() {
                         let right = rect.right().min(visible.right()) - 6.0;
                         let area = Rect::from_min_max(Pos2::new(rect.left().max(right - 420.0), rect.top() + 2.0), Pos2::new(right, rect.bottom() - 2.0));
@@ -1100,6 +1216,43 @@ pub fn target_line(lines: &[DiffLine], idx: usize) -> usize {
 #[cfg(test)]
 mod diff_tests {
     use super::*;
+
+    /// Ctrl+F in a diff: the bar opens, a word typed counts its lines (« 1/2 »), Enter goes to the
+    /// next one.
+    #[test]
+    fn the_search_of_a_diff() {
+        let text = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,2 @@\n-x = foo\n+x = bar\ndiff --git a/b.py b/b.py\n--- a/b.py\n+++ b/b.py\n@@ -1 +1 @@\n+y = Foo()\n";
+        let lines = parse_diff(text);
+        let files = diff_files(&lines);
+        let ctx = egui::Context::default();
+        let mut collapsed = std::collections::HashSet::new();
+        let mut frame = |events: Vec<egui::Event>| {
+            let out = crate::run_ui(&ctx, egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1000.0, 700.0))), events, ..Default::default() }, |ui| {
+                stacked_diff_view(ui, &lines, &files, &mut collapsed, "find_test", &[], &[], None, None);
+            });
+            let mut texts = Vec::new();
+            fn walk(s: &egui::Shape, out: &mut Vec<String>) {
+                match s {
+                    egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+                    egui::Shape::Vec(v) => v.iter().for_each(|x| walk(x, out)),
+                    _ => {}
+                }
+            }
+            out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
+            texts
+        };
+        assert!(!frame(Vec::new()).iter().any(|t| t == "aucun"), "closed at first");
+        open_diff_find(&ctx);
+        frame(Vec::new());
+        frame(Vec::new());
+        let t = frame(vec![egui::Event::Text("foo".into())]);
+        let t = if t.iter().any(|x| x == "1/2") { t } else { frame(Vec::new()) };
+        assert!(t.iter().any(|x| x == "1/2"), "two lines with foo (any case): {t:?}");
+        let enter = |pressed| egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed, repeat: false, modifiers: Default::default() };
+        frame(vec![enter(true), enter(false)]);
+        let t = frame(Vec::new());
+        assert!(t.iter().any(|x| x == "2/2"), "{t:?}");
+    }
 
     #[test]
     fn reflow_joins_paragraph_lines() {

@@ -347,28 +347,6 @@ mod tests {
         assert_eq!(text(&app), "def f():\n    return 42\n", "Escape undoes the proposal");
         assert!(app.docs[app.active].proposal.is_none());
 
-        // ---- the results of a search changed in a tab, written back by Ctrl+S
-        let (m1, m2) = (dir.join("m1.py"), dir.join("m2.py"));
-        std::fs::write(&m1, "a = 1\nfoo = 2\nb = 3\nc = 4\n").unwrap();
-        std::fs::write(&m2, "foo()\n").unwrap();
-        let hit = |line: usize| crate::search::Hit { line, col: 0, len: 3, preview: String::new(), start: 0, end: 3 };
-        app.search.done.pattern = "foo".into();
-        app.search.files = vec![
-            crate::search::FileHits { path: m1.clone(), rel: "m1.py".into(), hits: vec![hit(1)], partial: false },
-            crate::search::FileHits { path: m2.clone(), rel: "m2.py".into(), hits: vec![hit(0)], partial: false },
-        ];
-        app.open_multibuffer();
-        assert_eq!(text(&app), "▌ m1.py:1\na = 1\nfoo = 2\nb = 3\n\n▌ m2.py:1\nfoo()\n");
-        let edited = text(&app).replace("foo = 2", "bar = 2\nbaz = 9").replace("foo()", "bar()");
-        app.docs[app.active].set_text(&edited);
-        // m2 changed meanwhile: left as it is
-        std::fs::write(&m2, "other()\n").unwrap();
-        assert!(app.save(app.active));
-        assert_eq!(std::fs::read_to_string(&m1).unwrap(), "a = 1\nbar = 2\nbaz = 9\nb = 3\nc = 4\n");
-        assert_eq!(std::fs::read_to_string(&m2).unwrap(), "other()\n");
-        assert!(!app.docs[app.active].is_dirty());
-        assert!(app.docs.iter().all(|d| d.path.as_ref() != Some(&m1)), "the file opened for it is closed again");
-
         // ---- inlay hints drawn while typing
         let d = &mut app.docs[app.active];
         d.inlays = vec![(5, "a: ".into()), (8, " -> int".into())];

@@ -264,6 +264,10 @@ impl App {
                 self.goto_select = cmd == GotoLineSelect;
                 self.open_overlay(Mode::GotoLine);
             }
+            // a view of diffs (pull request, Git): its own search
+            Find if self.docs.get(self.active).is_some_and(|d| matches!(d.view, document::View::PullRequests | document::View::Git)) => {
+                crate::history::open_diff_find(ctx);
+            }
             Find | Replace => {
                 self.find.open = true;
                 self.find.replace_mode = cmd == Replace;
