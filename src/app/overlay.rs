@@ -469,6 +469,16 @@ impl App {
                             let (label, detail) = (ov.items.label(i), ov.items.detail(i));
                             // full-width row: label on the left, shortcut / detail on the right
                             let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), Sense::click());
+                            if row == ov.selected && (up || down) {
+                                r.scroll_to_me(None);
+                            }
+                            if r.clicked() {
+                                chosen = Some(ov.items.action(i));
+                            }
+                            // only the rows on screen are drawn (up to 300 in the list)
+                            if !ui.is_rect_visible(rect) {
+                                continue;
+                            }
                             let v = ui.visuals();
                             if row == ov.selected {
                                 ui.painter().rect_filled(rect, 7.0, v.selection.bg_fill);
@@ -511,12 +521,6 @@ impl App {
                                     egui::FontId::proportional(14.0),
                                     text_color,
                                 );
-                            }
-                            if row == ov.selected && (up || down) {
-                                r.scroll_to_me(None);
-                            }
-                            if r.clicked() {
-                                chosen = Some(ov.items.action(i));
                             }
                         }
                         if n == 0 && indexing {
