@@ -637,6 +637,22 @@ fn unclosed_tag(text: &str, html: bool) -> Option<String> {
 }
 
 /// `map_pos` where a position at an insertion stays before the text inserted.
+/// The matches of `re` in `rope` (chars), the empty ones left out, at most 100 000.
+pub fn find_in(rope: &Rope, re: &regex::Regex) -> Vec<(usize, usize)> {
+    let text = rope.to_string();
+    let mut out = Vec::new();
+    for m in re.find_iter(&text) {
+        if m.start() == m.end() {
+            continue;
+        }
+        out.push((rope.byte_to_char(m.start()), rope.byte_to_char(m.end())));
+        if out.len() >= 100_000 {
+            break;
+        }
+    }
+    out
+}
+
 /// Bytes that two texts share at their start and at their end: (prefix, suffix), on char
 /// boundaries, never overlapping. A rope and its earlier clone share the chunks the edits did not
 /// touch: those are skipped by address, so this is cheap even on a large text.
@@ -3256,21 +3272,6 @@ impl Document {
     }
 
     // ------------------------------------------------------------------ search
-
-    pub fn find_all(&self, re: &regex::Regex) -> Vec<(usize, usize)> {
-        let text = self.rope.to_string();
-        let mut out = Vec::new();
-        for m in re.find_iter(&text) {
-            if m.start() == m.end() {
-                continue;
-            }
-            out.push((self.rope.byte_to_char(m.start()), self.rope.byte_to_char(m.end())));
-            if out.len() >= 100_000 {
-                break;
-            }
-        }
-        out
-    }
 
     pub fn replace_range(&mut self, a: usize, b: usize, text: &str) {
         let n = text.chars().count();

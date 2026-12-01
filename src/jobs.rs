@@ -87,6 +87,8 @@ pub enum JobResult {
     Compare(String, Result<String, String>),
     /// Log of a check (its name).
     PrLog(String, Result<String, String>),
+    /// The matches of the find bar, searched in the background in a large file (its ticket).
+    FindMatches { ticket: u64, matches: Vec<(usize, usize)> },
     Analyzed {
         uid: u64,
         /// diagnostics and the linter that produced them

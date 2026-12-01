@@ -584,6 +584,14 @@ struct FindState {
     whole: bool,
     matches: Vec<(usize, usize)>,
     key: Option<(u64, u64, String, bool, bool, bool, Option<(usize, usize)>)>,
+    /// The text the positions of `matches` are in.
+    last_text: Option<ropey::Rope>,
+    /// `matches` are complete for the text of `key` (not waiting for the background).
+    searched: bool,
+    /// Number of the last search sent to the background: an older answer is dropped.
+    ticket: u64,
+    /// The compiled search, for (query, case, regex, whole word).
+    re: Option<((String, bool, bool, bool), regex::Regex)>,
     error: Option<String>,
     focus: bool,
     /// Search only inside the range selected when the option was turned on (`Document::find_scope`).
@@ -1754,7 +1762,7 @@ impl eframe::App for App {
         self.ai_complete_frame(ctx);
         self.update_blame(ctx);
         self.update_live_lint(ctx);
-        self.update_find();
+        self.update_find_live();
         self.periodic(ctx);
         self.prof.mark("entrées");
 
@@ -2927,7 +2935,7 @@ mod font_tests {
                 app.handle_keys(&c);
                 app.editor_input(&c);
                 app.update_live_lint(&c);
-                app.update_find();
+                app.update_find_live();
                 app.status_bar(ui);
                 app.sidebar(ui);
                 if app.bottom.is_some() {

@@ -31,6 +31,7 @@ impl App {
                     }
                 }
                 JobResult::Rewritten { uid, version, what, lines, then_save, result } => self.on_rewritten(uid, version, what, lines, then_save, result),
+                JobResult::FindMatches { ticket, matches } => self.find_matches_ready(ticket, matches),
                 JobResult::Analyzed { uid, diags, base, .. } => self.on_analyzed(uid, diags, base),
                 JobResult::Lint { uid, version, diags, linter } => self.on_lint(uid, version, diags, linter),
                 JobResult::LintedInProcess { uid, version, diags } => {
