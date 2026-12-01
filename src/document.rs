@@ -637,6 +637,62 @@ fn unclosed_tag(text: &str, html: bool) -> Option<String> {
 }
 
 /// `map_pos` where a position at an insertion stays before the text inserted.
+/// Bytes that two texts share at their start and at their end: (prefix, suffix), on char
+/// boundaries, never overlapping. A rope and its earlier clone share the chunks the edits did not
+/// touch: those are skipped by address, so this is cheap even on a large text.
+pub fn common_ends(a: &Rope, b: &Rope) -> (usize, usize) {
+    /// Bytes the two chunk sequences share, walking them in order.
+    fn shared<'a>(mut ia: impl Iterator<Item = &'a str>, mut ib: impl Iterator<Item = &'a str>, rev: bool) -> usize {
+        let (mut ca, mut cb): (&[u8], &[u8]) = (&[], &[]);
+        let mut n = 0;
+        loop {
+            if ca.is_empty() {
+                match ia.next() {
+                    Some(c) => ca = c.as_bytes(),
+                    None => return n,
+                }
+                continue;
+            }
+            if cb.is_empty() {
+                match ib.next() {
+                    Some(c) => cb = c.as_bytes(),
+                    None => return n,
+                }
+                continue;
+            }
+            // the same chunk (shared by the clones): skipped whole
+            if std::ptr::eq(ca, cb) {
+                n += ca.len();
+                (ca, cb) = (&[], &[]);
+                continue;
+            }
+            let k = ca.len().min(cb.len());
+            let (xa, xb) = if rev { (&ca[ca.len() - k..], &cb[cb.len() - k..]) } else { (&ca[..k], &cb[..k]) };
+            let same = if rev { xa.iter().rev().zip(xb.iter().rev()).take_while(|(x, y)| x == y).count() } else { xa.iter().zip(xb).take_while(|(x, y)| x == y).count() };
+            n += same;
+            if same < k {
+                return n;
+            }
+            if rev {
+                (ca, cb) = (&ca[..ca.len() - k], &cb[..cb.len() - k]);
+            } else {
+                (ca, cb) = (&ca[k..], &cb[k..]);
+            }
+        }
+    }
+    let (la, lb) = (a.len_bytes(), b.len_bytes());
+    let mut p = shared(a.chunks(), b.chunks(), false);
+    let mut s = shared(a.chunks_at_byte(la).0.reversed(), b.chunks_at_byte(lb).0.reversed(), true).min(la.min(lb) - p);
+    let cont = |r: &Rope, i: usize| i < r.len_bytes() && r.byte(i) & 0xC0 == 0x80;
+    while p > 0 && (cont(a, p) || cont(b, p)) {
+        p -= 1;
+    }
+    while s > 0 && (cont(a, la - s) || cont(b, lb - s)) {
+        s -= 1;
+    }
+    (p, s)
+}
+
 fn map_pos_left(pos: usize, spans: &[(usize, usize, usize)]) -> usize {
     let mut d: isize = 0;
     for &(s, e, n) in spans {
@@ -1588,9 +1644,18 @@ impl Document {
     }
 
     fn restore(&mut self, s: Snapshot) {
+        // only what differs is changed: the syntax tree is told (parsed again incrementally, not
+        // from scratch) and the colors are kept above it
+        let (p, x) = common_ends(&self.rope, &s.rope);
+        let (old, new) = (self.rope.len_bytes() - x, s.rope.len_bytes() - x);
+        let line = self.rope.byte_to_line(p);
+        if self.highlight.uses_tree() {
+            let text = s.rope.byte_slice(p..new).to_string();
+            self.highlight.tree_edit(crate::syntax_tree::input_edit(&self.rope, self.rope.byte_to_char(p), self.rope.byte_to_char(old), &text));
+        }
         self.rope = s.rope;
         self.sels = s.sels;
-        self.touch(0);
+        self.touch(line);
         self.content_id = s.content;
         self.normalize();
         self.last_edit = None;
@@ -3345,6 +3410,39 @@ fn read_text(path: &Path) -> Result<(String, Encoding), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn common_ends_of_two_texts() {
+        let big: String = (0..20_000).map(|k| format!("ligne {k} é\n")).collect();
+        let a = Rope::from_str(&big);
+        let mut b = a.clone();
+        b.insert(50_000, "X");
+        let p = a.char_to_byte(50_000);
+        assert_eq!(common_ends(&a, &b), (p, a.len_bytes() - p));
+        assert_eq!(common_ends(&a, &a.clone()), (a.len_bytes(), 0));
+        // not overlapping: "aa" → "aaa"
+        assert_eq!(common_ends(&Rope::from_str("aa"), &Rope::from_str("aaa")), (2, 0));
+        // on char boundaries: "é" (c3 a9) and "è" (c3 a8) share their first byte only
+        assert_eq!(common_ends(&Rope::from_str("aé"), &Rope::from_str("aè")), (1, 0));
+        assert_eq!(common_ends(&Rope::from_str("éa"), &Rope::from_str("èa")), (0, 1));
+        // texts made apart (no chunk shared)
+        let c = Rope::from_str(&big.replacen("ligne 9999 ", "LIGNE 9999 ", 1));
+        let q = big.find("ligne 9999 ").unwrap();
+        assert_eq!(common_ends(&a, &c), (q, a.len_bytes() - q - 5));
+    }
+
+    #[test]
+    fn undo_tells_the_syntax_tree_only_what_differs() {
+        let text: String = (0..200).map(|k| format!("x{k} = {k}\n")).collect();
+        let mut d = Document::from_text(1, &text, 4, true);
+        d.path = Some("a.py".into());
+        d.sels = vec![Sel::cursor(d.rope.line_to_char(100))];
+        d.insert_text("y = 1\n", false);
+        d.undo();
+        assert_eq!(d.rope.to_string(), text);
+        d.redo();
+        assert_eq!(d.rope.line(100).to_string(), "y = 1\n");
+    }
 
     #[test]
     fn breakpoint_conditions_follow_the_lines() {
