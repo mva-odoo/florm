@@ -82,7 +82,7 @@ gh workflow run release.yml -f version="$version"
 sleep 5
 run=$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')
 say "→ Compilation sur GitHub (Linux, Windows, macOS, Arch) : https://github.com/$(gh repo view --json nameWithOwner -q .nameWithOwner)/actions/runs/$run"
-if gh run watch "$run" --exit-status; then
+if gh run watch "$run" --exit-status --compact; then
     say "✓ Florm $version est publiée."
 else
     echo "✗ La release $version a échoué : gh run view $run --log-failed" >&2
