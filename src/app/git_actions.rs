@@ -511,19 +511,21 @@ impl App {
         if changed.is_empty() {
             return;
         }
-        self.git_refresh();
+        // only the repositories that changed: a commit in a terminal does not run `git status` everywhere
+        self.git_scan(Some(changed.iter().cloned().collect()));
         if self.git_shown() && self.history.repo.as_ref().is_some_and(|r| changed.contains(r)) && self.history.rebase.is_none() {
             self.load_history();
             if let Some(staged) = self.history.wip_sel {
                 self.load_wip_all(staged);
             }
         }
-        for i in 0..self.docs.len() {
-            let in_repo = self.docs[i].path.as_deref().and_then(|p| self.repo_for(p)).is_some_and(|r| changed.contains(&r));
-            if in_repo {
-                self.refresh_git_base(i);
-            }
-        }
+        let docs: Vec<(u64, PathBuf)> = self
+            .docs
+            .iter()
+            .filter_map(|d| Some((d.uid, d.path.clone()?)))
+            .filter(|(_, p)| self.repo_for(p).is_some_and(|r| changed.contains(&r)))
+            .collect();
+        self.refresh_git_bases(docs);
     }
 
     /// The dates of the files open read (`DiskCheck`): one changed by another program is read
@@ -561,12 +563,16 @@ impl App {
         }
     }
 
-    /// Re-reads the HEAD version of document `i` (gutter marks), without linting it.
-    fn refresh_git_base(&mut self, i: usize) {
-        let Some(d) = self.docs.get(i) else { return };
-        let Some(path) = d.path.clone() else { return };
-        let uid = d.uid;
-        self.jobs.spawn(move || JobResult::Analyzed { uid, diags: None, base: git::head_text(&path) });
+    /// Re-reads the HEAD version of documents (uid, path) (gutter marks), without linting them:
+    /// one thread, a few `git show` at a time (not one process per open file at once).
+    fn refresh_git_bases(&mut self, docs: Vec<(u64, PathBuf)>) {
+        if docs.is_empty() {
+            return;
+        }
+        let send = self.jobs.sender();
+        std::thread::spawn(move || {
+            crate::jobs::par_map(&docs, 4, |(uid, path)| send(JobResult::Analyzed { uid: *uid, diags: None, base: git::head_text(path) }));
+        });
     }
 }
 
