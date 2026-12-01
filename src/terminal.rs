@@ -624,6 +624,17 @@ impl Session {
             .collect()
     }
 
+    /// `text` pasted as the keyboard's Ctrl+V does: framed when the program asked for it (several
+    /// lines then wait for Enter instead of running one by one), without escape characters.
+    fn paste_text(&mut self, text: &str, bracketed: bool) {
+        let t = without_escapes(&text.replace("\r\n", "\r").replace('\n', "\r"));
+        if bracketed {
+            self.write(format!("\x1b[200~{t}\x1b[201~").as_bytes());
+        } else {
+            self.write(t.as_bytes());
+        }
+    }
+
     fn selected_text(&self) -> Option<String> {
         let ((r1, c1), (r2, c2)) = self.sel?;
         let ((r1, c1), (r2, c2)) = if (r1, c1) <= (r2, c2) { ((r1, c1), (r2, c2)) } else { ((r2, c2), (r1, c1)) };
@@ -1130,9 +1141,10 @@ impl Terminal {
             }
         }
         let shown_link = link.filter(|_| command);
-        // selection with the mouse
+        // selection with the mouse, from where the button was pressed (a drag starts only a few
+        // pixels further: the first letters were lost)
         if resp.drag_started() {
-            if let Some(p) = resp.interact_pointer_pos() {
+            if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
                 let c = cell_at(p);
                 s.sel = Some((c, c));
             }
@@ -1198,12 +1210,7 @@ impl Terminal {
                     Event::Text(t) if !exited => s.write(t.as_bytes()),
                     Event::Paste(t) if !exited => {
                         s.pasted_at = Some(std::time::Instant::now());
-                        let t = without_escapes(&t.replace("\r\n", "\r").replace('\n', "\r"));
-                        if bracketed {
-                            s.write(format!("\x1b[200~{t}\x1b[201~").as_bytes());
-                        } else {
-                            s.write(t.as_bytes());
-                        }
+                        s.paste_text(&t, bracketed);
                     }
                     Event::Copy => match s.selected_text() {
                         Some(t) => {
@@ -1283,7 +1290,8 @@ impl Terminal {
             }
             Some(1) => {
                 if let Ok(t) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
-                    s.write(t.replace("\r\n", "\r").replace('\n', "\r").as_bytes());
+                    let bracketed = s.parser.lock().unwrap().screen().bracketed_paste();
+                    s.paste_text(&t, bracketed);
                 }
             }
             Some(2) => {

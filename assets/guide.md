@@ -685,11 +685,14 @@ nouveau.
   du terminal si tu préfères : Préférences → Extensions) : l'écran Docker. Il s'affiche tout de suite
   et Docker est lu à part, toutes les 3 s : un clic répond sans attendre. Une section par **docker
   compose** : celui du projet, ceux de ses sous-dossiers (`docker/compose.yml`…), ceux d'où viennent
-  les conteneurs, et ceux ajoutés avec **＋ compose…** (un chemin, retenu ; ✕ pour l'oublier). Chacune
+  les conteneurs, et ceux ajoutés avec **+ compose…** (un chemin, retenu ; × pour l'oublier). Chacune
   dit combien de services tournent et lance **tout le compose** : **▶ up -d**, ⟳ tout redémarrer,
-  **■ down**, build, pull, les logs de tous, 📄 ouvrir le fichier ; sur chaque service (● actif, ○
-  arrêté ou pas créé) : **Logs**, **Shell**, ⟳ redémarrer, ■ arrêter ou ▶ démarrer. En dessous, les
-  autres conteneurs : Logs, Shell, ⟳, ■ / ▶, **{ }** inspecter (le JSON dans un onglet), **✕**
+  **■ down**, build, pull, les logs de tous, 📄 ouvrir le fichier, **🗑** tout supprimer (down, ou down -v
+  avec les volumes, au choix) ; sur chaque service (● actif, ○ arrêté ou pas créé) : **Logs**, **Shell**,
+  ⟳ redémarrer, ■ arrêter ou ▶ démarrer, **🗑** supprimer son conteneur, et **>_ ipdb** : le service
+  relancé au premier plan dans le terminal (`stop` puis `run --service-ports`), où un `ipdb` (ou `pdb`)
+  s'arrête et attend tes commandes ; Ctrl+C l'arrête. En dessous, les
+  autres conteneurs : Logs, Shell, ⟳, ■ / ▶, **{ }** inspecter (le JSON dans un onglet), **🗑**
   supprimer (après confirmation). Les logs, les shells et up / down / build / pull s'ouvrent dans le
   terminal de Florm ; démarrer, arrêter et redémarrer se font sans terminal (« … » sur la ligne
   pendant ce temps).

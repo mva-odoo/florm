@@ -151,7 +151,7 @@ def _state_file():
 
 
 def _known():
-    """The compose files added by hand (« ＋ compose »), kept between two starts."""
+    """The compose files added by hand (« + compose »), kept between two starts."""
     try:
         with open(_state_file(), encoding="utf-8") as f:
             return [p for p in json.load(f).get("compose", []) if isinstance(p, str)]
@@ -227,7 +227,7 @@ def _container_buttons(name, running):
         b.append(florm.button("▶", "start", name, T("Démarrer", "Start"), "green"))
     b += [
         florm.button("{ }", "inspect", name, T("Inspecter (le JSON dans un onglet)", "Inspect (the JSON in a tab)")),
-        florm.button("✕", "rm", name, T("Supprimer…", "Remove…"), "red"),
+        florm.button("🗑", "rm", name, T("Supprimer…", "Remove…"), "red"),
     ]
     return b
 
@@ -261,6 +261,9 @@ def _compose_section(file, items):
             ]
         else:
             b.append(florm.button("▶", "c_start", key, T("Démarrer le service (up -d)", "Start the service (up -d)"), "green"))
+        b.append(florm.button(">_ ipdb", "c_fg", key, T("Le relancer au premier plan dans le terminal : un ipdb (ou pdb) s'y arrête et attend tes commandes. Ctrl+C l'arrête.", "Run it again in the foreground in the terminal: an ipdb (or pdb) stops there and waits for your commands. Ctrl+C stops it.")))
+        if c:
+            b.append(florm.button("🗑", "c_rm", key, T("Supprimer le conteneur du service…", "Remove the container of the service…"), "red"))
         rows.append(florm.row(svc, detail, sym, col, b))
     up = sum(1 for c in mine if c["state"] == "running")
     title = f"compose · {_short(file)}" + (f"   {up}/{len(rows)} ●" if rows else "") + (f"   {_busy[file]}" if file in _busy else "")
@@ -272,9 +275,10 @@ def _compose_section(file, items):
         florm.button("pull", "c_pull", file, T("Mettre à jour les images (dans le terminal)", "Update the images (in the terminal)")),
         florm.button("Logs", "c_logs", file + "\t", T("Logs de tous les services (suivis)", "Logs of every service (followed)")),
         florm.button("📄", "c_open", file, T("Ouvrir le fichier compose", "Open the compose file")),
+        florm.button("🗑", "c_rm_all", file, T("Supprimer les conteneurs (et les volumes, au choix)…", "Remove the containers (and the volumes, if you choose)…"), "red"),
     ]
     if file in _known():
-        buttons.append(florm.button("✕", "c_forget", file, T("Ne plus montrer ce fichier ici", "Do not show this file here any more")))
+        buttons.append(florm.button("×", "c_forget", file, T("Ne plus montrer ce fichier ici", "Do not show this file here any more")))
     empty = T("compose : ", "compose: ") + error if error else T("Aucun service dans le fichier", "No service in the file")
     return florm.section(title, rows, empty, buttons), mine
 
@@ -284,7 +288,7 @@ def _draw(show=False):
     with _lock:
         toolbar = [
             florm.button(T("⟳ Rafraîchir", "⟳ Refresh"), "refresh", tip=T(f"Rafraîchi tout seul toutes les {REFRESH} s", f"Refreshed by itself every {REFRESH} s")),
-            florm.button(T("＋ compose…", "＋ compose…"), "c_add", tip=T("Montrer ici un fichier compose d'ailleurs (son chemin)", "Show here a compose file from elsewhere (its path)")),
+            florm.button(T("+ compose…", "+ compose…"), "c_add", tip=T("Montrer ici un fichier compose d'ailleurs (son chemin)", "Show here a compose file from elsewhere (its path)")),
         ]
         sections, note, note_color = [], "", ""
         items = _data["items"]
@@ -450,6 +454,40 @@ florm.action("c_restart")(_service_op(["restart"], T("redémarrage…", "restart
 florm.action("c_restart_all")(_service_op(["restart"], T("redémarrage…", "restarting…"), T("{} redémarré", "{} restarted")))
 florm.action("c_stop")(_service_op(["stop"], T("arrêt…", "stopping…"), T("{} arrêté", "{} stopped")))
 florm.action("c_start")(_service_op(["up", "-d"], T("démarrage…", "starting…"), T("{} démarré", "{} started")))
+
+
+@florm.action("c_fg")
+def c_fg(ctx, arg):
+    """The service in the foreground, with a terminal of its own (`run`: stdin and a tty, which `up`
+    does not give): the one started in the background is stopped first, for its ports."""
+    file, svc = _split(arg)
+    if not os.path.isfile(file):
+        _fail(T(f"{file} n'existe plus", f"{file} does not exist any more"))
+        return
+    line = lambda *a: docker_lib.compose_line(docker_lib.compose_argv(), file, *a, project=_project_of(file))
+    florm.terminal(f"{line('stop', svc)} && {line('run', '--rm', '--service-ports', svc)}")
+    _wake.set()
+
+
+@florm.action("c_rm")
+def c_rm(ctx, arg):
+    file, svc = _split(arg)
+    sure = florm.pick([T(f"Oui, supprimer le conteneur de {svc}", f"Yes, remove the container of {svc}"), T("Annuler", "Cancel")], T("Supprimer le conteneur du service ?", "Remove the container of the service?"))
+    if sure == 0:
+        _service_op(["rm", "--stop", "--force"], T("suppression…", "removing…"), T("{} supprimé", "{} removed"))(ctx, arg)
+
+
+@florm.action("c_rm_all")
+def c_rm_all(ctx, file):
+    choice = florm.pick([
+        T("Supprimer les conteneurs et le réseau (down)", "Remove the containers and the network (down)"),
+        T("Supprimer aussi les volumes (down -v) : leurs données sont perdues", "Remove the volumes too (down -v): their data is lost"),
+        T("Annuler", "Cancel"),
+    ], T(f"Supprimer {_short(file)} ?", f"Remove {_short(file)}?"))
+    if choice == 0:
+        _compose_terminal(file, "down", "--remove-orphans")
+    elif choice == 1:
+        _compose_terminal(file, "down", "--volumes", "--remove-orphans")
 
 
 @florm.action("c_add")

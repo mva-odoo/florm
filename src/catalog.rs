@@ -222,6 +222,24 @@ pub fn uninstall(e: &Entry) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// Every symbol of the shipped extensions (buttons, screens) is drawn by Florm's own fonts: a
+    /// glyph only some systems have shows as an empty box elsewhere.
+    #[test]
+    fn shipped_extensions_use_only_drawable_symbols() {
+        let mut fonts = egui::epaint::text::Fonts::new(Default::default(), crate::app::font_definitions());
+        let id = egui::FontId::proportional(14.0);
+        let mut missing: Vec<String> = Vec::new();
+        for (rel, text) in BUILTIN {
+            for c in text.chars().filter(|c| !c.is_ascii()) {
+                let s = format!("{rel}: {c} U+{:04X}", c as u32);
+                if !fonts.has_glyph(&id, c) && !missing.contains(&s) {
+                    missing.push(s);
+                }
+            }
+        }
+        assert!(missing.is_empty(), "no glyph for {missing:?}");
+    }
+
     /// The Odoo extension is in Florm's catalogue; installed, then the same, then changed.
     #[test]
     fn install_from_the_catalogue() {

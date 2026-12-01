@@ -653,11 +653,13 @@ and compose)** » (palette), or the 🐳 beside Git (at the bottom beside the te
 Preferences → Extensions), opens the Docker screen. It shows at once and Docker is read apart,
 every 3 s: a click answers without waiting. One section per **docker compose**: the project's, those
 of its subfolders (`docker/compose.yml`…), those the containers come from, and those added with
-**＋ compose…** (a path, remembered; ✕ to forget it). Each says how many services run and starts
+**+ compose…** (a path, remembered; × to forget it). Each says how many services run and starts
 **the whole compose**: **▶ up -d**, ⟳ restart all, **■ down**, build, pull, the logs of all, 📄 open
-the file; on each service (● running, ○ stopped or not created): **Logs**, **Shell**, ⟳ restart, ■
-stop or ▶ start. Below, the other containers: Logs, Shell, ⟳, ■ / ▶, **{ }** inspect (the JSON in a
-tab), **✕** remove (after a confirmation). Logs, shells and up / down / build / pull open in
+the file, **🗑** remove everything (down, or down -v with the volumes, as you choose); on each service
+(● running, ○ stopped or not created): **Logs**, **Shell**, ⟳ restart, ■ stop or ▶ start, **🗑** remove
+its container, and **>_ ipdb**: the service run again in the foreground in the terminal (`stop` then
+`run --service-ports`), where an `ipdb` (or `pdb`) stops and waits for your commands; Ctrl+C stops it. Below, the other containers: Logs, Shell, ⟳, ■ / ▶, **{ }** inspect (the JSON in a
+tab), **🗑** remove (after a confirmation). Logs, shells and up / down / build / pull open in
 Florm's terminal; start,
 stop and restart run without a terminal (« … » on the row meanwhile). « **Docker: containers…** »
 (palette) lists every container, the running ones first (● running, ○ stopped, with their compose
