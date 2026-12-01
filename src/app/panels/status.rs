@@ -24,7 +24,7 @@ impl App {
             }
         };
         if let (Some(u), true) = (&self.upd.found, self.upd.installing) {
-            ui.add(egui::Spinner::new().size(14.0)).on_hover_text(tf!("Mise à jour vers Florm {}…", "Updating to Florm {}…", u.version));
+            crate::app::spinner_sized(ui, 14.0).on_hover_text(tf!("Mise à jour vers Florm {}…", "Updating to Florm {}…", u.version));
         } else if let (Some(u), true) = (&self.upd.found, self.upd.ready.is_some()) {
             let tip = tf!("Florm {} est installée : clic pour redémarrer (fichiers non enregistrés : la question habituelle)", "Florm {} is installed: click to restart (unsaved files: the usual question)", u.version);
             let r = ui.add(badge());

@@ -201,7 +201,7 @@ impl App {
                     }
                     ui.label(tf!("Il manque : {}", "Missing: {}", what.join(", ")));
                     if busy {
-                        ui.spinner();
+                        spinner(ui);
                         ui.label(RichText::new(t!("installation…", "installing…")).weak());
                     } else {
                         install = ui
@@ -275,7 +275,7 @@ impl App {
                 act = Some(PackAct::Folder);
             }
             if self.packs.checking {
-                ui.spinner();
+                spinner(ui);
             }
         });
         for e in packs::errors() {
@@ -293,7 +293,7 @@ impl App {
             self.packs_check();
         }
         let Some(status) = self.packs.status.clone() else {
-            ui.spinner();
+            spinner(ui);
             return None;
         };
         let mut act: Option<PackAct> = None;
@@ -319,7 +319,7 @@ impl App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(RichText::new("›").size(16.0).weak());
                         if busy {
-                            ui.spinner();
+                            spinner(ui);
                         } else if !missing.is_empty() {
                             let names: Vec<&str> = missing.iter().map(|t| t.bin.as_str()).collect();
                             if ui.button(tf!("Installer ({})", "Install ({})", missing.len())).on_hover_text(names.join(", ")).clicked() {
@@ -353,7 +353,7 @@ impl App {
             self.packs_check();
         }
         let Some(status) = self.packs.status.clone() else {
-            ui.spinner();
+            spinner(ui);
             return;
         };
         let Some(k) = self.packs.list.iter().position(|p| p.name == name) else { return };
@@ -369,7 +369,7 @@ impl App {
                 ui.label(RichText::new(t!("Outils", "Tools")).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if busy {
-                        ui.spinner();
+                        spinner(ui);
                     } else if !missing.is_empty() {
                         let names: Vec<&str> = missing.iter().map(|t| t.bin.as_str()).collect();
                         if ui.button(tf!("Installer ({})", "Install ({})", missing.len())).on_hover_text(names.join(", ")).clicked() {

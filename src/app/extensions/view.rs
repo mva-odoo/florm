@@ -230,7 +230,7 @@ impl App {
                     click = button(ui, b, false).or(click.take());
                 }
                 if !busy.is_empty() {
-                    ui.add(egui::Spinner::new().size(12.0));
+                    crate::app::spinner_sized(ui, 12.0);
                     ui.label(RichText::new(busy.join(", ")).small().color(weak));
                 }
             });

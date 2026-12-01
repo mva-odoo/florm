@@ -589,7 +589,7 @@ impl App {
                 fetch = ui.add_enabled(!self.ext.fetching, egui::Button::new(t!("⟳ Mettre à jour les catalogues", "⟳ Update the catalogues"))).clicked();
             }
             if self.ext.fetching {
-                ui.spinner();
+                spinner(ui);
             }
         });
         for c in &self.settings.extension_catalogs {

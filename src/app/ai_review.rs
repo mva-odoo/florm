@@ -252,7 +252,7 @@ fn talk(ui: &mut egui::Ui, cache: &mut egui_commonmark::CommonMarkCache, k: usiz
     }
     if n.asking {
         ui.horizontal(|ui| {
-            ui.spinner();
+            spinner(ui);
             ui.label(RichText::new(t!("Claude réfléchit…", "Claude is thinking…")).small().color(weak));
         });
         return;

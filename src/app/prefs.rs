@@ -985,7 +985,7 @@ impl App {
                         }
                     });
                     if busy {
-                        ui.spinner();
+                        spinner(ui);
                     }
                 });
                 if let Some(op) = shared_op {
