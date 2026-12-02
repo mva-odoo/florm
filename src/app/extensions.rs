@@ -621,7 +621,7 @@ impl App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match st {
                         catalog::State::Missing => {
                             if ui.button(t!("Installer", "Install")).clicked() {
-                                if e.builtin || e.kind == catalog::Kind::Pack {
+                                if e.builtin {
                                     act = Some((e.clone(), true));
                                 } else {
                                     confirm = Some(Some(e.path.clone()));
@@ -630,7 +630,7 @@ impl App {
                         }
                         catalog::State::Differs => {
                             if ui.button(t!("Mettre à jour", "Update")).on_hover_text(t!("Le catalogue a une autre version que celle installée", "The catalogue has another version than the installed one")).clicked() {
-                                if e.builtin || e.kind == catalog::Kind::Pack {
+                                if e.builtin {
                                     act = Some((e.clone(), true));
                                 } else {
                                     confirm = Some(Some(e.path.clone()));
@@ -653,7 +653,13 @@ impl App {
                 }
                 if self.ext.confirm.as_ref() == Some(&e.path) {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(tf!("⚠ Cette extension vient de « {} » et tournera avec tes droits.", "⚠ This extension comes from “{}” and will run with your rights.", e.source)).color(warn()));
+                        // a pack too: its linters and language servers are commands run on opening a
+                        // file, and it may install what it names (pip, npm, go, GitHub)
+                        let warning = match e.kind {
+                            catalog::Kind::Extension => tf!("⚠ Cette extension vient de « {} » et tournera avec tes droits.", "⚠ This extension comes from “{}” and will run with your rights.", e.source),
+                            catalog::Kind::Pack => tf!("⚠ Ce pack vient de « {} » : ses commandes (linters, serveurs de langage, installations) tourneront avec tes droits.", "⚠ This pack comes from “{}”: its commands (linters, language servers, installs) will run with your rights.", e.source),
+                        };
+                        ui.label(RichText::new(warning).color(warn()));
                         if ui.button(t!("Installer quand même", "Install anyway")).clicked() {
                             act = Some((e.clone(), true));
                             confirm = Some(None);
