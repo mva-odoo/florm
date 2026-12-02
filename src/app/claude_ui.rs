@@ -452,12 +452,11 @@ impl App {
             .collect();
         let accounts = self.claude_accounts();
         let account_name = claude_account::find(&accounts, &self.claude.account).name.clone();
-        let accent = self.hl.colors.accent;
         let (term, colors, light) = (&mut self.term, self.hl.colors, self.hl.is_light());
         let max_columns = self.settings.claude_max_columns;
         let c = &mut self.claude;
         let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, history: &history, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox };
-        let a = bar::bar(ui, c, accent, d);
+        let a = bar::bar(ui, c, d);
         let mut paste_image = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(colors.bg)).show(ui, |ui| match c.term {
             Some(id) => {

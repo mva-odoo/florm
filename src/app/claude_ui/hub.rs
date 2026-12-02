@@ -214,7 +214,7 @@ impl App {
         let mut act = None;
         // its header as high as the bar of the conversation, a line under both
         let size = egui::vec2(ui.available_width(), crate::app::TAB_STRIP_H);
-        ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        let header = ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.set_min_size(size);
             ui.label(RichText::new(tf!("CONVERSATIONS ({})", "CONVERSATIONS ({})", rows.len())).small().strong().color(weak));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -223,8 +223,10 @@ impl App {
                 }
             });
         });
+        // on the bottom edge of the header (not after the spacing), as the line of the panel under
+        // the conversation's bar: it goes on there
         let line = ui.visuals().widgets.noninteractive.bg_stroke;
-        ui.painter().hline(ui.clip_rect().x_range(), ui.cursor().top() + 0.5, line);
+        ui.painter().hline(ui.clip_rect().x_range(), header.response.rect.bottom(), line);
         ui.add_space(6.0);
         // the quotas of the plan at the bottom: the account's, for every conversation
         let no_limits = Vec::new();

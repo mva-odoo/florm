@@ -160,8 +160,8 @@ impl App {
                 let fill = ui.visuals().extreme_bg_color;
                 egui::Panel::left(egui::Id::unique("claude_list").with(uid))
                     .resizable(true)
-                    .default_size(250.0)
-                    .size_range(180.0..=420.0)
+                    .default_size(200.0)
+                    .size_range(160.0..=420.0)
                     .frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin { left: 8, right: 6, top: 0, bottom: 6 }))
                     .show(ui, |ui| act = self.claude_list_ui(ui, uid));
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.claude_show(ui, uid));

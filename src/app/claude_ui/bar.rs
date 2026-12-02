@@ -121,15 +121,13 @@ fn context_menu(ui: &mut egui::Ui, c: &mut ClaudeUi, a: &mut Acts) {
 }
 
 /// The bar above the conversation.
-pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, accent: Color32, d: BarData<'_>) -> Acts {
+pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
     let BarData { dirs, dir_name, history, accounts, account_name, sandbox } = d;
     let mut a = Acts::default();
-    // as the breadcrumb of a file: `✳ Claude › ● florm`, on the editor's background
+    // as the breadcrumb of a file: `● florm`, on the editor's background (the tab says Claude)
     crate::view_bar::header(egui::Id::unique("claude_bar").with(c.id), ui)
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("✳ Claude").font(crate::view_bar::crumb_font()).color(accent));
-                crate::view_bar::sep(ui);
                 // its folder is set once something was said: then a plain label (a disabled list
                 // was faded until hard to read), the dot in the color of its project
                 let color = hub::project_color(dir_name, ui.visuals().dark_mode);
