@@ -210,6 +210,10 @@ impl App {
                 self.set_status(msg);
             }
         }
+        if cmd == ToggleComment && self.docs.get(self.active).is_some_and(|d| d.comment_tokens().is_none()) {
+            self.set_status(t!("Commenter : Florm ne sait pas comment ce langage écrit un commentaire", "Comment: Florm does not know how this language writes a comment"));
+            return;
+        }
         if cmd.is_editor() {
             let auto = self.active_lang().auto_pair;
             if let Some(d) = self.docs.get_mut(self.active) {

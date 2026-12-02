@@ -2301,33 +2301,44 @@ impl Document {
         self.normalize();
     }
 
-    pub fn comment_tokens(&self) -> (&'static str, Option<&'static str>) {
-        let ext = self
-            .path
-            .as_ref()
-            .and_then(|p| p.extension())
-            .and_then(|e| e.to_str())
-            .unwrap_or("")
-            .to_lowercase();
-        match ext.as_str() {
-            "rs" | "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" | "c" | "h" | "cpp" | "hpp" | "cc" | "java" | "go"
-            | "cs" | "swift" | "kt" | "scss" | "less" | "php" | "dart" | "scala" | "jsonc" => ("//", None),
+    /// How a line is commented in this file: (start, end); None when the language is not known
+    /// (no "#" guessed: it would break the code of a language commented otherwise).
+    pub fn comment_tokens(&self) -> Option<(&'static str, Option<&'static str>)> {
+        let path = self.path.as_deref();
+        let ext = path.and_then(|p| p.extension()).and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        let name = path.and_then(|p| p.file_name()).and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        Some(match ext.as_str() {
+            "rs" | "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" | "mts" | "cts" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "m" | "java"
+            | "go" | "cs" | "swift" | "kt" | "kts" | "scss" | "less" | "php" | "dart" | "scala" | "jsonc" | "json5" | "zig" | "proto"
+            | "groovy" | "gradle" | "v" | "sv" | "glsl" | "hlsl" | "wgsl" | "sol" | "fs" | "fsx" | "odin" | "gleam" => ("//", None),
             "css" => ("/*", Some("*/")),
-            "html" | "htm" | "xml" | "svg" | "xsd" | "xsl" | "xslt" | "vue" | "md" | "rng" => ("<!--", Some("-->")),
-            "sql" | "lua" | "hs" | "elm" => ("--", None),
+            "html" | "htm" | "xml" | "svg" | "xsd" | "xsl" | "xslt" | "vue" | "svelte" | "astro" | "md" | "markdown" | "rng" | "xaml"
+            | "csproj" => ("<!--", Some("-->")),
+            "sql" | "lua" | "hs" | "elm" | "ada" | "adb" | "ads" => ("--", None),
+            "ml" | "mli" => ("(*", Some("*)")),
+            "clj" | "cljs" | "cljc" | "edn" | "lisp" | "el" | "scm" | "rkt" | "asm" | "s" | "ini" => (";", None),
+            "f90" | "f95" | "f03" | "f08" => ("!", None),
             "bat" | "cmd" => ("REM", None),
-            "tex" | "erl" => ("%", None),
+            "tex" | "sty" | "erl" | "hrl" | "m4" => ("%", None),
             "vim" => ("\"", None),
+            "py" | "pyi" | "pyw" | "sh" | "bash" | "zsh" | "fish" | "ps1" | "psm1" | "rb" | "rake" | "gemspec" | "pl" | "pm" | "r" | "toml"
+            | "yaml" | "yml" | "conf" | "cfg" | "nim" | "ex" | "exs" | "jl" | "tf" | "tfvars" | "hcl" | "cmake" | "mk" | "pyx" | "pxd"
+            | "coffee" | "cr" | "nix" | "env" | "properties" | "gitignore" | "dockerignore" | "awk" | "tcl" | "graphql" | "gql" => ("#", None),
+            _ if matches!(name.as_str(), "makefile" | "gnumakefile" | "dockerfile" | "containerfile" | "cmakelists.txt" | "gemfile" | "rakefile" | "pipfile" | "procfile" | ".gitignore" | ".dockerignore" | ".env" | ".bashrc" | ".zshrc" | ".profile")
+                || name.starts_with("dockerfile")
+                || name.starts_with(".env") => ("#", None),
             _ => match self.syntax.as_str() {
-                "Rust" | "JavaScript" | "C" | "C++" | "Java" | "Go" | "C#" => ("//", None),
-                "HTML" | "XML" => ("<!--", Some("-->")),
-                _ => ("#", None),
+                "Rust" | "JavaScript" | "TypeScript" | "C" | "C++" | "Java" | "Go" | "C#" | "Objective-C" | "Scala" => ("//", None),
+                "HTML" | "XML" | "Markdown" => ("<!--", Some("-->")),
+                "Python" | "Ruby" | "Perl" | "Bourne Again Shell (bash)" | "Shell-Unix-Generic" | "YAML" | "TOML" | "Makefile" | "R" => ("#", None),
+                "SQL" | "Lua" | "Haskell" => ("--", None),
+                _ => return None,
             },
-        }
+        })
     }
 
     fn toggle_comment(&mut self) {
-        let (open, close) = self.comment_tokens();
+        let Some((open, close)) = self.comment_tokens() else { return };
         let lines: Vec<usize> =
             self.selected_lines().into_iter().filter(|&l| !self.line_text(l).trim().is_empty()).collect();
         if lines.is_empty() {
