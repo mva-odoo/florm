@@ -24,6 +24,8 @@ mod par_tests {
 }
 
 pub enum JobResult {
+    /// The worktree of a new conversation (its Claude tab): its folder and branch.
+    ClaudeWorktree(u64, Result<(PathBuf, String), String>),
     /// A commit read for Claude (repository): its label and its text.
     ClaudeCommit(PathBuf, Result<(String, String), String>),
     /// The request « Résoudre avec Claude » written (repository, number of files, text).

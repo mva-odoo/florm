@@ -900,6 +900,34 @@ pub fn parse_github(url: &str) -> Option<(String, String)> {
 }
 
 
+/// A worktree for a conversation of Claude, in the repository (`.claude/worktrees/claude-N`, where
+/// Claude Code puts its own: inside the trusted folder, left out of `git status` by
+/// `.git/info/exclude`), on a new branch `claude/N` from what is checked out. Its folder and branch.
+pub fn add_claude_worktree(repo: &Path) -> Result<(PathBuf, String), String> {
+    let base = repo.join(".claude").join("worktrees");
+    let mut n = 1;
+    let (dest, branch) = loop {
+        let (dest, branch) = (base.join(format!("claude-{n}")), format!("claude/{n}"));
+        if !dest.exists() && run(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_err() {
+            break (dest, branch);
+        }
+        n += 1;
+    };
+    // the folder of the worktrees out of the repository's changes (for this clone only)
+    if let Ok(common) = stdout(repo, &["rev-parse", "--path-format=absolute", "--git-common-dir"]) {
+        let exclude = PathBuf::from(common.trim()).join("info").join("exclude");
+        let text = std::fs::read_to_string(&exclude).unwrap_or_default();
+        if !text.lines().any(|l| l.trim() == "/.claude/worktrees/") {
+            let _ = std::fs::create_dir_all(exclude.parent().unwrap_or(Path::new(".")));
+            let sep = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
+            let _ = std::fs::write(&exclude, format!("{text}{sep}/.claude/worktrees/\n"));
+        }
+    }
+    let _ = std::fs::create_dir_all(&base);
+    run(repo, &["worktree", "add", "-q", "-b", &branch, &dest.to_string_lossy(), "HEAD"])?;
+    Ok((dest, branch))
+}
+
 #[cfg(test)]
 mod status_tests {
     use super::*;
@@ -1263,5 +1291,30 @@ mod init_tests {
         assert!(e.contains("push"), "{e}");
         assert!(bad.join(".git").exists());
         let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod worktree_tests {
+    use super::*;
+
+    /// Each conversation its worktree: a new folder and branch each time, inside the repository,
+    /// which does not show it among its changes.
+    #[test]
+    fn a_worktree_for_each_conversation() {
+        let dir = std::env::temp_dir().join(format!("florm_git_claude_wt_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        run(&dir, &["init", "-q"]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a\n").unwrap();
+        run(&dir, &["add", "a.txt"]).unwrap();
+        run(&dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a"]).unwrap();
+        let (first, branch) = add_claude_worktree(&dir).unwrap();
+        assert_eq!((first.clone(), branch.as_str()), (dir.join(".claude/worktrees/claude-1"), "claude/1"));
+        assert!(first.join("a.txt").exists());
+        let (second, branch) = add_claude_worktree(&dir).unwrap();
+        assert_eq!((second, branch.as_str()), (dir.join(".claude/worktrees/claude-2"), "claude/2"));
+        assert_eq!(stdout(&dir, &["status", "--porcelain"]).unwrap().trim(), "");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

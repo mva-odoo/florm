@@ -22,6 +22,8 @@ pub(in crate::app) enum ConvState {
 pub(in crate::app) enum ListAct {
     Show(u64),
     New,
+    /// A new conversation in a worktree of its own (a copy of the repository, on a new branch).
+    NewInWorktree,
     Close(u64),
     Fork(u64),
     OwnTab(u64),
@@ -176,6 +178,15 @@ fn changed_ui(ui: &mut egui::Ui, c: &ClaudeUi, weak: Color32) -> Option<ListAct>
     act
 }
 
+/// The repository a worktree of `.claude/worktrees/` belongs to (itself otherwise).
+fn main_repo(repo: &Path) -> PathBuf {
+    let s = repo.to_string_lossy();
+    match s.find("/.claude/worktrees/") {
+        Some(i) => PathBuf::from(&s[..i]),
+        None => repo.to_path_buf(),
+    }
+}
+
 /// "12 s", "4 min", "1 h 05".
 fn short_duration(d: Duration) -> String {
     let s = d.as_secs();
@@ -327,6 +338,9 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("+").on_hover_text(t!("Nouvelle conversation : celle-ci continue dans la liste", "New conversation: this one goes on in the list")).clicked() {
                     act = Some(ListAct::New);
+                }
+                if ui.button("🌿").on_hover_text(t!("Nouvelle conversation dans un worktree : une copie du dépôt sur une nouvelle branche (claude/1, claude/2…), dans .claude/worktrees/. Plusieurs conversations sur le même dépôt ne se marchent plus dessus ; tu fusionnes la branche ensuite.", "New conversation in a worktree: a copy of the repository on a new branch (claude/1, claude/2…), in .claude/worktrees/. Several conversations on the same repository no longer get in each other's way; you merge the branch afterwards.")).clicked() {
+                    act = Some(ListAct::NewInWorktree);
                 }
             });
         });
@@ -548,6 +562,33 @@ impl App {
         });
     }
 
+    /// A new conversation in the Claude tab `hub`, in `dir` (None: the folder of the current one).
+    fn claude_new_in_tab(&mut self, hub: u64, dir: Option<PathBuf>) {
+        let mut fresh = self.claude_fresh(Some(hub));
+        if dir.is_some() {
+            fresh.dir = dir;
+        }
+        if self.claude.tab == Some(hub) {
+            self.claude_in_place(fresh);
+            self.claude_prepare();
+        } else {
+            let id = fresh.id;
+            self.claude_others.push(fresh);
+            self.claude_go_to(id);
+        }
+    }
+
+    /// The worktree of « 🌿 » made: its conversation starts there.
+    pub(in crate::app) fn claude_worktree_made(&mut self, hub: u64, r: Result<(PathBuf, String), String>) {
+        match r {
+            Ok((dir, branch)) => {
+                self.set_status(tf!("🌿 Worktree {} sur la branche {branch} : la conversation y travaille", "🌿 Worktree {} on the branch {branch}: the conversation works there", dir.display()));
+                self.claude_new_in_tab(hub, Some(dir));
+            }
+            Err(e) => self.set_error(tf!("🌿 Worktree non créé : {e}", "🌿 Worktree not made: {e}")),
+        }
+    }
+
     /// The name of the project of a conversation of the history.
     fn repo_label_of(&self, dir: Option<&Path>) -> String {
         dir.map(|d| self.repo_label(d)).unwrap_or_default()
@@ -559,14 +600,17 @@ impl App {
         match act {
             ListAct::Show(id) if id == self.claude.id => self.claude.focus = true,
             ListAct::Show(id) => self.claude_go_to(id),
-            ListAct::New => {
-                let fresh = self.claude_fresh(Some(hub));
-                if self.claude.tab == Some(hub) {
-                    self.claude_in_place(fresh);
-                    self.claude_prepare();
-                } else {
-                    self.claude_others.push(fresh);
-                }
+            ListAct::New => self.claude_new_in_tab(hub, None),
+            ListAct::NewInWorktree => {
+                let from = self.claude.dir.clone().or_else(|| self.repo.clone());
+                let Some(repo) = from.and_then(|d| self.repo_for(&d)) else {
+                    self.set_error(t!("🌿 Worktree : la conversation ne travaille pas dans un dépôt Git", "🌿 Worktree: the conversation does not work in a Git repository"));
+                    return;
+                };
+                // a worktree of a worktree: made from its repository
+                let repo = main_repo(&repo);
+                self.set_status(t!("🌿 Création du worktree…", "🌿 Making the worktree…"));
+                self.jobs.spawn(move || JobResult::ClaudeWorktree(hub, git::add_claude_worktree(&repo)));
             }
             // at work: asked first (it would stop in the middle of its task)
             ListAct::Close(id) if !self.claude_close_ok && self.all_convs().any(|c| c.id == id && c.busy) => {
@@ -663,6 +707,12 @@ mod tests {
         assert_eq!(conv_state(&c), ConvState::Waiting);
         assert_eq!(short_duration(Duration::from_secs(3725)), "1 h 02");
         assert_eq!(short_duration(Duration::from_secs(42)), "42 s");
+    }
+
+    #[test]
+    fn a_worktree_of_a_worktree_comes_from_its_repository() {
+        assert_eq!(main_repo(Path::new("/src/shop/.claude/worktrees/claude-2")), Path::new("/src/shop"));
+        assert_eq!(main_repo(Path::new("/src/shop")), Path::new("/src/shop"));
     }
 
     #[test]

@@ -9,6 +9,7 @@ impl App {
     pub(super) fn process_jobs(&mut self) {
         while let Ok(r) = self.jobs.rx.try_recv() {
             match r {
+                JobResult::ClaudeWorktree(hub, r) => self.claude_worktree_made(hub, r),
                 JobResult::ClaudeCommit(repo, r) => self.claude_commit_read(repo, r),
                 JobResult::ConflictsForClaude(repo, n, text) => self.conflicts_sent(repo, n, text),
                 JobResult::Stashes(repo, list) => {

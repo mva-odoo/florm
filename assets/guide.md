@@ -812,6 +812,10 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   Claude** (la conversation reprend où elle en était), **× Fermer**
   (Claude s'arrête, elle reste dans l'historique). **Ctrl+Alt+W** : la suivante qui attend ta
   réponse. La barre d'état dit combien travaillent ou attendent.
+- **🌿 Nouvelle conversation dans un worktree** (à côté du +) : Florm crée une copie du dépôt sur
+  une nouvelle branche (`claude/1`, `claude/2`…), dans `.claude/worktrees/` (ignoré par Git), et
+  la conversation y travaille. Deux conversations sur le même dépôt ne se marchent plus dessus ;
+  tu fusionnes la branche ensuite, puis `git worktree remove` quand tu n'en as plus besoin.
 - **Plus anciennes**, sous les conversations ouvertes : celles d'avant, gardées entre les sessions
   (50 au plus), repliées. Un clic en rouvre une (Claude reprend avec son contexte) ; **×** au survol
   l'oublie.

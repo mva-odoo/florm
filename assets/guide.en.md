@@ -786,6 +786,11 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   Claude** (the conversation goes on where it was), **× Close** (Claude
   stops, it stays in the history). **Ctrl+Alt+W**: the next one
   waiting for your answer. The status bar says how many are working or waiting.
+- **🌿 New conversation in a worktree** (beside +): Florm makes a copy of the repository on a new
+  branch (`claude/1`, `claude/2`…), in `.claude/worktrees/` (ignored by Git), and the
+  conversation works there. Two conversations on the same repository no longer get in each
+  other's way; you merge the branch afterwards, then `git worktree remove` once it is no longer
+  needed.
 - **Older**, under the open conversations: the earlier ones, kept between sessions (50 at most),
   folded. A click reopens one (Claude goes on with its context); **×** on hover forgets it.
 - **💤 Paused**: a conversation at rest and not shown for 30 minutes stops its `claude` process,
