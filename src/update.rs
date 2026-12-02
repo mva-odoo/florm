@@ -104,10 +104,12 @@ fn news_of(json: &[u8]) -> Vec<String> {
     out
 }
 
+/// The newest release newer than `current` that has a file for this system (`kind`): a version
+/// published without one (its macOS build failed, to be added later) is skipped, not offered.
 fn newest(releases: Vec<Release>, current: &str, kind: &str) -> Option<Update> {
     let r = releases
         .into_iter()
-        .filter(|r| !r.draft && is_newer(&r.tag_name, current))
+        .filter(|r| !r.draft && is_newer(&r.tag_name, current) && r.assets.iter().any(|a| a.name.ends_with(kind)))
         .max_by(|a, b| version_key(&a.tag_name).cmp(&version_key(&b.tag_name)))?;
     let assets: Vec<(String, String)> = r.assets.into_iter().map(|a| (a.name, a.browser_download_url)).collect();
     let file = assets.iter().find(|(name, _)| name.ends_with(kind)).cloned();
@@ -400,7 +402,23 @@ mod tests {
     fn the_newest_release_even_when_the_list_lags() {
         let latest: Release = serde_json::from_str(r#"{"tag_name": "v1.116.0", "html_url": "https://p", "draft": false, "assets": []}"#).unwrap();
         let releases = vec![rel("v1.115.0", false, &[]), rel("v1.114.0", false, &[]), latest];
-        assert_eq!(newest(releases, "1.115.0", ".deb").map(|u| u.version), Some("1.116.0".into()));
+        assert_eq!(newest(releases, "1.115.0", ".dmg").map(|u| u.version), None);
+        let latest: Release = serde_json::from_str(r#"{"tag_name": "v1.116.0", "html_url": "https://p", "draft": false, "assets": [{"name": "Florm-1.116.0-macos-universal.dmg", "browser_download_url": "https://dl/x.dmg"}]}"#).unwrap();
+        let releases = vec![rel("v1.115.0", false, &[]), latest];
+        assert_eq!(newest(releases, "1.115.0", ".dmg").map(|u| u.version), Some("1.116.0".into()));
+    }
+
+    /// A version published without the file of this system (its macOS build failed) is not
+    /// offered: the newest one that has it is.
+    #[test]
+    fn a_release_without_the_file_of_this_system_is_skipped() {
+        let releases = vec![
+            rel("v1.116.1", false, &["florm_1.116.1_amd64.deb", "Florm-1.116.1-x86_64.exe"]),
+            rel("v1.116.0", false, &["florm_1.116.0_amd64.deb", "Florm-1.116.0-macos-universal.dmg"]),
+        ];
+        assert_eq!(newest(releases.clone(), "1.115.0", ".dmg").map(|u| u.version), Some("1.116.0".into()));
+        assert_eq!(newest(releases.clone(), "1.116.0", ".dmg"), None);
+        assert_eq!(newest(releases, "1.116.0", ".deb").map(|u| u.version), Some("1.116.1".into()));
     }
 
     #[test]
