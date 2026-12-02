@@ -1661,10 +1661,14 @@ impl App {
         if self.repo.as_ref() == Some(&repo) {
             return;
         }
+        // what is known of every repository stays (statuses, remotes, the scan running): only the
+        // one chosen is read again. Starting over ran `git status` and `git remote -v` in every
+        // repository of the project at each tab of another one: seconds of work behind each click.
         let map = std::mem::take(&mut self.git.map);
-        self.git = GitUi { map, ..Default::default() };
-        self.repo = Some(repo);
-        self.git_refresh();
+        let scan = std::mem::take(&mut self.git.scan);
+        self.git = GitUi { map, scan, ..Default::default() };
+        self.repo = Some(repo.clone());
+        self.git_scan(Some(HashSet::from([repo])));
         if self.git_shown() {
             self.load_history();
         }

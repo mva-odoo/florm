@@ -672,3 +672,35 @@ impl App {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tab of another repository: what is known of the others stays, only that one is read again
+    /// (every repository was scanned again at each change: seconds behind a click).
+    #[test]
+    fn another_repository_keeps_what_is_known_of_the_others() {
+        let dir = std::env::temp_dir().join(format!("florm_select_repo_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &dir);
+        let ctx = egui::Context::default();
+        let mut app = App::with_ctx(&ctx, None);
+        let (a, b) = (dir.join("a"), dir.join("b"));
+        app.repos = vec![a.clone(), b.clone()];
+        app.repo = Some(a.clone());
+        app.git.scan.statuses.insert(a.clone(), Err("connu".into()));
+        app.git.scan.remotes.insert(a.clone(), (Vec::new(), "origin x".into()));
+        app.select_repo(b.clone());
+        assert_eq!(app.repo.as_ref(), Some(&b));
+        assert!(app.git.scan.statuses.contains_key(&a) && app.git.scan.remotes.contains_key(&a));
+        // a scan of b alone is running: asked again meanwhile, it stays b alone
+        assert!(app.git.scan.running.is_some());
+        app.select_repo(a.clone());
+        assert_eq!(app.git.scan.again, Some(Some(HashSet::from([a.clone()]))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
