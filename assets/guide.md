@@ -698,13 +698,6 @@ nouveau.
   supprimer (après confirmation). Les logs, les shells et up / down / build / pull s'ouvrent dans le
   terminal de Florm ; démarrer, arrêter et redémarrer se font sans terminal (« … » sur la ligne
   pendant ce temps).
-- « **Docker : conteneurs…** » (palette) : tous les conteneurs, ceux qui tournent d'abord (● actif,
-  ○ arrêté, avec leur projet compose et leur service), puis ce qu'on veut en faire : **logs** suivis
-  ou **shell** dedans (dans le terminal de Florm), démarrer, arrêter, redémarrer, supprimer (après
-  confirmation), inspecter (le JSON s'ouvre dans un onglet).
-- « **Docker : compose…** » : le `compose.yml` (ou `docker-compose.yml`) le plus proche du fichier
-  ouvert, puis up -d, logs, ps, build, pull, down dans le terminal, ou redémarrer un service et ouvrir
-  un shell dans un service (la liste des services est lue dans le fichier).
 
 ## GitHub
 

@@ -663,13 +663,7 @@ its container, and **>_ ipdb**: the service run again in the foreground in the t
 `run --service-ports`), where an `ipdb` (or `pdb`) stops and waits for your commands; Ctrl+C stops it. Below, the other containers: Logs, Shell, ⟳, ■ / ▶, **{ }** inspect (the JSON in a
 tab), **🗑** remove (after a confirmation). Logs, shells and up / down / build / pull open in
 Florm's terminal; start,
-stop and restart run without a terminal (« … » on the row meanwhile). « **Docker: containers…** »
-(palette) lists every container, the running ones first (● running, ○ stopped, with their compose
-project and service), then what to do with it: follow its **logs** or open a **shell** in it (in
-Florm's terminal), start, stop, restart, remove (after a confirmation), inspect (the JSON opens in a
-tab). « **Docker: compose…** » takes the `compose.yml` (or `docker-compose.yml`) nearest to the open
-file: up -d, logs, ps, build, pull, down in the terminal, or restart a service and open a shell in a
-service (the services are read from the file).
+stop and restart run without a terminal (« … » on the row meanwhile).
 
 **The Odoo extension** (in Florm's catalogue):
 - **Ctrl+Alt+O**: runs the test under the cursor (`--test-tags /sale:TestOrder.test_confirm`, the

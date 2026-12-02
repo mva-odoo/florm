@@ -1,20 +1,12 @@
 # The Docker extension of Florm's catalogue.
 name = "Docker"
-description = "Un écran Docker (rafraîchi tout seul, chaque docker compose du projet et de ses sous-dossiers avec ▶ up) et, depuis la palette : conteneurs (logs, shell, démarrer / arrêter / redémarrer, supprimer, inspecter) et docker compose du projet (up, down, logs, ps, build, pull, shell dans un service)"
+description = "Un écran Docker 🐳 (rafraîchi tout seul) : chaque docker compose du projet et de ses sous-dossiers (up, down, logs, build, pull, shell dans un service) et les conteneurs (logs, shell, démarrer / arrêter / redémarrer, supprimer, inspecter)"
 cmd = "python3 main.py"
-version = "1.3"
+version = "1.4"
 
 [[command]]
 id = "screen"
 title = "Docker : écran (conteneurs et compose)"
-
-[[command]]
-id = "containers"
-title = "Docker : conteneurs…"
-
-[[command]]
-id = "compose"
-title = "Docker : compose…"
 
 # its screen: its symbol beside Git (place = "top") or beside the terminal ("bottom")
 [[view]]
