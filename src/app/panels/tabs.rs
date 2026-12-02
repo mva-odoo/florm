@@ -130,6 +130,8 @@ impl App {
                 scroll.min.x += ARROWS_W;
                 r
             });
+            // a line between the + (and ‹ ›) and the first tab, as between two tabs
+            ui.painter().vline(scroll.min.x - 0.5, bar.y_range(), egui::Stroke::new(1.0_f32, tc.border));
             let mut goto: Option<f32> = None;
             // the wheel moves the strip sideways
             if over && ui.rect_contains_pointer(scroll) {
