@@ -9,7 +9,15 @@ impl App {
     /// The folder trusted or not for `path`: the folder open when the file is in it, else its
     /// repository, else its folder.
     pub(super) fn trust_root(&self, path: &Path) -> Option<PathBuf> {
-        self.root.clone().filter(|r| path.starts_with(r)).or_else(|| self.repo_for(path)).or_else(|| path.parent().map(Path::to_path_buf))
+        let repo = self.repo_for(path);
+        match (self.root.clone().filter(|r| path.starts_with(r)), repo) {
+            // a folder inside a repository: the repository is what would be trusted (its
+            // configuration is read by git for any of its folders), so it is the one named
+            (Some(r), Some(g)) if r.starts_with(&g) => Some(g),
+            (Some(r), _) => Some(r),
+            (None, Some(g)) => Some(g),
+            (None, None) => path.parent().map(Path::to_path_buf),
+        }
     }
 
     /// `path` is in a trusted folder (settings `trusted_folders`).

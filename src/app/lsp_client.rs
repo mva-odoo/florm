@@ -25,6 +25,10 @@ impl App {
             return None;
         }
         let root = self.repo_for(&path).or_else(|| self.root.clone()).or_else(|| path.parent().map(Path::to_path_buf))?;
+        // it works on the whole of `root` (a repository above the trusted folder: its build.rs)
+        if !self.trusted(&root) {
+            return None;
+        }
         let ci = match self.lsp.manager.ensure(family, &root, &self.settings.lsp_servers, ctx) {
             Ok(ci) => ci,
             Err(e) => {

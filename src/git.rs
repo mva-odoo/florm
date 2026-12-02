@@ -19,6 +19,24 @@ fn git(args: &[&str]) -> std::process::Command {
     c
 }
 
+/// `git` run in `dir`. It does not look for its repository above the trusted folder `dir` is in:
+/// trusting a subfolder of a repository is not trusting the configuration of that repository
+/// (its filters and its other commands would run).
+fn git_in(dir: &Path, args: &[&str]) -> std::process::Command {
+    let mut c = git(args);
+    c.current_dir(dir);
+    if let Some(ceiling) = ceiling(TRUSTED.read().unwrap_or_else(|e| e.into_inner()).as_deref(), dir) {
+        c.env("GIT_CEILING_DIRECTORIES", ceiling);
+    }
+    c
+}
+
+/// The folder git must not go up into from `dir`: the parent of the trusted folder it is in.
+fn ceiling(trusted: Option<&[PathBuf]>, dir: &Path) -> Option<PathBuf> {
+    let t = trusted?.iter().filter(|t| dir.starts_with(t)).max_by_key(|t| t.as_os_str().len())?;
+    t.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf)
+}
+
 /// Commands that show diffs: they take `--no-textconv --no-ext-diff`.
 const DIFF_COMMANDS: &[&str] = &["diff", "log", "show", "blame", "reflog", "format-patch"];
 
@@ -108,8 +126,7 @@ fn exec(dir: &Path, args: &[&str]) -> Result<(String, String), String> {
     if let Some(e) = off().or_else(|| untrusted(dir, args)) {
         return Err(e);
     }
-    let out = git(args)
-        .current_dir(dir)
+    let out = git_in(dir, args)
         .stdin(Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()
@@ -133,8 +150,7 @@ pub fn run_with(dir: &Path, args: &[&str], env: &[(&str, &str)], input: Option<&
     if let Some(e) = off().or_else(|| untrusted(dir, args)) {
         return Err(e);
     }
-    let mut child = git(args)
-        .current_dir(dir)
+    let mut child = git_in(dir, args)
         .envs(env.iter().copied())
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
@@ -651,8 +667,7 @@ pub fn blame_line(file: &Path, line: usize, contents: &str) -> Result<Blame, Str
     if let Some(e) = untrusted(dir, &[]) {
         return Err(e);
     }
-    let mut child = git(&["blame", "--porcelain", "-L", &range, "--contents", "-", "--", name])
-        .current_dir(dir)
+    let mut child = git_in(dir, &["blame", "--porcelain", "-L", &range, "--contents", "-", "--", name])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -697,8 +712,7 @@ pub fn blame_file(file: &Path, contents: Option<&str>) -> Result<Vec<Blame>, Str
         Some(_) => vec!["blame", "--porcelain", "--contents", "-", "--", name],
         None => vec!["blame", "--porcelain", "HEAD", "--", name],
     };
-    let mut child = git(&args)
-        .current_dir(dir)
+    let mut child = git_in(dir, &args)
         .stdin(if contents.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -889,6 +903,24 @@ pub fn parse_github(url: &str) -> Option<(String, String)> {
 #[cfg(test)]
 mod status_tests {
     use super::*;
+
+    #[test]
+    fn git_does_not_look_above_the_trusted_folder() {
+        let list = [PathBuf::from("/home/a/evil/sub"), PathBuf::from("/home/a/ok")];
+        assert_eq!(ceiling(Some(&list), Path::new("/home/a/evil/sub/x")), Some(PathBuf::from("/home/a/evil")));
+        assert_eq!(ceiling(Some(&list), Path::new("/home/a/ok")), Some(PathBuf::from("/home/a")));
+        assert_eq!(ceiling(Some(&list), Path::new("/tmp/x")), None);
+        assert_eq!(ceiling(None, Path::new("/home/a/ok")), None);
+        // a real repository above a trusted subfolder is not seen from it
+        let dir = std::env::temp_dir().join(format!("florm_ceiling_{}", std::process::id()));
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        crate::os::command("git").args(["init", "-q"]).current_dir(&dir).status().unwrap();
+        let mut c = crate::os::command("git");
+        c.args(["rev-parse", "--show-toplevel"]).current_dir(&sub).env("GIT_CEILING_DIRECTORIES", ceiling(Some(&[sub.clone()]), &sub).unwrap());
+        assert!(!c.output().unwrap().status.success(), "the repository above was found");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn github_remotes_of_every_shape() {
