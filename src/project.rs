@@ -228,6 +228,9 @@ struct Saved {
     /// Its folder, and its backups: (document, version) each holds.
     root: PathBuf,
     backups: std::collections::HashMap<String, (u64, u64)>,
+    /// What was written last (the session and the names of its backups): the same again (the save
+    /// every 30 s while nothing changes) is not written again.
+    last: String,
 }
 
 impl Saver {
@@ -244,6 +247,15 @@ impl Saver {
             return;
         }
         s.seq = seq;
+        let mut same = toml::to_string(session).unwrap_or_default();
+        for (name, ..) in &backups {
+            same.push('\n');
+            same.push_str(name);
+        }
+        if s.root == root && s.last == same && backups.iter().all(|(_, _, text)| text.is_none()) {
+            return;
+        }
+        s.last = same;
         save_session(root, session);
         save_backups(root, &backups);
         if s.root != root {
