@@ -50,6 +50,9 @@ pub(super) struct PrUi {
     pub(super) repo: Option<PathBuf>,
     /// Branch checked out in `repo` (from the git status of all the repositories).
     pub(super) branch: Option<String>,
+    /// For (branch, commit of the pull request): its commit is in that branch (asked to git).
+    /// The same name is not enough: `master` here and the `master` of a fork are not the same.
+    pub(super) head_ok: Option<((String, String), Option<bool>)>,
     list: Option<Result<Vec<github::PrSummary>, String>>,
     loading: bool,
     state: usize,
@@ -297,14 +300,42 @@ impl App {
         self.git_refresh();
     }
 
-    /// The branch of the pull request is the one checked out in its repository.
+    /// The branch of the pull request is the one checked out in its repository: same name, and
+    /// its last commit in it (commits made here since are fine).
     fn pr_checked_out(&self) -> bool {
         let Some(Ok(d)) = &self.pr.detail else { return false };
         self.pr.branch.as_deref() == Some(d.head.as_str())
+            && self.pr.head_ok.as_ref().is_some_and(|((b, oid), ok)| *b == d.head && *oid == d.head_oid && *ok == Some(true))
+    }
+
+    /// Asks git whether the commit of the pull request is in the branch of the same name.
+    fn pr_check_head(&mut self) {
+        let (Some(Ok(d)), Some(repo)) = (&self.pr.detail, &self.pr.repo) else { return };
+        if self.pr.branch.as_deref() != Some(d.head.as_str()) || d.head_oid.is_empty() {
+            return;
+        }
+        let key = (d.head.clone(), d.head_oid.clone());
+        if self.pr.head_ok.as_ref().is_some_and(|(k, _)| *k == key) {
+            return;
+        }
+        self.pr.head_ok = Some((key.clone(), None));
+        let repo = repo.clone();
+        self.jobs.spawn(move || {
+            let ok = git::run(&repo, &["merge-base", "--is-ancestor", &key.1, "HEAD"]).is_ok();
+            JobResult::PrHeadOk(key, ok)
+        });
+    }
+
+    pub(super) fn pr_head_checked(&mut self, key: (String, String), ok: bool) {
+        if self.pr.head_ok.as_ref().is_some_and(|(k, _)| *k == key) {
+            self.pr.head_ok = Some((key, Some(ok)));
+            self.pr_update_notes();
+        }
     }
 
     /// Comments on lines shown in the editor, when the branch of the pull request is checked out.
     pub(super) fn pr_update_notes(&mut self) {
+        self.pr_check_head();
         let mut notes: HashMap<PathBuf, Vec<(usize, String)>> = HashMap::new();
         if let (true, Some(Ok(d)), Some(repo)) = (self.pr_checked_out(), &self.pr.detail, &self.pr.repo) {
             for t in d.threads.iter().filter(|t| !t.resolved) {
@@ -333,6 +364,7 @@ impl App {
         }
         let mut act: Option<PrAct> = None;
         let accent = self.hl.colors.accent;
+        self.pr_check_head();
         let checked_out = self.pr_checked_out();
         let repo_name = self.pr.repo.as_deref().map(|r| self.repo_label(r)).unwrap_or_default();
         let repo_choices: Vec<(PathBuf, String)> = self.repos.iter().map(|r| (r.clone(), self.repo_label(r))).collect();

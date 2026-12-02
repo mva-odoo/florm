@@ -31,6 +31,7 @@ impl App {
                     }
                 }
                 JobResult::Rewritten { uid, version, what, lines, then_save, result } => self.on_rewritten(uid, version, what, lines, then_save, result),
+                JobResult::PrHeadOk(key, ok) => self.pr_head_checked(key, ok),
                 JobResult::Indexed(path, syms) => {
                     if let Some(ix) = self.index.symbols.as_mut() {
                         ix.update_with(&path, syms);
