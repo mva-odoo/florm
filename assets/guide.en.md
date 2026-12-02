@@ -209,6 +209,7 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   **Alt+F5 / Alt+Shift+F5** go to the next / previous change and show it; **Ctrl+K Ctrl+Z**
   reverts the one of the line. **Ctrl+Alt+D** (or the “Diff in the editor” preference) shows
   all of them all the time.
+- **No repository yet**: “Create a git repository…” (Git view, or right click on a folder of the file tree) chooses the branch, makes the first commit and adds the remote.
 - **Ctrl+Shift+G** (or click the branch in the status bar): Git view. At the top the repository (large, a click lists them when the project has several), the branch (**🔀 name ▾**: switch or create one),
   pull / push / fetch and the commit message (Ctrl+Enter); below it the graph, whose first
   rows are the changes to stage / staged, with their files one per row (as in Atom): the state

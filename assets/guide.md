@@ -214,6 +214,7 @@ d'habitude.
   Ctrl+K Ctrl+D le masque. **Alt+F5 / Alt+Maj+F5** passent au changement suivant / précédent en
   l'affichant ; **Ctrl+K Ctrl+Z** annule celui de la ligne. **Ctrl+Alt+D** (ou la préférence
   « Diff dans l'éditeur ») les affiche tous en permanence.
+- **Pas encore de dépôt** : « Créer un dépôt git… » (vue Git, ou clic droit sur un dossier de l'arborescence) choisit la branche, fait le premier commit et ajoute le dépôt distant.
 - **Ctrl+Shift+G** (ou clic sur la branche dans la barre d'état) : vue Git. En haut le dépôt (en grand : le
   nom est cliquable quand le projet en a plusieurs), la branche (**🔀 nom ▾** : changer de branche ou en créer une),
   pull / push / fetch et le message du commit (Ctrl+Entrée) ; en dessous le graphe, dont les

@@ -76,12 +76,9 @@ impl App {
         if self.repo.is_none() {
             ui.label(t!("Aucun dépôt git dans ce dossier.", "No git repository in this folder."));
             if let Some(root) = self.root.clone() {
-                if ui.button("git init").clicked() {
-                    self.set_status(t!("Création du dépôt git…", "Creating the git repository…"));
-                    self.jobs.spawn(move || {
-                        let result = git::run(&root, &["init"]);
-                        JobResult::RepoInit { root: root.clone(), dir: root.clone(), result, repos: git::find_repos(&root, 3) }
-                    });
+                // the same window as from the file tree: branch, first commit, remote
+                if ui.button(t!("Créer un dépôt git…", "Create a git repository…")).clicked() {
+                    self.init_repo(root);
                 }
             }
             return;
