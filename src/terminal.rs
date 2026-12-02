@@ -1846,6 +1846,60 @@ fn glyph_width(painter: &egui::Painter, font: &FontId, cw: f32, ch: char) -> f32
     w
 }
 
+/// Draws the powerline separator `ch` (U+E0B0…U+E0BF: triangles, half circles, their outlines)
+/// filling `cell`; false for any other character. From the font, its glyph was narrower or shorter
+/// than the cell: a gap of the wrong color between two segments of the prompt.
+fn powerline(painter: &egui::Painter, ch: char, cell: Rect, color: Color32) -> bool {
+    if !('\u{e0b0}'..='\u{e0bf}').contains(&ch) {
+        return false;
+    }
+    // a little over the cell on the side it joins: no seam with the segment beside it
+    let (l, r, t, b) = (cell.left(), cell.right(), cell.top(), cell.bottom());
+    let m = cell.center().y;
+    let thin = Stroke::new(1.0_f32, color);
+    let half_circle = |left: bool| -> Vec<Pos2> {
+        // half an ellipse from the top to the bottom, its flat side on the joined edge
+        (0..=24)
+            .map(|i| {
+                let a = std::f32::consts::PI * (i as f32 / 24.0 - 0.5);
+                let (dx, dy) = (a.cos() * cell.width(), a.sin() * cell.height() / 2.0);
+                if left { Pos2::new(r - dx, m + dy) } else { Pos2::new(l + dx, m + dy) }
+            })
+            .collect()
+    };
+    let fill = |pts: Vec<Pos2>| painter.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+    match ch {
+        '\u{e0b0}' => fill(vec![Pos2::new(l - 0.5, t), Pos2::new(r, m), Pos2::new(l - 0.5, b)]),
+        '\u{e0b2}' => fill(vec![Pos2::new(r + 0.5, t), Pos2::new(r + 0.5, b), Pos2::new(l, m)]),
+        '\u{e0b1}' => painter.add(egui::Shape::line(vec![Pos2::new(l, t), Pos2::new(r, m), Pos2::new(l, b)], thin)),
+        '\u{e0b3}' => painter.add(egui::Shape::line(vec![Pos2::new(r, t), Pos2::new(l, m), Pos2::new(r, b)], thin)),
+        '\u{e0b4}' => {
+            let mut pts = half_circle(false);
+            pts.insert(0, Pos2::new(l - 0.5, t));
+            pts.push(Pos2::new(l - 0.5, b));
+            fill(pts)
+        }
+        '\u{e0b6}' => {
+            let mut pts = half_circle(true);
+            pts.reverse();
+            pts.insert(0, Pos2::new(r + 0.5, b));
+            pts.push(Pos2::new(r + 0.5, t));
+            fill(pts)
+        }
+        '\u{e0b5}' => painter.add(egui::Shape::line(half_circle(false), thin)),
+        '\u{e0b7}' => painter.add(egui::Shape::line(half_circle(true), thin)),
+        // the corner triangles: lower left, its outline, lower right, upper left, upper right…
+        '\u{e0b8}' => fill(vec![Pos2::new(l - 0.5, t), Pos2::new(r, b), Pos2::new(l - 0.5, b)]),
+        '\u{e0ba}' => fill(vec![Pos2::new(r + 0.5, t), Pos2::new(r + 0.5, b), Pos2::new(l, b)]),
+        '\u{e0bc}' => fill(vec![Pos2::new(l - 0.5, t), Pos2::new(r, t), Pos2::new(l - 0.5, b)]),
+        '\u{e0be}' => fill(vec![Pos2::new(l, t), Pos2::new(r + 0.5, t), Pos2::new(r + 0.5, b)]),
+        // their outlines: a diagonal
+        '\u{e0b9}' | '\u{e0bf}' => painter.line_segment([Pos2::new(l, t), Pos2::new(r, b)], thin),
+        _ => painter.line_segment([Pos2::new(r, t), Pos2::new(l, b)], thin),
+    };
+    true
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint(ui: &egui::Ui, rect: Rect, pad: f32, rh: f32, cw: f32, font: &FontId, s: &Session, c: Colors, light: bool, focused: bool, link: Option<&Link>, marks: &[(u16, u16, u16, bool)]) {
     let painter = ui.painter_at(rect);
@@ -1856,9 +1910,18 @@ fn paint(ui: &egui::Ui, rect: Rect, pad: f32, rh: f32, cw: f32, font: &FontId, s
     let (rows, cols) = (screen.size().0.get(), screen.size().1.get());
     let sel = s.sel.map(|(a, b)| if a <= b { (a, b) } else { (b, a) }).filter(|(a, b)| a != b);
     let in_sel = |r: u16, col: u16| sel.is_some_and(|(a, b)| (r, col) >= a && (r, col) <= b);
-    let x_of = |col: u16| rect.left() + pad + col as f32 * cw;
+    // on whole pixels: two runs side by side at a fraction of a pixel left a light seam between
+    // them (the segments of a starship prompt)
+    let ppp = ui.ctx().pixels_per_point();
+    let snap = |v: f32| (v * ppp).round() / ppp;
+    let x_of = |col: u16| snap(rect.left() + pad + col as f32 * cw);
+    // the backgrounds in one mesh, without the soft edges of a filled rectangle (two of them side
+    // by side left a half covered pixel between them), under the text: its place is kept here
+    let bg_slot = painter.add(egui::Shape::Noop);
+    let mut bg_mesh = egui::Mesh::default();
     for r in 0..rows {
-        let y = rect.top() + r as f32 * rh;
+        let y = snap(rect.top() + r as f32 * rh);
+        let y_end = snap(rect.top() + (r + 1) as f32 * rh);
         let mut col = 0;
         while col < cols {
             let Some(cell) = screen.cell(r, col) else { break };
@@ -1877,7 +1940,7 @@ fn paint(ui: &egui::Ui, rect: Rect, pad: f32, rh: f32, cw: f32, font: &FontId, s
             let end = col;
             let bg = if selected { c.selection } else { bg };
             if bg != c.bg {
-                painter.rect_filled(Rect::from_min_size(Pos2::new(x_of(start), y), egui::vec2((end - start) as f32 * cw, rh)), 0.0, bg);
+                bg_mesh.add_colored_rect(Rect::from_min_max(Pos2::new(x_of(start), y), Pos2::new(x_of(end), y_end)).intersect(rect), bg);
             }
             // ASCII text is drawn in one go, any other character (prompt icons, box drawing, wide
             // characters…) at the position of its own cell: a glyph of another width (fallback
@@ -1910,6 +1973,12 @@ fn paint(ui: &egui::Ui, rect: Rect, pad: f32, rh: f32, cw: f32, font: &FontId, s
                 }
                 flush(&mut text, text_col);
                 let x = x_of(k);
+                // the separators of powerline prompts: drawn to fill their cell, as in kitty
+                if let Some(ch) = t.chars().next().filter(|_| t.chars().count() == 1) {
+                    if powerline(&painter, ch, Rect::from_min_max(Pos2::new(x, y), Pos2::new(x_of(k + 1), y_end)), fg) {
+                        continue;
+                    }
+                }
                 let cells = if cc.is_wide() { 2.0 } else { 1.0 };
                 let g = painter.layout_no_wrap(t.to_string(), font.clone(), fg);
                 let gw = g.size().x;
@@ -1927,6 +1996,7 @@ fn paint(ui: &egui::Ui, rect: Rect, pad: f32, rh: f32, cw: f32, font: &FontId, s
             flush(&mut text, text_col);
         }
     }
+    painter.set(bg_slot, egui::Shape::mesh(bg_mesh));
     // the matches of the search: framed, the one shown filled
     for &(r, c0, c1, current) in marks {
         let m = Rect::from_min_size(Pos2::new(x_of(c0), rect.top() + r as f32 * rh), egui::vec2((c1 - c0) as f32 * cw, rh));
