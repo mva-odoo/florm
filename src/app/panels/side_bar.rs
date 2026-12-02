@@ -64,7 +64,6 @@ impl App {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
                     ui.horizontal_centered(|ui| {
                         self.menu_logo(ui);
-                        self.update_badge(ui);
                         // the project, as in Zed: a click switches, a right click: new file, refresh…
                         if let Some(tree) = self.tree.as_mut() {
                             ui.add_space(2.0);

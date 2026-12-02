@@ -46,22 +46,19 @@ impl App {
                     _ => scroll.min.x += crate::app::title_bar::MAC_BUTTONS_W,
                 }
             }
-            // the F of the menus (the sidebar hidden: it is on top of it otherwise) and the icon tabs
-            // the F of the menus at the left (the sidebar hidden: it is on top of it otherwise),
-            // with the update beside it when there is one
+            // the F of the menus at the left (the sidebar hidden: it is on top of it otherwise)
             if logo_here {
-                let logo_w = 34.0 + if self.upd.found.is_some() { 22.0 } else { 0.0 };
+                let logo_w = 34.0;
                 let r = egui::Rect::from_min_max(scroll.min, egui::pos2(scroll.min.x + logo_w, scroll.max.y));
                 scroll.min.x += logo_w;
                 ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                     ui.horizontal_centered(|ui| {
                         ui.add_space(6.0);
                         self.menu_logo(ui);
-                        self.update_badge(ui);
                     });
                 });
             }
-            // the views as tabs of their icon, at the right of the strip
+            // the views as tabs of their icon, at the right of the strip (the update at their left, below)
             if !icon_tabs.is_empty() {
                 let w = icon_tabs.len() as f32 * 38.0;
                 let r = egui::Rect::from_min_max(egui::pos2(scroll.max.x - w, scroll.min.y), scroll.max);
@@ -106,6 +103,17 @@ impl App {
                         }
                     });
                 });
+            }
+            if first && self.upd.found.is_some() {
+                const UPD_W: f32 = 34.0;
+                let r = egui::Rect::from_min_max(egui::pos2(scroll.max.x - UPD_W, scroll.min.y), scroll.max);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.add_space(4.0);
+                        self.update_badge(ui);
+                    });
+                });
+                scroll.max.x -= UPD_W;
             }
             // too many tabs for the strip: ‹ › at the left, and the list of all of them in the ▾ menu
             let (over_id, offset_id) = (panel_id.with("over"), panel_id.with("offset"));

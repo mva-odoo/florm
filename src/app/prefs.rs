@@ -961,7 +961,7 @@ impl App {
                         }
                     });
                 });
-                pref_row(ui, rc, t!("Chercher les mises à jour", "Check for updates"), &tf!("Au démarrage, Florm regarde s'il existe une version plus récente que la {} sur GitHub et la propose en haut à gauche (⬆).", "At startup, Florm checks GitHub for a version newer than {} and offers it at the top left (⬆).", crate::update::current()), |ui| {
+                pref_row(ui, rc, t!("Chercher les mises à jour", "Check for updates"), &tf!("Au démarrage, Florm regarde s'il existe une version plus récente que la {} sur GitHub et la propose en haut à droite, à gauche de l'icône des Préférences.", "At startup, Florm checks GitHub for a version newer than {} and offers it at the top right, at the left of the Preferences icon.", crate::update::current()), |ui| {
                     toggle_switch(ui, &mut s.check_updates);
                 });
                 let shared = &mut self.prefs.shared;

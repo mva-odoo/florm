@@ -122,14 +122,14 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   another one. **Ctrl+Shift+J** shows or hides the panel.
 - **The bar at the top**, as in Zed: the tab strip goes on over the sidebar. On the left, the **F**
   (the menus File, Edit, Git…, as Zed's ☰; at the end of the menu, the version number: a click looks
-  for an update), when there is one the round **⬆** button of the update (**⟳** once installed:
-  restart), then the **name of the project ▾** (a click: switch project, **×** on hover takes a
+  for an update), then the **name of the project ▾** (a click: switch project, **×** on hover takes a
   project out of the list; right click: new file, new
   folder, refresh, fold everything…). Above the editor: **+** for a new file (and ‹ › when the tabs
   no longer fit), the tabs of the files, then on the right **the views as icon tabs**: **Preferences**
   (right click: Languages, Extensions), **Claude**, **Git**, **Pull requests** and **Search** in files
   (a click shows the view in place, without one more tab; another one goes back to the tab before).
-  The files have the icon of their type (Material Icon
+  When there is an update, its icon (an arrow into a tray) is at the left of the Preferences
+  (**⟳** once installed: restart). The files have the icon of their type (Material Icon
   Theme). At its end, the window's buttons (minimize, maximize, close) on Windows and
   Linux, round ones on the left on macOS, none under a tiling window manager (Hyprland, Sway…).
   Dragging the bar moves the window.

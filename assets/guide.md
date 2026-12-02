@@ -125,14 +125,14 @@ l'éditeur.
   **+** pour en ouvrir un autre. **Ctrl+Shift+J** affiche ou masque le panneau.
 - **La barre du haut**, comme dans Zed : la barre des onglets continue au-dessus de la barre latérale.
   À gauche, le **F** (les menus Fichier, Édition, Git…, comme le ☰ de Zed ; en bas du menu, le
-  numéro de version : un clic cherche une mise à jour), quand il y en a une le bouton rond **⬆** de la
-  mise à jour (**⟳** une fois installée : redémarrer), puis le **nom du projet ▾** (un clic : changer
+  numéro de version : un clic cherche une mise à jour), puis le **nom du projet ▾** (un clic : changer
   de projet, **×** au survol d'un projet le retire de la liste ; clic droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…). Au-dessus
   de l'éditeur : **+** pour un nouveau fichier (et ‹ › quand les onglets ne tiennent plus), les
   onglets des fichiers, puis à droite **les vues en onglets d'icône** : **Préférences** (clic droit :
   Langages, Extensions), **Claude**, **Git**, **Pull requests** et **Recherche** dans les fichiers
   (un clic montre la vue à sa place, sans onglet de plus ; un autre revient à l'onglet d'avant).
-  Les fichiers ont l'icône de leur type (Material Icon Theme). Au bout, les boutons de
+  Quand une mise à jour existe, son icône (une flèche vers un plateau) est à gauche des Préférences
+  (**⟳** une fois installée : redémarrer). Les fichiers ont l'icône de leur type (Material Icon Theme). Au bout, les boutons de
   la fenêtre (réduire, agrandir, fermer) sous Windows et Linux, ronds à gauche sous macOS, aucun sous
   un gestionnaire de fenêtres en mosaïque (Hyprland, Sway…). Glisser la barre déplace la fenêtre.
 - **La barre d'état** : à gauche la position du curseur, le message du moment, la **syntaxe** du

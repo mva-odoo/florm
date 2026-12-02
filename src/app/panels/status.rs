@@ -4,16 +4,20 @@
 use super::*;
 
 impl App {
-    /// Beside the F at the top left: the update when there is one, a round button of its icon alone
-    /// in the accent color: its card says what is new and installs it. Once installed, Florm
-    /// restarts by itself (see `update`). The version itself is at the end of the F's menu.
+    /// At the left of the icon of the preferences: the update when there is one, a light icon in the
+    /// accent color: its card says what is new and installs it. Once installed, Florm restarts by
+    /// itself (see `update`). The version itself is at the end of the F's menu.
     pub(in crate::app) fn update_badge(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let accent = self.hl.colors.accent;
-        // a round green badge, its icon alone (the room of the bar is for the project): it stands out
-        let badge = || egui::Button::new("").frame(false).min_size(egui::vec2(20.0, 20.0));
+        // its icon alone, in thin lines as the views beside it, in the accent color (green once installed)
+        let badge = || egui::Button::new("").frame(false).min_size(egui::vec2(26.0, 26.0));
         let paint = |ui: &egui::Ui, r: &egui::Response, ready: bool| {
-            icons::paint_upgrade(ui.painter(), egui::Rect::from_center_size(r.rect.center(), egui::vec2(16.0, 16.0)), ready, r.hovered());
+            if r.hovered() {
+                ui.painter().rect_filled(r.rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
+            }
+            let color = if ready { ok() } else { accent };
+            icons::paint_upgrade(ui.painter(), egui::Rect::from_center_size(r.rect.center(), egui::vec2(16.0, 16.0)), ready, color);
             if r.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }

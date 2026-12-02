@@ -361,29 +361,42 @@ pub fn paint_folder(painter: &Painter, rect: Rect, open: bool, color: Color32, b
 
 /// The update of Florm: a round badge of a bright green with a white arrow going up over a line
 /// (to install), or a circular arrow (installed: restart).
-pub fn paint_upgrade(painter: &Painter, rect: Rect, ready: bool, hovered: bool) {
+/// The update: available (an arrow into a tray, in thin lines) or installed (`ready`: restart).
+pub fn paint_upgrade(painter: &Painter, rect: Rect, ready: bool, color: Color32) {
     let c = rect.center();
-    let r = rect.height().min(rect.width()) / 2.0;
-    let green = if hovered { Color32::from_rgb(0x16, 0xa3, 0x4a) } else { Color32::from_rgb(0x22, 0xc5, 0x5e) };
-    // a soft halo, then the badge
-    painter.circle_filled(c, r + 1.5, green.gamma_multiply(0.25));
-    painter.circle_filled(c, r, green);
-    let white = Stroke::new(1.8_f32, Color32::WHITE);
+    let s = rect.height().min(rect.width());
+    let st = Stroke::new(1.4_f32, color);
     if ready {
+        // installed: an arrow going round (restart)
+        let r = s * 0.36;
         let pts: Vec<Pos2> = (0..=18).map(|i| {
             let a = -0.6 + i as f32 / 18.0 * 4.6;
-            c + Vec2::new(a.cos(), a.sin()) * (r * 0.5)
+            c + Vec2::new(a.cos(), a.sin()) * r
         }).collect();
         let end = pts[0];
-        painter.add(Shape::line(pts, white));
-        painter.line_segment([end, end + Vec2::new(-0.2, -3.0)], white);
-        painter.line_segment([end, end + Vec2::new(-3.0, 0.4)], white);
+        painter.add(Shape::line(pts, st));
+        painter.line_segment([end, end + Vec2::new(-0.2, -3.2)], st);
+        painter.line_segment([end, end + Vec2::new(-3.2, 0.4)], st);
     } else {
-        let top = c + Vec2::new(0.0, -r * 0.5);
-        painter.line_segment([top, c + Vec2::new(0.0, r * 0.28)], white);
-        painter.line_segment([top, top + Vec2::new(-r * 0.36, r * 0.36)], white);
-        painter.line_segment([top, top + Vec2::new(r * 0.36, r * 0.36)], white);
-        painter.line_segment([c + Vec2::new(-r * 0.38, r * 0.55), c + Vec2::new(r * 0.38, r * 0.55)], white);
+        // as Material's system_update_alt: an arrow going down into an open tray, in thin lines
+        let (w, h) = (s * 0.82, s * 0.72);
+        let tray = Rect::from_center_size(c + Vec2::new(0.0, s * 0.08), Vec2::new(w, h));
+        let gap = w * 0.22;
+        painter.add(Shape::line(
+            vec![
+                Pos2::new(tray.left() + gap, tray.top()),
+                Pos2::new(tray.left(), tray.top()),
+                Pos2::new(tray.left(), tray.bottom()),
+                Pos2::new(tray.right(), tray.bottom()),
+                Pos2::new(tray.right(), tray.top()),
+                Pos2::new(tray.right() - gap, tray.top()),
+            ],
+            st,
+        ));
+        let (top, tip) = (Pos2::new(c.x, rect.top() + s * 0.05), Pos2::new(c.x, tray.bottom() - h * 0.3));
+        painter.line_segment([top, tip], st);
+        painter.line_segment([tip, tip + Vec2::new(-s * 0.2, -s * 0.2)], st);
+        painter.line_segment([tip, tip + Vec2::new(s * 0.2, -s * 0.2)], st);
     }
 }
 
