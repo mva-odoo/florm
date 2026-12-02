@@ -36,6 +36,8 @@ pub enum TreeAction {
     Compare(PathBuf, PathBuf),
     /// Chosen in the menu of the folder name at the top.
     SwitchProject(PathBuf),
+    /// Take a project out of the list of the recent ones (its folder stays).
+    ForgetProject(PathBuf),
     OpenFolder,
 }
 
@@ -468,11 +470,16 @@ pub fn header(ui: &mut Ui, root: &mut Node, projects: &[(String, PathBuf)]) -> O
         ui.label(RichText::new(t!("Projets", "Projects")).small().weak());
         let names: Vec<String> = projects.iter().map(|(n, _)| n.clone()).collect();
         let current = projects.iter().position(|(_, p)| *p == root.path);
-        if let Some(k) = crate::pick::list(ui, popup, &names, current) {
+        let (chosen, removed) = crate::pick::list_removable(ui, popup, &names, current);
+        if let Some(k) = chosen {
             if Some(k) != current {
                 act = Some(TreeAction::SwitchProject(projects[k].1.clone()));
             }
             egui::Popup::close_id(ui.ctx(), popup);
+        }
+        // its × : out of the list, the menu stays open
+        if let Some(k) = removed {
+            act = Some(TreeAction::ForgetProject(projects[k].1.clone()));
         }
         ui.separator();
         if ui.button(t!("Ouvrir un dossier…", "Open a folder…")).clicked() {

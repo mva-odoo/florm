@@ -87,7 +87,8 @@ bas ouvert et la barre latérale affichée ou non.
 
 ## Barre latérale
 
-- En haut à gauche, à côté du **F** : le nom du projet **▾** (un clic pour changer de projet ; clic droit :
+- En haut à gauche, à côté du **F** : le nom du projet **▾** (un clic pour changer de projet, **×** au
+  survol pour en retirer un de la liste ; clic droit :
   nouveau fichier, nouveau dossier, **tout replier** et ⟳ rafraîchir).
 - **Ctrl+Shift+E** (ou un clic sur un fichier) : le clavier va dans l'arborescence. **↑ ↓** pour se
   déplacer, **→** ouvre un dossier, **←** le referme (ou remonte au dossier parent), **Espace**
@@ -126,7 +127,7 @@ l'éditeur.
   À gauche, le **F** (les menus Fichier, Édition, Git…, comme le ☰ de Zed ; en bas du menu, le
   numéro de version : un clic cherche une mise à jour), quand il y en a une le bouton rond **⬆** de la
   mise à jour (**⟳** une fois installée : redémarrer), puis le **nom du projet ▾** (un clic : changer
-  de projet ; clic droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…). Au-dessus
+  de projet, **×** au survol d'un projet le retire de la liste ; clic droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…). Au-dessus
   de l'éditeur : **+** pour un nouveau fichier (et ‹ › quand les onglets ne tiennent plus), les
   onglets des fichiers, puis à droite **les vues en onglets d'icône** : **Préférences** (clic droit :
   Langages, Extensions), **Claude**, **Git**, **Pull requests** et **Recherche** dans les fichiers

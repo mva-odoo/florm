@@ -85,7 +85,8 @@ sidebar shown or not.
 
 ## Sidebar
 
-- At the top left, beside the **F**: the name of the project **▾** (a click to switch project; right
+- At the top left, beside the **F**: the name of the project **▾** (a click to switch project, **×** on
+  hover to take one out of the list; right
   click: new file, new folder, **fold everything** and ⟳ refresh).
 - **Ctrl+Shift+E** (or a click on a file): the keyboard goes to the tree. **↑ ↓** to move,
   **→** opens a folder, **←** closes it (or goes up to the parent folder), **Space** shows the
@@ -122,7 +123,8 @@ debugger, problems, output. To see two tabs side by side, split the editor.
 - **The bar at the top**, as in Zed: the tab strip goes on over the sidebar. On the left, the **F**
   (the menus File, Edit, Git…, as Zed's ☰; at the end of the menu, the version number: a click looks
   for an update), when there is one the round **⬆** button of the update (**⟳** once installed:
-  restart), then the **name of the project ▾** (a click: switch project; right click: new file, new
+  restart), then the **name of the project ▾** (a click: switch project, **×** on hover takes a
+  project out of the list; right click: new file, new
   folder, refresh, fold everything…). Above the editor: **+** for a new file (and ‹ › when the tabs
   no longer fit), the tabs of the files, then on the right **the views as icon tabs**: **Preferences**
   (right click: Languages, Extensions), **Claude**, **Git**, **Pull requests** and **Search** in files

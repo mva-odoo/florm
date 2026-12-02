@@ -29,6 +29,15 @@ pub fn closed(ui: &egui::Ui, id: Id) {
 /// `id`: the popup's own; `current`: the item selected now, marked. Returns the item chosen
 /// (click, or Entrée on the highlighted one); the caller closes the popup.
 pub fn list(ui: &mut egui::Ui, id: Id, items: &[String], current: Option<usize>) -> Option<usize> {
+    list_impl(ui, id, items, current, false).0
+}
+
+/// `list` whose rows (but the current one) show × on hover: (the item chosen, the item to take out).
+pub fn list_removable(ui: &mut egui::Ui, id: Id, items: &[String], current: Option<usize>) -> (Option<usize>, Option<usize>) {
+    list_impl(ui, id, items, current, true)
+}
+
+fn list_impl(ui: &mut egui::Ui, id: Id, items: &[String], current: Option<usize>, removable: bool) -> (Option<usize>, Option<usize>) {
     let state = state(id);
     let (mut filter, mut hi, shown_before) = ui.data(|d| d.get_temp::<(String, usize, bool)>(state)).unwrap_or_default();
     let opening = !shown_before;
@@ -60,7 +69,7 @@ pub fn list(ui: &mut egui::Ui, id: Id, items: &[String], current: Option<usize>)
         hi = hi.saturating_sub(1);
     }
     hi = hi.min(shown.len().saturating_sub(1));
-    let mut chosen = None;
+    let (mut chosen, mut removed) = (None, None);
     if shown.is_empty() {
         ui.label(RichText::new(t!("Aucun résultat", "No result")).weak());
     }
@@ -75,7 +84,19 @@ pub fn list(ui: &mut egui::Ui, id: Id, items: &[String], current: Option<usize>)
             if k == hi && (up || down || opening) {
                 r.scroll_to_me(None);
             }
-            if r.clicked() {
+            // × at the right end of the row under the pointer
+            let mut on_x = false;
+            if removable && Some(i) != current && ui.rect_contains_pointer(r.rect) {
+                let xr = egui::Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(18.0, 18.0));
+                let x = ui.interact(xr, state.with(("remove", i)), egui::Sense::click()).on_hover_text(t!("Retirer de la liste (le dossier reste)", "Take out of the list (the folder stays)"));
+                let color = if x.hovered() { crate::highlight::red() } else { ui.visuals().weak_text_color() };
+                ui.painter().text(xr.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(15.0), color);
+                on_x = x.hovered();
+                if x.clicked() {
+                    removed = Some(i);
+                }
+            }
+            if r.clicked() && !on_x {
                 chosen = Some(i);
             }
         }
@@ -84,7 +105,7 @@ pub fn list(ui: &mut egui::Ui, id: Id, items: &[String], current: Option<usize>)
         chosen = chosen.or(shown.get(hi).copied());
     }
     ui.data_mut(|d| d.insert_temp(state, (filter, hi, true)));
-    chosen
+    (chosen, removed)
 }
 
 /// A button showing `selected` whose list, below it, can be filtered by typing; returns the index
