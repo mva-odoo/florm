@@ -106,11 +106,72 @@ pub fn sync(spec: &str) -> Result<String, String> {
         if remote_is_empty(&dir) {
             return Ok(tf!("Configuration partagée {name} : dépôt vide", "Shared configuration {name}: empty repository"));
         }
-        crate::git::run(&dir, &["pull", "--rebase", "--autostash"])?;
+        // the conflicts of the autostash first: git may or may not call that a failure
+        let pulled = crate::git::run(&dir, &["pull", "--rebase", "--autostash"]);
+        let kept = keep_local_on_conflict(&dir)?;
+        if kept.is_empty() {
+            pulled?;
+        }
+        if !kept.is_empty() {
+            let files = kept.join(", ");
+            return Ok(tf!(
+                "Configuration partagée {name} à jour ; pour {files}, tes changements pas encore publiés passent avant ceux de l'autre ordinateur",
+                "Shared configuration {name} up to date; for {files}, your changes not published yet win over those of the other computer"
+            ));
+        }
         return Ok(tf!("Configuration partagée {name} à jour", "Shared configuration {name} up to date"));
     }
     clone(&url, slug.as_deref(), &dir)?;
     Ok(tf!("Configuration partagée {name} récupérée", "Shared configuration {name} fetched"))
+}
+
+/// After `pull --autostash`: the changes not published yet could not be put back on what came
+/// (the same lines changed on another computer), and git left conflict markers in the files
+/// (settings.toml no longer reads). The local side wins on those lines, the rest of what came
+/// stays, and the stash is dropped. Returns the files concerned.
+fn keep_local_on_conflict(dir: &Path) -> Result<Vec<String>, String> {
+    let files: Vec<String> = crate::git::stdout(dir, &["diff", "--name-only", "--diff-filter=U"])?.lines().filter(|l| !l.is_empty()).map(String::from).collect();
+    if files.is_empty() {
+        return Ok(files);
+    }
+    // block by block: what merged stays, the local side of each conflict wins
+    for f in &files {
+        let p = dir.join(f);
+        let text = std::fs::read_to_string(&p).map_err(|e| format!("{f} : {e}"))?;
+        std::fs::write(&p, local_side(&text)).map_err(|e| format!("{f} : {e}"))?;
+    }
+    crate::git::run(dir, &["reset", "-q"])?;
+    crate::git::run(dir, &["stash", "drop", "-q"])?;
+    Ok(files)
+}
+
+/// `text` with each conflict replaced by its second side ("Stashed changes": the local changes
+/// when a stash is applied); the base of a diff3 conflict is dropped.
+fn local_side(text: &str) -> String {
+    #[derive(PartialEq)]
+    enum Part {
+        Out,
+        Upstream,
+        Base,
+        Local,
+    }
+    let mut part = Part::Out;
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        part = match part {
+            Part::Out if line.starts_with("<<<<<<<") => Part::Upstream,
+            Part::Upstream if line.starts_with("|||||||") => Part::Base,
+            Part::Upstream | Part::Base if line.starts_with("=======") => Part::Local,
+            Part::Local if line.starts_with(">>>>>>>") => Part::Out,
+            p => {
+                if p == Part::Out || p == Part::Local {
+                    out.push_str(line);
+                }
+                p
+            }
+        };
+    }
+    out
 }
 
 /// Commits the changes of the shared folder and pushes them.
@@ -353,6 +414,28 @@ mod round_trip {
         publish(&url).unwrap();
         crate::git::run(&work, &["pull"]).unwrap();
         assert!(std::fs::read_to_string(work.join("settings.toml")).unwrap().contains("tab_size = 3"));
+        // the same line changed on another computer and here (not published): no conflict
+        // markers, the local value wins, the rest of what came is there
+        let other = std::fs::read_to_string(work.join("settings.toml")).unwrap().replace("tab_size = 3", "tab_size = 5").replace("[keys]", "rulers = [100]\n[keys]");
+        std::fs::write(work.join("settings.toml"), other).unwrap();
+        crate::git::run(&work, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "other"]).unwrap();
+        crate::git::run(&work, &["push", "-q", "origin", "HEAD"]).unwrap();
+        crate::config::set_setting("tab_size", "6").unwrap();
+        assert!(sync(&url).unwrap().contains("settings.toml"));
+        let text = std::fs::read_to_string(shared.join("settings.toml")).unwrap();
+        assert!(!text.contains("<<<<<<<"), "{text}");
+        let (s, err) = crate::config::load();
+        assert_eq!(err, None);
+        assert_eq!((s.tab_size, s.rulers.clone()), (6, vec![100]));
+        assert!(crate::git::stdout(&shared, &["stash", "list"]).unwrap().trim().is_empty());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_local_side_of_each_conflict() {
+        let text = "a\n<<<<<<< Updated upstream\ntheme = \"B\"\n=======\ntheme = \"A\"\n>>>>>>> Stashed changes\nb\n\
+                    <<<<<<< Updated upstream\nx = 0\n||||||| Stash base\nx = 1\n=======\nx = 2\n>>>>>>> Stashed changes\nc";
+        assert_eq!(local_side(text), "a\ntheme = \"A\"\nb\nx = 2\nc");
+        assert_eq!(local_side("rien\n"), "rien\n");
     }
 }
