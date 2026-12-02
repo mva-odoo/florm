@@ -27,6 +27,9 @@ pub(in crate::app) enum ListAct {
     OwnTab(u64),
     /// Its `claude` started again (the conversation goes on where it was).
     Restart(u64),
+    /// A file Claude changed: opened, or its changes (git diff) shown.
+    OpenFile(PathBuf),
+    DiffFile(PathBuf),
     /// Its new name (empty: its first message again).
     Rename(u64, String),
     /// A conversation of the history (not open): reopened, or forgotten.
@@ -119,6 +122,57 @@ fn older_row(ui: &mut egui::Ui, s: &SavedMeta, project: &str, dark: bool, weak: 
     if resp.on_hover_text(t!("La rouvrir : Claude reprend avec son contexte", "Reopen it: Claude goes on with its context")).clicked() && !on_x {
         act = Some(ListAct::OpenSaved(s.key));
     }
+    act
+}
+
+/// The files Claude changed in the conversation shown, under its row: folded, « ✏ 3 fichiers
+/// modifiés »; a click opens one, right click shows its changes.
+fn changed_ui(ui: &mut egui::Ui, c: &ClaudeUi, weak: Color32) -> Option<ListAct> {
+    if c.changed.is_empty() {
+        return None;
+    }
+    let mut act = None;
+    egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 8, top: 0, bottom: 6 }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 1.0;
+        let id = egui::Id::unique("claude_changed").with(c.id);
+        let open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+        let n = c.changed.len();
+        let head = format!("{}  {}", if open { "▾" } else { "▸" }, if n == 1 { t!("✏ 1 fichier modifié", "✏ 1 file changed").to_string() } else { tf!("✏ {n} fichiers modifiés", "✏ {n} files changed") });
+        let r = ui.add(egui::Label::new(RichText::new(head).small().color(weak)).sense(Sense::click()));
+        if r.on_hover_text(t!("Les fichiers que Claude a modifiés dans cette conversation", "The files Claude changed in this conversation")).clicked() {
+            ui.data_mut(|d| d.insert_temp(id, !open));
+        }
+        if !open {
+            return;
+        }
+        for p in &c.changed {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let rel = c.dir.as_deref().and_then(|d| p.strip_prefix(d).ok()).unwrap_or(p);
+            let folder = rel.parent().map(|d| d.display().to_string()).unwrap_or_default();
+            let mut job = egui::text::LayoutJob::default();
+            job.append(&name, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(12.5), color: ui.visuals().text_color(), ..Default::default() });
+            if !folder.is_empty() {
+                job.append(&format!("  {folder}"), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(11.5), color: weak, ..Default::default() });
+            }
+            job.wrap = egui::text::TextWrapping::truncate_at_width(ui.available_width());
+            let r = ui.add(egui::Label::new(job).sense(Sense::click()).truncate());
+            let r = r.on_hover_text(tf!("{}\nClic : l'ouvrir · clic droit : ses changements", "{}\nClick: open it · right click: its changes", rel.display()));
+            if r.clicked() {
+                act = Some(ListAct::OpenFile(p.clone()));
+            }
+            r.context_menu(|ui| {
+                if ui.button(t!("Ouvrir", "Open")).clicked() {
+                    act = Some(ListAct::OpenFile(p.clone()));
+                    ui.close();
+                }
+                if ui.button(t!("± Voir ses changements (git diff)", "± See its changes (git diff)")).clicked() {
+                    act = Some(ListAct::DiffFile(p.clone()));
+                    ui.close();
+                }
+            });
+        }
+    });
     act
 }
 
@@ -406,6 +460,9 @@ impl App {
                 if shown {
                     if let Some(c) = self.all_convs().find(|c| c.id == r.id) {
                         session::details_ui(ui, c, &r.account, accent);
+                        if let Some(a) = changed_ui(ui, c, weak) {
+                            act = Some(a);
+                        }
                         full.max.y = ui.min_rect().bottom();
                     }
                 }
@@ -467,6 +524,28 @@ impl App {
             }
         });
         act
+    }
+
+    /// The changes of `path` (git diff against HEAD) in a tab; a new file is opened.
+    fn claude_file_diff(&mut self, path: PathBuf) {
+        let Some(repo) = self.repo_for(&path) else {
+            self.open_path(path);
+            return;
+        };
+        let rel = path.strip_prefix(&repo).unwrap_or(&path).to_string_lossy().into_owned();
+        self.jobs.spawn(move || {
+            let text = git::run(&repo, &["diff", "HEAD", "--", &rel]).unwrap_or_else(|e| e);
+            // not known to git yet: the whole file is new
+            let new = text.trim().is_empty() && git::run(&repo, &["status", "--porcelain", "--", &rel]).is_ok_and(|s| s.starts_with("??"));
+            let text = if new {
+                let body = std::fs::read_to_string(repo.join(&rel)).unwrap_or_default();
+                format!("--- /dev/null\n+++ b/{rel}\n{}", body.lines().map(|l| format!("+{l}\n")).collect::<String>())
+            } else {
+                text
+            };
+            let text = if text.trim().is_empty() { t!("(aucune différence)", "(no difference)").into() } else { text };
+            JobResult::NewTab { title: format!("diff : {rel}"), text, syntax: "Diff".into() }
+        });
     }
 
     /// The name of the project of a conversation of the history.
@@ -531,6 +610,10 @@ impl App {
                 self.claude_others.push(copy);
                 self.claude_go_to(new_id);
             }
+            ListAct::OpenFile(p) => {
+                self.open_path(p);
+            }
+            ListAct::DiffFile(p) => self.claude_file_diff(p),
             ListAct::Rename(id, name) => {
                 let Some(c) = self.conv_mut(id) else { return };
                 c.name = Some(name).filter(|n| !n.is_empty());
@@ -665,6 +748,18 @@ mod list_tests {
         frame(&app, vec![egui::Event::PointerMoved(old), at(old, true)]);
         let (act, _) = frame(&app, vec![at(old, false)]);
         assert!(matches!(act, Some(ListAct::OpenSaved(42))));
+        // the files it changed, folded under it: unfolded, a click opens one
+        app.claude.changed = vec![PathBuf::from("/p/src/a.py"), PathBuf::from("/p/b.py")];
+        frame(&app, Vec::new());
+        let (_, texts) = frame(&app, Vec::new());
+        let head = texts.iter().find(|(t, _)| t.contains("2 fichiers modifiés")).map(|(_, r)| r.center()).expect("files changed");
+        frame(&app, vec![egui::Event::PointerMoved(head), at(head, true)]);
+        frame(&app, vec![at(head, false)]);
+        let (_, texts) = frame(&app, Vec::new());
+        let f = texts.iter().find(|(t, _)| t.starts_with("a.py")).map(|(_, r)| r.center()).expect("a.py listed");
+        frame(&app, vec![egui::Event::PointerMoved(f), at(f, true)]);
+        let (act, _) = frame(&app, vec![at(f, false)]);
+        assert!(matches!(act, Some(ListAct::OpenFile(p)) if p == Path::new("/p/src/a.py")));
         // ✏ Renommer: the field in place of the title, Enter keeps the name
         let id = app.claude.id;
         app.claude.wish = Some("corrige la migration".into());

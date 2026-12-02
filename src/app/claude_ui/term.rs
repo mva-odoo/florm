@@ -114,9 +114,7 @@ impl App {
         if let Some(id) = self.claude.term.take().filter(|id| *id != 0) {
             self.term.close(id);
         }
-        self.claude.term_file = None;
-        self.claude.term_state = Default::default();
-        self.claude.term_waiting = false;
+        self.claude.drop_term();
     }
 
     /// `text` sent to Claude (a request from a pull request, a conflict…), as a message of the
@@ -450,6 +448,16 @@ mod tests {
         assert!(c(ids[0]).term.is_none() && c(ids[0]).asleep, "paused");
         assert!(c(ids[1]).term.is_some() && !c(ids[1]).asleep, "at work");
         assert!(c(ids[2]).term.is_some(), "no session to take up");
+        // the files its hook lists: kept once each, in order, also those listed later
+        let file = dir.join("2.json");
+        std::fs::write(claude_term::files_of(&file), "/p/a.py\n/p/b.py\n/p/a.py\n").unwrap();
+        app.claude_term_read = None;
+        app.claude_term_tick();
+        std::fs::write(claude_term::files_of(&file), "/p/a.py\n/p/b.py\n/p/a.py\n/p/c.py\n").unwrap();
+        app.claude_term_read = None;
+        app.claude_term_tick();
+        let changed: Vec<String> = app.claude_others.iter().find(|c| c.id == ids[1]).unwrap().changed.iter().map(|p| p.display().to_string()).collect();
+        assert_eq!(changed, ["/p/a.py", "/p/b.py", "/p/c.py"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

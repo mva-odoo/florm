@@ -790,6 +790,8 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   **contexte** (orange au-delà de 70 %, rouge au-delà de 90 %). Au survol : le contexte en %, le
   **coût**, le **modèle** (et le compte s'il y en a plusieurs), lus dans la barre d'état de
   Claude Code. Florm recharge les fichiers et rafraîchit Git dès que Claude les change.
+- **✏ Fichiers modifiés**, sous la conversation affichée : ceux que Claude a changés dans cette
+  conversation. Un clic en ouvre un ; clic droit → **± Voir ses changements** (git diff).
 - **Utilisation**, en bas de la liste : les **quotas** 5 h et 7 j de ton abonnement (au survol,
   quand ils repartent à zéro).
 - **Ce que Claude attend** : quand il demande une permission ou pose une question, son message

@@ -765,6 +765,8 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
 - **The conversation shown** has, under its name in the list on the left, a thin bar: its
   **context** (orange past 70 %, red past 90 %). On hover: the context in %, the **cost**, the
   **model** (and the account when there are several), read in the status line of Claude Code. Florm reloads the files and refreshes Git as soon as Claude changes them.
+- **✏ Files changed**, under the conversation shown: those Claude changed in this conversation.
+  A click opens one; right click → **± See its changes** (git diff).
 - **Usage**, at the bottom of the list: the **5 h** and **7 d quotas** of your subscription (on
   hover, when they reset).
 - **What Claude waits for**: when it asks for a permission or a question, its message (“needs your
