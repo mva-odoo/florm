@@ -25,6 +25,8 @@ pub(in crate::app) enum ListAct {
     Close(u64),
     Fork(u64),
     OwnTab(u64),
+    /// Its `claude` started again (the conversation goes on where it was).
+    Restart(u64),
     /// A conversation of the history (not open): reopened, or forgotten.
     OpenSaved(u64),
     ForgetSaved(u64),
@@ -48,6 +50,8 @@ struct Row {
     can_fork: bool,
     /// Its `claude` stopped after a long rest (💤).
     asleep: bool,
+    /// Its `claude` runs.
+    running: bool,
 }
 
 /// A color of its own for each project, the same everywhere (list, header of the conversation):
@@ -250,6 +254,7 @@ impl App {
                     cost: c.cost,
                     can_fork: c.session_id.is_some(),
                     asleep: c.asleep && c.term.is_none(),
+                    running: c.term.is_some_and(|t| t != 0),
                 }
             })
             .collect();
@@ -393,6 +398,10 @@ impl App {
                         act = Some(ListAct::OwnTab(r.id));
                         ui.close();
                     }
+                    if r.running && ui.button(t!("⟳ Relancer Claude", "⟳ Restart Claude")).on_hover_text(t!("Son processus claude repart : la conversation reprend où elle en était", "Its claude process starts again: the conversation goes on where it was")).clicked() {
+                        act = Some(ListAct::Restart(r.id));
+                        ui.close();
+                    }
                     ui.separator();
                     if ui.button(t!("× Fermer", "× Close")).clicked() {
                         act = Some(ListAct::Close(r.id));
@@ -487,6 +496,12 @@ impl App {
                 self.claude_others.push(copy);
                 self.claude_go_to(new_id);
             }
+            ListAct::Restart(id) if id == self.claude.id => self.claude_term_stop(),
+            ListAct::Restart(id) => {
+                if let Some(c) = self.conv_mut(id) {
+                    c.drop_term();
+                }
+            }
             ListAct::OpenSaved(key) => self.claude_open_saved(key),
             ListAct::ForgetSaved(key) => self.claude_forget_saved(key),
             ListAct::OwnTab(id) => {
@@ -574,7 +589,7 @@ mod list_tests {
         frame(&app, Vec::new());
         let (_, texts) = frame(&app, Vec::new());
         let has = |texts: &[(String, egui::Rect)], t: &str| texts.iter().any(|(x, _)| x.contains(t));
-        for want in ["25 %", "UTILISATION", "Quota 5 h"] {
+        for want in ["UTILISATION", "Quota 5 h"] {
             assert!(has(&texts, want), "{want}: {texts:?}");
         }
         // the row of the other conversation, then its ×, several frames on it, then a click

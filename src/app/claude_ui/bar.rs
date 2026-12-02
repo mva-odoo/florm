@@ -61,7 +61,6 @@ pub(super) struct Acts {
     pub(super) account: Option<String>,
     /// « Gérer les comptes… »: Préférences → Claude.
     pub(super) manage_accounts: bool,
-    pub(super) restart: bool,
 }
 
 /// « + Contexte »: a file, the selection, the diff, a commit, the problems, a picture, written
@@ -168,9 +167,6 @@ pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
                 // the sandbox, at a glance: a green shield, or « sans bac à sable » in orange
                 if sandbox_chip(ui, sandbox).clicked() {
                     a.manage_accounts = true;
-                }
-                if c.term.is_some() && ui.button("⟳").on_hover_text(t!("Relancer Claude : la conversation reprend où elle en était", "Restart Claude: the conversation goes on where it was")).clicked() {
-                    a.restart = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     crate::view_bar::controls(ui, None, None, None);

@@ -783,12 +783,12 @@ Florm lance la commande `claude` avec ta connexion : pas de clé à configurer. 
 ses nouveautés marchent tels quels. Les changements de Claude se revoient dans la vue **Git**.
 
 - **En haut** : le dossier (choisi avant le premier message : un dépôt du projet, un projet
-  récent, ou **📁 Un autre dossier…**), **+ Contexte**, le compte 👤 et **⟳** pour relancer
-  Claude (la conversation reprend où elle en était).
+  récent, ou **📁 Un autre dossier…**), **+ Contexte** et le compte 👤.
 - **Largeur** : la conversation prend toute la largeur ; sur un grand écran, Préférences → Claude →
   **Largeur de la conversation** la limite à un nombre de colonnes (ex. 120), centrée.
-- **La conversation affichée** s'agrandit dans la liste de gauche : son **contexte** en % et son
-  **coût**, son **modèle** (et son compte s'il y en a plusieurs), lus dans la barre d'état de
+- **La conversation affichée** a, sous son nom dans la liste de gauche, une fine barre : son
+  **contexte** (orange au-delà de 70 %, rouge au-delà de 90 %). Au survol : le contexte en %, le
+  **coût**, le **modèle** (et le compte s'il y en a plusieurs), lus dans la barre d'état de
   Claude Code. Florm recharge les fichiers et rafraîchit Git dès que Claude les change.
 - **Utilisation**, en bas de la liste : les **quotas** 5 h et 7 j de ton abonnement (au survol,
   quand ils repartent à zéro).
@@ -805,7 +805,8 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   font (⟳ travaille, ❓ attend ta réponse, ✔ a fini) et depuis quand elles travaillent ; en
   dessous, leur projet dans sa couleur et leur branche. **×** au survol d'une ligne la ferme. Un clic en affiche une, les
   autres continuent derrière ; **+** en commence une nouvelle. Clic droit : **⇉ Dupliquer** (une
-  copie de sa session, pour essayer autre chose), **⇱ Ouvrir dans son propre onglet**, **× Fermer**
+  copie de sa session, pour essayer autre chose), **⇱ Ouvrir dans son propre onglet**, **⟳ Relancer
+  Claude** (la conversation reprend où elle en était), **× Fermer**
   (Claude s'arrête, elle reste dans l'historique). **Ctrl+Alt+W** : la suivante qui attend ta
   réponse. La barre d'état dit combien travaillent ou attendent.
 - **Plus anciennes**, sous les conversations ouvertes : celles d'avant, gardées entre les sessions

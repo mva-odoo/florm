@@ -759,13 +759,12 @@ Florm runs the `claude` command with your login: no key to set up. Its commands 
 new in it work as they are. Claude's changes are reviewed in the **Git** view.
 
 - **At the top**: the folder (chosen before the first message: a repository of the project, a
-  recent project, or **📁 Another folder…**), **+ Context**, the 👤 account and **⟳** to restart
-  Claude (the conversation goes on where it was).
+  recent project, or **📁 Another folder…**), **+ Context** and the 👤 account.
 - **Width**: the conversation takes the whole width; on a large screen, Preferences → Claude →
   **Width of the conversation** limits it to a number of columns (e.g. 120), centered.
-- **The conversation shown** grows in the list on the left: its **context** in % and its
-  **cost**, its **model** (and its account when there are several), read in the status line of
-  Claude Code. Florm reloads the files and refreshes Git as soon as Claude changes them.
+- **The conversation shown** has, under its name in the list on the left, a thin bar: its
+  **context** (orange past 70 %, red past 90 %). On hover: the context in %, the **cost**, the
+  **model** (and the account when there are several), read in the status line of Claude Code. Florm reloads the files and refreshes Git as soon as Claude changes them.
 - **Usage**, at the bottom of the list: the **5 h** and **7 d quotas** of your subscription (on
   hover, when they reset).
 - **What Claude waits for**: when it asks for a permission or a question, its message (“needs your
@@ -781,7 +780,8 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   waiting for your answer, ✔ done) and how long it has been working; below, its project in its
   color and its branch. **×** on a hovered row closes it. A click shows one, the others go on behind; **+** starts a new
   one. Right click: **⇉ Duplicate** (a copy of its session, to try something else), **⇱ Open in
-  its own tab**, **× Close** (Claude stops, it stays in the history). **Ctrl+Alt+W**: the next one
+  its own tab**, **⟳ Restart Claude** (the conversation goes on where it was), **× Close** (Claude
+  stops, it stays in the history). **Ctrl+Alt+W**: the next one
   waiting for your answer. The status bar says how many are working or waiting.
 - **Older**, under the open conversations: the earlier ones, kept between sessions (50 at most),
   folded. A click reopens one (Claude goes on with its context); **×** on hover forgets it.

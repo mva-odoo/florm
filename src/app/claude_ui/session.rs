@@ -1,5 +1,5 @@
-//! The session of a conversation, in the list of the conversations: under the one shown, its
-//! context, what it cost and its model; at the bottom, the quotas of the plan (from the status
+//! The session of a conversation, in the list of the conversations: under the one shown, a thin
+//! bar of its context (its cost and model on hover); at the bottom, the quotas of the plan (from the status
 //! line of Claude Code).
 
 use super::*;
@@ -28,28 +28,39 @@ fn row(ui: &mut egui::Ui, label: &str, value: impl Into<egui::WidgetText>) -> eg
     .inner
 }
 
-/// The details of the conversation shown, under its row in the list: its context and cost, its
-/// model and account.
+/// The details of the conversation shown, under its row in the list: a thin bar of its context;
+/// the figures (context, cost, model, account) in its tooltip.
 pub(super) fn details_ui(ui: &mut egui::Ui, c: &ClaudeUi, account: &str, accent: Color32) {
-    egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 10, top: 0, bottom: 8 }).show(ui, |ui| {
+    egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 10, top: 0, bottom: 7 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.spacing_mut().item_spacing.y = 4.0;
         let (tokens, window) = c.context;
         let used = if window > 0 { tokens as f32 / window as f32 } else { 0.0 };
-        let value = if window > 0 { format!("{:.0} %  ·  {:.2} $", used * 100.0, c.cost) } else { format!("–  ·  {:.2} $", c.cost) };
-        let tip = if window > 0 {
-            tf!("{} / {} tokens lus par Claude pour sa dernière réponse ; plein, il résume le début de la conversation (/compact). Le coût est une estimation.", "{} / {} tokens read by Claude for its last answer; when full, it summarizes the start of the conversation (/compact). The cost is an estimate.", thousands(tokens), thousands(window))
+        let mut tip = if window > 0 {
+            tf!("Contexte : {:.0} % ({} / {} tokens lus par Claude pour sa dernière réponse ; plein, il résume le début de la conversation : /compact)", "Context: {:.0} % ({} / {} tokens read by Claude for its last answer; when full, it summarizes the start of the conversation: /compact)", used * 100.0, thousands(tokens), thousands(window))
         } else {
-            t!("Connu à la première réponse de Claude", "Known at Claude's first answer").to_string()
+            t!("Contexte : connu à la première réponse de Claude", "Context: known at Claude's first answer").to_string()
         };
-        row(ui, t!("Contexte", "Context"), RichText::new(value).small()).on_hover_text(tip);
-        bar(ui, used, accent);
-        // the model its status line gives (changed in Claude with /model)
-        let model = if c.term_state.model.is_empty() { "–" } else { c.term_state.model.as_str() };
-        row(ui, t!("Modèle", "Model"), RichText::new(model).small()).on_hover_text(t!("Se change dans Claude : /model", "Changed in Claude: /model"));
-        if !account.is_empty() {
-            row(ui, t!("Compte", "Account"), RichText::new(account).small());
+        tip.push_str(&tf!("\nCoût estimé : {:.2} $", "\nEstimated cost: {:.2} $", c.cost));
+        if !c.term_state.model.is_empty() {
+            tip.push_str(&tf!("\nModèle : {} (se change dans Claude : /model)", "\nModel: {} (changed in Claude: /model)", c.term_state.model));
         }
+        if !account.is_empty() {
+            tip.push_str(&tf!("\nCompte : {account}", "\nAccount: {account}"));
+        }
+        // a little taller than drawn: easier to hover
+        let r = ui.allocate_response(egui::vec2(ui.available_width(), 8.0), Sense::hover());
+        let rect = egui::Rect::from_center_size(r.rect.center(), egui::vec2(r.rect.width(), 3.0));
+        let color = if used > 0.9 {
+            err()
+        } else if used > 0.7 {
+            warn()
+        } else {
+            accent
+        };
+        let p = ui.painter();
+        p.rect_filled(rect, 1.5, ui.visuals().widgets.inactive.bg_fill);
+        p.rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * used.clamp(0.0, 1.0), rect.height())), 1.5, color);
+        r.on_hover_text(tip);
     });
 }
 

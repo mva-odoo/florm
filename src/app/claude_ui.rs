@@ -519,9 +519,6 @@ impl App {
         if a.pick_dir {
             self.file_dialog(crate::os::Pick::ClaudeDir);
         }
-        if a.restart {
-            self.claude_term_stop();
-        }
     }
 
     /// A commit message proposed by Claude for what is staged (else for all the changes).
