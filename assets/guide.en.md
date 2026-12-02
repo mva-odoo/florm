@@ -780,7 +780,8 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   waiting for your answer, ✔ done) and how long it has been working; below, its project in its
   color and its branch. **×** on a hovered row closes it. A click shows one, the others go on behind; **+** starts a new
   one. Right click: **⇉ Duplicate** (a copy of its session, to try something else), **⇱ Open in
-  its own tab**, **⟳ Restart Claude** (the conversation goes on where it was), **× Close** (Claude
+  its own tab**, **✏ Rename** (a name in place of its first message, kept with it), **⟳ Restart
+  Claude** (the conversation goes on where it was), **× Close** (Claude
   stops, it stays in the history). **Ctrl+Alt+W**: the next one
   waiting for your answer. The status bar says how many are working or waiting.
 - **Older**, under the open conversations: the earlier ones, kept between sessions (50 at most),

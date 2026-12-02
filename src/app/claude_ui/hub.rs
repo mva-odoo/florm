@@ -27,6 +27,8 @@ pub(in crate::app) enum ListAct {
     OwnTab(u64),
     /// Its `claude` started again (the conversation goes on where it was).
     Restart(u64),
+    /// Its new name (empty: its first message again).
+    Rename(u64, String),
     /// A conversation of the history (not open): reopened, or forgotten.
     OpenSaved(u64),
     ForgetSaved(u64),
@@ -338,7 +340,31 @@ impl App {
                     }
                     title = format!("{}…", title.trim_end());
                 }
-                p.text(egui::pos2(rect.left() + 12.0, title_y), Align2::LEFT_TOP, title, font, title_color);
+                // ✏ Renommer: its name edited in place of its title (Enter keeps it, Échap leaves it)
+                let rename_id = egui::Id::unique("claude_rename");
+                if ui.data(|d| d.get_temp::<u64>(rename_id)) == Some(r.id) {
+                    let buf_id = rename_id.with("text");
+                    let mut text = ui.data(|d| d.get_temp::<String>(buf_id)).unwrap_or_default();
+                    let field = egui::Rect::from_min_size(egui::pos2(rect.left() + 8.0, title_y - 3.0), egui::vec2(rect.width() - 16.0, 22.0));
+                    let te = ui.put(field, egui::TextEdit::singleline(&mut text).font(egui::FontId::proportional(13.5)).id(buf_id.with("field")));
+                    if !te.has_focus() && !te.lost_focus() {
+                        te.request_focus();
+                    }
+                    let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                    if te.lost_focus() || escape {
+                        if !escape {
+                            act = Some(ListAct::Rename(r.id, text.trim().to_string()));
+                        }
+                        ui.data_mut(|d| {
+                            d.remove::<u64>(rename_id);
+                            d.remove::<String>(buf_id);
+                        });
+                    } else {
+                        ui.data_mut(|d| d.insert_temp(buf_id, text));
+                    }
+                } else {
+                    p.text(egui::pos2(rect.left() + 12.0, title_y), Align2::LEFT_TOP, title, font, title_color);
+                }
                 // its project: a dot in its color, the name and the branch faint
                 let below = egui::pos2(rect.left() + 12.0, rect.top() + 27.0);
                 p.circle_filled(below + egui::vec2(3.5, 7.5), 3.5, project_color(&r.project, dark));
@@ -396,6 +422,15 @@ impl App {
                     }
                     if r.tab == Some(LISTED) && ui.button(t!("⇱ Ouvrir dans son propre onglet", "⇱ Open in its own tab")).on_hover_text(t!("Pour la mettre à côté d'un fichier", "To put it beside a file")).clicked() {
                         act = Some(ListAct::OwnTab(r.id));
+                        ui.close();
+                    }
+                    if ui.button(t!("✏ Renommer", "✏ Rename")).on_hover_text(t!("Lui donner un nom à la place de son premier message (vide : son premier message revient)", "Give it a name in place of its first message (empty: its first message comes back)")).clicked() {
+                        let rename_id = egui::Id::unique("claude_rename");
+                        let current = self.all_convs().find(|c| c.id == r.id).map(conv_title_full).unwrap_or_default();
+                        ui.data_mut(|d| {
+                            d.insert_temp(rename_id, r.id);
+                            d.insert_temp(rename_id.with("text"), current);
+                        });
                         ui.close();
                     }
                     if r.running && ui.button(t!("⟳ Relancer Claude", "⟳ Restart Claude")).on_hover_text(t!("Son processus claude repart : la conversation reprend où elle en était", "Its claude process starts again: the conversation goes on where it was")).clicked() {
@@ -495,6 +530,18 @@ impl App {
                 let new_id = copy.id;
                 self.claude_others.push(copy);
                 self.claude_go_to(new_id);
+            }
+            ListAct::Rename(id, name) => {
+                let Some(c) = self.conv_mut(id) else { return };
+                c.name = Some(name).filter(|n| !n.is_empty());
+                let (tab, title) = (c.tab, conv_title(c));
+                // its own tab follows (not the Claude tab of the list)
+                if let Some(d) = tab.filter(|u| *u != LISTED && *u != hub).and_then(|u| self.docs.iter_mut().find(|d| d.uid == u)) {
+                    if d.title_override.is_some() {
+                        d.title_override = Some(title);
+                    }
+                }
+                self.claude_save_conv(id);
             }
             ListAct::Restart(id) if id == self.claude.id => self.claude_term_stop(),
             ListAct::Restart(id) => {
@@ -618,6 +665,26 @@ mod list_tests {
         frame(&app, vec![egui::Event::PointerMoved(old), at(old, true)]);
         let (act, _) = frame(&app, vec![at(old, false)]);
         assert!(matches!(act, Some(ListAct::OpenSaved(42))));
+        // ✏ Renommer: the field in place of the title, Enter keeps the name
+        let id = app.claude.id;
+        app.claude.wish = Some("corrige la migration".into());
+        let rename_id = egui::Id::unique("claude_rename");
+        ctx.data_mut(|d| {
+            d.insert_temp(rename_id, id);
+            d.insert_temp(rename_id.with("text"), String::new());
+        });
+        frame(&app, Vec::new());
+        frame(&app, vec![egui::Event::Text("Migration v18".into())]);
+        let enter = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+        let (act, _) = frame(&app, vec![enter]);
+        let Some(ListAct::Rename(rid, name)) = act else { panic!("renamed") };
+        assert_eq!((rid, name.as_str()), (id, "Migration v18"));
+        app.claude_list_act(ListAct::Rename(id, name), hub);
+        assert_eq!(conv_title(&app.claude), "Migration v18");
+        assert_eq!(app.claude_saved.first().map(|s| s.title.as_str()), Some("Migration v18"));
+        // empty: its first message again
+        app.claude_list_act(ListAct::Rename(id, String::new()), hub);
+        assert_eq!(conv_title(&app.claude), "corrige la migration");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

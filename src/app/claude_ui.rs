@@ -37,6 +37,8 @@ pub(super) struct ClaudeUi {
     /// First message of the conversation: its title, and the wish behind the changes (for the
     /// commit message).
     pub(super) wish: Option<String>,
+    /// The name given to it (✏ Renommer), shown in place of its first message.
+    pub(super) name: Option<String>,
     /// What was given to it (files, lines…): « Reprendre la conversation de ce fichier ».
     pub(super) given: Vec<String>,
     pub(super) busy: bool,
@@ -154,11 +156,16 @@ pub(super) fn is_image_file(path: &Path) -> bool {
 
 /// Title of a conversation: its first message, short ("Claude" before it).
 fn conv_title(c: &ClaudeUi) -> String {
-    match c.wish.as_deref().and_then(|w| w.lines().find(|l| !l.trim().is_empty())) {
+    match c.name.as_deref().or(c.wish.as_deref()).and_then(|w| w.lines().find(|l| !l.trim().is_empty())) {
         Some(l) if l.chars().count() > 28 => format!("{}…", l.trim().chars().take(27).collect::<String>()),
         Some(l) => l.trim().to_string(),
         None => "Claude".into(),
     }
+}
+
+/// Its whole title (not cut): its name, else the first line of its first message.
+fn conv_title_full(c: &ClaudeUi) -> String {
+    c.name.clone().or_else(|| c.wish.as_deref().and_then(|w| w.lines().find(|l| !l.trim().is_empty())).map(|l| l.trim().to_string())).unwrap_or_default()
 }
 
 /// Tests (the pictures of `snapshot`): the Claude tab without starting `claude`.

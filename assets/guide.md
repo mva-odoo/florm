@@ -805,7 +805,8 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   font (⟳ travaille, ❓ attend ta réponse, ✔ a fini) et depuis quand elles travaillent ; en
   dessous, leur projet dans sa couleur et leur branche. **×** au survol d'une ligne la ferme. Un clic en affiche une, les
   autres continuent derrière ; **+** en commence une nouvelle. Clic droit : **⇉ Dupliquer** (une
-  copie de sa session, pour essayer autre chose), **⇱ Ouvrir dans son propre onglet**, **⟳ Relancer
+  copie de sa session, pour essayer autre chose), **⇱ Ouvrir dans son propre onglet**, **✏ Renommer** (un nom à la place de son premier
+  message, gardé avec elle), **⟳ Relancer
   Claude** (la conversation reprend où elle en était), **× Fermer**
   (Claude s'arrête, elle reste dans l'historique). **Ctrl+Alt+W** : la suivante qui attend ta
   réponse. La barre d'état dit combien travaillent ou attendent.

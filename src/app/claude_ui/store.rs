@@ -26,6 +26,9 @@ pub(in crate::app) struct SavedConv {
     pub(super) session_account: String,
     #[serde(default)]
     pub(super) account_chosen: bool,
+    /// The name given to it (✏ Renommer).
+    #[serde(default)]
+    pub(super) name: Option<String>,
 }
 
 /// Most conversations kept.
@@ -178,6 +181,7 @@ impl App {
             account: c.account.clone(),
             session_account: c.session_account.clone(),
             account_chosen: c.account_chosen,
+            name: c.name.clone(),
         };
         self.claude.saved_key = key;
         self.claude_saved.retain(|s| s.key != key);
@@ -189,6 +193,17 @@ impl App {
         write_later(Write::List(self.claude_saved.clone()));
     }
 
+    /// The conversation `id` written to disk, the current one or another.
+    pub(super) fn claude_save_conv(&mut self, id: u64) {
+        if self.claude.id == id {
+            self.claude_save();
+        } else if let Some(k) = self.claude_others.iter().position(|o| o.id == id) {
+            std::mem::swap(&mut self.claude, &mut self.claude_others[k]);
+            self.claude_save();
+            std::mem::swap(&mut self.claude, &mut self.claude_others[k]);
+        }
+    }
+
     /// A saved conversation, ready to go on (shown in `tab`).
     pub(super) fn claude_from_saved(&self, s: &SavedConv, tab: Option<u64>) -> ClaudeUi {
         let mut c = self.claude_fresh(tab);
@@ -197,6 +212,7 @@ impl App {
         c.session_id = s.session_id.clone();
         c.wish = s.wish.clone().or_else(|| Some(s.title.clone()).filter(|t| !t.is_empty()));
         c.cost = s.cost;
+        c.name = s.name.clone();
         // a conversation of the chat of before: what it gave is in the list of the history
         c.given = if s.given.is_empty() { self.claude_saved.iter().find(|m| m.key == s.key).map(|m| m.given.clone()).unwrap_or_default() } else { s.given.clone() };
         (c.account, c.session_account, c.account_chosen) = (s.account.clone(), s.session_account.clone(), s.account_chosen);
