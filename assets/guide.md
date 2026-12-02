@@ -98,7 +98,7 @@ bas ouvert et la barre latérale affichée ou non.
 - **Double-clic sur le bord** entre la barre et l'éditeur : la largeur s'ajuste au nom le plus long
   de l'arborescence. Le bord se glisse pour changer la largeur ; **Ctrl+B** (ou Ctrl+K Ctrl+B) masque la barre,
   et un clic sur la fine bande à gauche la réaffiche.
-- Sur le dossier d'un dépôt git rangé dans le dossier ouvert (celui du dossier ouvert est dans la barre d'état) : sa branche, la branche distante suivie (↑ à pousser, ↓ à
+- Sur le dossier d'un dépôt git rangé dans le dossier ouvert : sa branche, la branche distante suivie (↑ à pousser, ↓ à
   récupérer) et le nombre de fichiers modifiés ; le survol montre les remotes
   (désactivable dans Préférences → Git).
 - La barre latérale ne montre que l'arborescence : les vues (Recherche, Terminal, Claude, Git…) se
@@ -134,9 +134,7 @@ l'éditeur.
   Les fichiers ont l'icône de leur type (Material Icon Theme). Au bout, les boutons de
   la fenêtre (réduire, agrandir, fermer) sous Windows et Linux, ronds à gauche sous macOS, aucun sous
   un gestionnaire de fenêtres en mosaïque (Hyprland, Sway…). Glisser la barre déplace la fenêtre.
-- **La barre d'état ne montre que ce qui se passe**, à gauche : la branche (**↑** commits à
-  pousser, **↓** à récupérer, **●** fichiers modifiés) du dépôt du fichier affiché (il suit les
-  onglets ; un dépôt choisi dans la vue Git reste jusqu'au prochain fichier affiché), puis, seulement quand c'est le cas, Claude
+- **La barre d'état ne montre que ce qui se passe**, à gauche, seulement quand c'est le cas : Claude
   (**au travail**, ou **✔** quand il a fini : un clic montre la réponse), et les problèmes. Au repos, elle est presque vide.
 - Les Préférences : **Ctrl+,**, le menu ou la palette.
 
@@ -215,7 +213,7 @@ d'habitude.
   l'affichant ; **Ctrl+K Ctrl+Z** annule celui de la ligne. **Ctrl+Alt+D** (ou la préférence
   « Diff dans l'éditeur ») les affiche tous en permanence.
 - **Pas encore de dépôt** : « Créer un dépôt git… » (vue Git, ou clic droit sur un dossier de l'arborescence) choisit la branche, fait le premier commit et ajoute le dépôt distant.
-- **Ctrl+Shift+G** (ou clic sur la branche dans la barre d'état) : vue Git. En haut le dépôt (en grand : le
+- **Ctrl+Shift+G** (ou l'icône Git en haut à droite) : vue Git. En haut le dépôt (en grand : le
   nom est cliquable quand le projet en a plusieurs), la branche (**🔀 nom ▾** : changer de branche ou en créer une),
   pull / push / fetch et le message du commit (Ctrl+Entrée) ; en dessous le graphe, dont les
   premières lignes sont les modifications à indexer / indexées, avec leurs fichiers un par ligne

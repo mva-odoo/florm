@@ -96,7 +96,7 @@ sidebar shown or not.
 - **Double-click the edge** between the sidebar and the editor: the width fits the longest name of
   the tree. Drag the edge to change the width; **Ctrl+B** (or Ctrl+K Ctrl+B) hides the sidebar, and a click on
   the thin strip on the left shows it again.
-- On the folder of a git repository inside the open folder (the open folder's own is in the status bar): its branch, the tracked remote branch (↑ to push, ↓ to
+- On the folder of a git repository inside the open folder: its branch, the tracked remote branch (↑ to push, ↓ to
   pull) and the number of changed files; hovering shows the remotes
   (can be turned off in Preferences → Git).
 - The sidebar only shows the tree: the views (Search, Terminal, Claude, Git…) are in the bottom
@@ -131,9 +131,7 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   Theme). At its end, the window's buttons (minimize, maximize, close) on Windows and
   Linux, round ones on the left on macOS, none under a tiling window manager (Hyprland, Sway…).
   Dragging the bar moves the window.
-- **The status bar only shows what is going on**, on the left: the branch (**↑** commits to
-  push, **↓** to pull, **●** changed files) of the repository of the file shown (it follows the
-  tabs; a repository chosen in the Git view stays until the next file shown), then, only when it is the case, Claude (**working**,
+- **The status bar only shows what is going on**, on the left, only when it is the case: Claude (**working**,
   or **✔** when it has finished: a click shows the answer), and the problems. At rest, it is almost empty.
 - The Preferences: **Ctrl+,**, the menu or the palette.
 
@@ -211,7 +209,7 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   reverts the one of the line. **Ctrl+Alt+D** (or the “Diff in the editor” preference) shows
   all of them all the time.
 - **No repository yet**: “Create a git repository…” (Git view, or right click on a folder of the file tree) chooses the branch, makes the first commit and adds the remote.
-- **Ctrl+Shift+G** (or click the branch in the status bar): Git view. At the top the repository (large, a click lists them when the project has several), the branch (**🔀 name ▾**: switch or create one),
+- **Ctrl+Shift+G** (or the Git icon at the top right): Git view. At the top the repository (large, a click lists them when the project has several), the branch (**🔀 name ▾**: switch or create one),
   pull / push / fetch and the commit message (Ctrl+Enter); below it the graph, whose first
   rows are the changes to stage / staged, with their files one per row (as in Atom): the state
   letter (**M** modified, **A** added, **D** deleted, **U** new), the name, the folder in grey and

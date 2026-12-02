@@ -174,36 +174,9 @@ impl App {
                     // at the right end, the views of the bottom panel as tabs of their icon:
                     // Terminal, Débogueur, Problèmes, Sortie (a click shows it, again hides it)
                     self.bottom_tabs(ui);
-                    // everything else on the left, after the position and the message: the branch,
-                    // Claude, the file's details
+                    // everything else on the left, after the position and the message: Claude, the
+                    // file's details (not the branch: it followed Florm's repository, not the tab shown)
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        if let Some(st) = &self.git.status {
-                            let mut label = match (&self.repo, self.repos.len() > 1) {
-                                (Some(r), true) => format!("🔀 {} · {}", self.repo_label(r), st.branch),
-                                _ => format!("🔀 {}", st.branch),
-                            };
-                            // commits to push / to pull, and the changed files
-                            if let Some((_, ahead, behind)) = st.upstream() {
-                                if ahead > 0 {
-                                    label.push_str(&format!(" ↑{ahead}"));
-                                }
-                                if behind > 0 {
-                                    label.push_str(&format!(" ↓{behind}"));
-                                }
-                            }
-                            if !st.entries.is_empty() {
-                                label.push_str(&format!(" ●{}", st.entries.len()));
-                            }
-                            // the branch, what it tracks and the remotes (what the top of the sidebar showed)
-                            let legend = t!("↑ à pousser, ↓ à récupérer, ● fichiers modifiés · clic : Git", "↑ to push, ↓ to pull, ● changed files · click: Git");
-                            let tip = match self.repo.as_ref().and_then(|r| self.repo_info.get(r)) {
-                                Some((_, t)) => format!("{t}\n\n{legend}"),
-                                None => legend.to_string(),
-                            };
-                            if ui.add(egui::Button::new(label).frame(false)).on_hover_text(tip).clicked() {
-                                self.pending.push(Cmd::ShowGit);
-                            }
-                        }
                         // the rest of the file's details and the language server in a menu
                         let mut pending = Vec::new();
                         let lsp_line = self.lsp_status_line();
