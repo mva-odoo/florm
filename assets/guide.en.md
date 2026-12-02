@@ -537,7 +537,7 @@ Python, **dlv** for Go, **lldb-dap** or **gdb** (14 or later) for Rust, C and C+
   `cargo build`); `{file}`, `{dir}` and `{root}` are replaced. **Attach** to a Python program
   already running, in a container for instance (`python -m debugpy --listen 0.0.0.0:5678 …`):
   `request = "attach"`, `port = 5678`, `path_mappings = { "/app" = "{root}" }`.
-- debugpy missing: “Debugger: install debugpy” (palette) installs it for Florm only. Like the
+- debugpy missing: Preferences → Languages → Python installs it for Florm only (it also installs by itself at the first F5). Like the
   language servers, the debugger only runs in a trusted folder.
 
 **Ctrl+click** on a `File "…", line N` line of a traceback opens the file.

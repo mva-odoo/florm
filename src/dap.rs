@@ -174,7 +174,7 @@ pub fn adapter_for(cfg: &LaunchCfg, root: &Path) -> Result<AdapterSpec, String> 
                 let env = vec![("PYTHONPATH".to_string(), tools.display().to_string())];
                 return Ok(AdapterSpec { name: "debugpy".into(), cmd: vec![crate::lint::python().into(), "-m".into(), "debugpy.adapter".into()], env, tcp: false, id: "debugpy".into() });
             }
-            Err(t!("debugpy n'est pas installé : « Débogueur : installer debugpy » (palette), ou pip install debugpy", "debugpy is not installed: “Debugger: install debugpy” (palette), or pip install debugpy").into())
+            Err(t!("debugpy n'est pas installé : Préférences → Langages → Python l'installe pour Florm, ou pip install debugpy", "debugpy is not installed: Preferences → Languages → Python installs it for Florm, or pip install debugpy").into())
         }
         "go" => match which("dlv") {
             Some(dlv) => Ok(AdapterSpec { name: "dlv".into(), cmd: vec![dlv, "dap".into(), "--listen".into(), "127.0.0.1:{port}".into()], env: Vec::new(), tcp: true, id: "go".into() }),

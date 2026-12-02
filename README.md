@@ -136,7 +136,7 @@ L'édition, la recherche, la coloration, l'index des symboles (F12, complétion)
 | Notifications de Claude | Linux : `notify-send` ; macOS : `terminal-notifier` (au choix, sinon la notification ne se clique pas) ; Windows : rien | Prévenir quand Claude a fini ou attend ; un clic ramène Florm sur la conversation |
 | Complétion par GitHub Copilot (au choix) | rien : Florm télécharge `copilot-language-server` (Préférences → Éditeur) ; un abonnement Copilot | Suite proposée en gris pendant la frappe |
 | Tests | `pytest`, `npx jest`, `cargo`, `go` | Tests du projet, lancés par le ▶ de la marge |
-| Débogueur | Python : `debugpy` (`pip install debugpy`, ou « Débogueur : installer debugpy ») ; Go : `dlv` ; Rust, C, C++ : `lldb-dap` ou `gdb` 14+ | F5, points d'arrêt, pas à pas, variables |
+| Débogueur | Python : `debugpy` (`pip install debugpy`, ou Préférences → Langages → Python) ; Go : `dlv` ; Rust, C, C++ : `lldb-dap` ou `gdb` 14+ | F5, points d'arrêt, pas à pas, variables |
 | Orthographe | rien (dictionnaires téléchargés par Florm, ~550 ko) | Mots inconnus du Markdown, des commentaires et des commits, en français et en anglais |
 | Comparer, historique local | `git` | Comparer deux fichiers / dossiers, avec le presse-papiers, avec une version de l'historique local |
 | Lint Python | `flake8` ou `ruff` (ou `pyflakes`, `pylint`) | Soulignements dans les fichiers Python |

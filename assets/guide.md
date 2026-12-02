@@ -557,7 +557,7 @@ pour Python, **dlv** pour Go, **lldb-dap** ou **gdb** (14 ou plus) pour Rust, C 
   `cargo build`) ; `{file}`, `{dir}` et `{root}` sont remplacés. **Attacher** à un programme Python
   qui tourne déjà, dans un conteneur par exemple (`python -m debugpy --listen 0.0.0.0:5678 …`) :
   `request = "attach"`, `port = 5678`, `path_mappings = { "/app" = "{root}" }`.
-- debugpy manquant : « Débogueur : installer debugpy » (palette) l'installe pour Florm seul. Comme
+- debugpy manquant : Préférences → Langages → Python l'installe pour Florm seul (il s'installe aussi tout seul au premier F5). Comme
   les serveurs de langage, le débogueur ne tourne que dans un dossier de confiance.
 
 **Ctrl+clic** sur une ligne `File "…", line N` d'une trace d'erreur ouvre le fichier.

@@ -135,7 +135,7 @@ Editing, search, highlighting, the symbol index (F12, completion) and the XML / 
 | Claude in the editor | `claude` (Claude Code), logged in | Claude tab, ✨ commit message |
 | Claude's notifications | Linux: `notify-send`; macOS: `terminal-notifier` (optional, otherwise the notification cannot be clicked); Windows: nothing | Telling when Claude is done or waits; a click brings Florm back on the conversation |
 | Completion by GitHub Copilot (optional) | nothing: Florm downloads `copilot-language-server` (Preferences → Editor); a Copilot subscription | Continuation offered in grey while typing |
-| Debugger | Python: `debugpy` (`pip install debugpy`, or “Debugger: install debugpy”); Go: `dlv`; Rust, C, C++: `lldb-dap` or `gdb` 14+ | F5, breakpoints, stepping, variables |
+| Debugger | Python: `debugpy` (`pip install debugpy`, or Preferences → Languages → Python); Go: `dlv`; Rust, C, C++: `lldb-dap` or `gdb` 14+ | F5, breakpoints, stepping, variables |
 | Tests | `pytest`, `npx jest`, `cargo`, `go` | Tests of the project, run by the ▶ in the margin |
 | Spelling | nothing (dictionaries downloaded by Florm, ~550 kB) | Unknown words in Markdown, comments and commits, in French and in English |
 | Compare, local history | `git` | Compare two files / folders, with the clipboard, with a version from the local history |
