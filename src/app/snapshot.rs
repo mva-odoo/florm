@@ -164,3 +164,73 @@ fn snapshot() {
     eprintln!("snapshot: {}", PathBuf::from(&out).display());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Time of the frames after a change of tab (`FLORM_BENCH_TABS=1 cargo test --release bench_tabs -- --nocapture`).
+#[test]
+fn bench_tabs() {
+    if std::env::var_os("FLORM_BENCH_TABS").is_none() {
+        return;
+    }
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("florm_bench_tabs_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let settings = std::env::var_os("FLORM_SNAPSHOT_SETTINGS").and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let settings: String = settings.lines().filter(|l| !l.starts_with("check_updates")).map(|l| format!("{l}\n")).collect();
+    std::fs::write(dir.join("settings.toml"), format!("check_updates = false\n{settings}")).unwrap();
+    let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("FLORM_CONFIG", &dir);
+    super::claude_ui::NO_START.store(true, std::sync::atomic::Ordering::Relaxed);
+    let ctx = egui::Context::default();
+    let mut app = App::with_ctx(&ctx, Some(root.clone()));
+    let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0)));
+    let frame = |app: &mut App| {
+        let t = Instant::now();
+        app.process_jobs();
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: screen, ..Default::default() }, |ui| {
+            let c = ui.ctx().clone();
+            app.handle_keys(&c);
+            app.editor_input(&c);
+            app.periodic(&c);
+            app.status_bar(ui);
+            app.sidebar(ui);
+            app.central(ui);
+            let pending = std::mem::take(&mut app.pending);
+            for p in pending {
+                app.exec(&c, p);
+            }
+        });
+        out.textures_delta.clear();
+        let d = t.elapsed();
+        let t2 = Instant::now();
+        let _ = ctx.tessellate(out.shapes, out.pixels_per_point);
+        (d, t2.elapsed())
+    };
+    for _ in 0..5 {
+        frame(&mut app);
+    }
+    let files = ["src/app.rs", "src/terminal.rs", "src/editor_view.rs", "src/app/panels/status.rs", "assets/guide.md", "README.md", "Cargo.lock"];
+    for f in files {
+        app.open_path(root.join(f));
+        for _ in 0..3 {
+            frame(&mut app);
+        }
+    }
+    app.open_claude();
+    for _ in 0..3 {
+        frame(&mut app);
+    }
+    let n = app.docs.len();
+    for round in 0..3 {
+        for i in 0..n {
+            app.activate_tab(i);
+            let mut line = format!("tour {round} onglet {i:<2} {:<28}", app.docs[i].title());
+            for _ in 0..4 {
+                let (d, t) = frame(&mut app);
+                line.push_str(&format!(" {:>7.1}", (d + t).as_secs_f64() * 1000.0));
+            }
+            eprintln!("{line}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
