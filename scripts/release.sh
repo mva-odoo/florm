@@ -66,9 +66,18 @@ fi
 
 say "Plus haute version publiée : $latest"
 say "Nouvelle version         : $version"
-echo "Commits envoyés avec elle :"
-git log --oneline "origin/main..HEAD" | sed 's/^/  /'
-[ -z "$(git log --oneline origin/main..HEAD)" ] && echo "  (aucun nouveau commit : la release reprend origin/main)"
+# what is new since the last release (its tag fetched), not only what is still to push
+git fetch -q origin "refs/tags/v$latest:refs/tags/v$latest" 2>/dev/null || true
+if git rev-parse -q --verify "refs/tags/v$latest" >/dev/null; then
+    echo "Nouveau depuis la $latest :"
+    git log --oneline "v$latest..HEAD" | sed 's/^/  /'
+    [ -z "$(git log --oneline "v$latest..HEAD")" ] && echo "  (rien : ce serait la même chose que la $latest)"
+else
+    echo "Commits pas encore poussés :"
+    git log --oneline "origin/main..HEAD" | sed 's/^/  /'
+fi
+unpushed=$(git log --oneline origin/main..HEAD | wc -l)
+[ "$unpushed" -gt 0 ] && echo "(dont $unpushed à pousser)"
 if [ "$yes" != 1 ]; then
     read -r -p "Pousser et publier la $version ? [o/N] " answer
     case "$answer" in o|O|oui|y|Y|yes) ;; *) echo "Annulé."; exit 1 ;; esac
