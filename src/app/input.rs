@@ -714,8 +714,8 @@ impl App {
                 None => self.set_error(t!("Aucun remote où pousser", "No remote to push to")),
             },
             GitMerge => self.pick_branch(BranchPick::Merge, None),
-            GitRebaseOnto => self.pick_branch(BranchPick::Rebase, None),
-            GitFetchRebase => self.fetch_then_rebase(),
+            // fetched first, so that the remote branches are up to date (offline: those known)
+            GitRebaseOnto | GitFetchRebase => self.fetch_then_rebase(),
             GitRebaseInteractive => self.pick_branch(BranchPick::RebaseInteractive, None),
             GitRenameBranch => self.pick_branch(BranchPick::Rename, None),
             GitDeleteBranch => self.pick_branch(BranchPick::Delete, None),

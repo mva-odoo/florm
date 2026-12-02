@@ -263,8 +263,9 @@ d'habitude.
   S'il était déjà poussé, il faudra un push --force-with-lease.
 - **↕ Synchroniser** : Pull, **Pull --rebase** (tes commits rejoués par-dessus, sans commit de
   merge), Push, **Push --force-with-lease** (après un rebase ou un amend : refusé si quelqu'un a
-  poussé entre-temps), **Pousser les tags**, ⟳ Fetch, et **⤵ Rebaser sur… (après fetch)** : récupère les commits du serveur, puis propose la
-  branche sur laquelle rejouer les tiens (celles du serveur d'abord, master ou main en tête). Quand un push est refusé, le message d'erreur
+  poussé entre-temps), **Pousser les tags**, ⟳ Fetch. **Rebaser « branche » sur une branche…** (menu de la branche) récupère
+  d'abord les commits du serveur, puis propose la branche sur laquelle rejouer les tiens (celles du
+  serveur d'abord, master ou main en tête). Quand un push est refusé, le message d'erreur
   propose aussi **⬆ Forcer (--force-with-lease)**.
 - Clic droit sur un commit du graphe : en plus du checkout, du cherry-pick, du revert…
   - **Créer un tag ici**  (« v1.2 », ou « v1.2 message » pour un tag annoté) ; sur un tag :

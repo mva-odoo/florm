@@ -253,8 +253,9 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   was already pushed, a push --force-with-lease will be needed.
 - **↕ Sync**: Pull, **Pull --rebase** (your commits replayed on top, no merge commit), Push,
   **Push --force-with-lease** (after a rebase or an amend: refused if someone pushed meanwhile),
-  **Push the tags**, ⟳ Fetch, and **⤵ Rebase onto… (after fetch)**: fetches the commits of the server, then
-  offers the branch to replay yours onto (the server's first, master or main on top). When a push is refused, the error message also offers
+  **Push the tags**, ⟳ Fetch. **Rebase “branch” onto a branch…** (menu of the branch) fetches the
+  commits of the server first, then offers the branch to replay yours onto (the server's first,
+  master or main on top). When a push is refused, the error message also offers
   **⬆ Force (--force-with-lease)**.
 - Right click on a commit of the graph: besides checkout, cherry-pick, revert…
   - **Create a tag here** (“v1.2”, or “v1.2 message” for an annotated tag); on a tag:
