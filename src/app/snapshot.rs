@@ -109,6 +109,7 @@ fn snapshot() {
     let (w, h) = (1500.0f32, 900.0f32);
     let ctx = egui::Context::default();
     ctx.set_pixels_per_point(ppp);
+    super::claude_ui::NO_START.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut app = App::with_ctx(&ctx, Some(root.clone()));
     let mut textures = HashMap::new();
     let mut last = Vec::new();
@@ -148,6 +149,12 @@ fn snapshot() {
         if let Some(id) = app.term.first_id() {
             app.term.paste(id, "clear; cat src/app/find.rs | head -12\r");
         }
+    }
+    // commands to run before the picture (their ids of `[keys]`), e.g. "claude"
+    for id in std::env::var("FLORM_SNAPSHOT_CMDS").unwrap_or_default().split(',').filter(|s| !s.is_empty()) {
+        let cmd = crate::commands::by_id(id).unwrap_or_else(|| panic!("unknown command {id}"));
+        app.exec(&ctx, cmd);
+        frame(&mut app, 5);
     }
     frame(&mut app, 60);
     let (pw, ph) = ((w * ppp) as usize, (h * ppp) as usize);

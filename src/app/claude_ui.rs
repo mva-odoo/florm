@@ -155,6 +155,9 @@ fn conv_title(c: &ClaudeUi) -> String {
     }
 }
 
+/// Tests (the pictures of `snapshot`): the Claude tab without starting `claude`.
+pub(super) static NO_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl App {
     /// Shows Claude: the tab of the current conversation, else the Claude tab (made when missing).
     pub(super) fn open_claude(&mut self) {
@@ -427,7 +430,9 @@ impl App {
             return;
         }
         // Claude Code itself in a terminal, started the first time its conversation is shown
-        self.claude_term_start();
+        if !cfg!(test) || !NO_START.load(std::sync::atomic::Ordering::Relaxed) {
+            self.claude_term_start();
+        }
         let dir_name = self.claude.dir.as_deref().map(|d| self.repo_label(d)).unwrap_or_default();
         // the repositories of the opened folder, then the recent projects: any of them, not only a repository
         let mut dirs: Vec<(PathBuf, String)> = self.repos.iter().map(|r| (r.clone(), self.repo_label(r))).collect();
