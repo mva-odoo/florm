@@ -62,13 +62,15 @@ impl App {
     }
 
     pub(super) fn gh_base_loaded(&mut self, repo: PathBuf, r: Result<(String, String), String>) {
+        // what gh said (not on GitHub, not logged in…), for the window
+        let why = r.as_ref().err().map(|e| e.lines().find(|l| !l.trim().is_empty()).unwrap_or(e).to_string());
         let ok = r.ok().filter(|(n, _)| !n.is_empty());
         if ok.is_none() {
             // kept as unknown: asked again at the next opening of the window, not at every frame
             self.gh.base.insert(repo.clone(), None);
             self.gh.base_failed.insert(repo.clone());
             if let Some(c) = self.gh.create.as_mut().filter(|c| c.repo == repo) {
-                c.error = Some(t!("GitHub ne répond pas pour ce dépôt (gh installé et connecté ?)", "GitHub does not answer for this repository (gh installed and logged in?)").into());
+                c.error = Some(why.unwrap_or_else(|| t!("GitHub ne répond pas pour ce dépôt (gh installé et connecté ?)", "GitHub does not answer for this repository (gh installed and logged in?)").into()));
             }
             return;
         }
@@ -82,7 +84,8 @@ impl App {
             return Vec::new();
         }
         let (Some(repo), Some(branch)) = (self.repo.clone(), self.git.status.as_ref().map(|s| s.branch.clone())) else { return Vec::new() };
-        if branch.is_empty() || branch.starts_with("HEAD") {
+        // not on GitHub (GitLab, no remote): gh is not asked for each branch
+        if branch.is_empty() || branch.starts_with("HEAD") || !github::on_github(&repo) {
             return Vec::new();
         }
         let key = (repo.clone(), branch.clone());
@@ -234,6 +237,8 @@ impl App {
     pub(super) fn pr_create_ui(&mut self, ctx: &egui::Context) {
         let Some(repo) = self.gh.create.as_ref().map(|c| c.repo.clone()) else { return };
         let base = self.gh.base.get(&repo).cloned().flatten();
+        // gh had no answer: no spinner turning for ever (the reason is in the error below)
+        let base_failed = self.gh.base_failed.contains(&repo);
         let accent = self.hl.colors.accent;
         let Some(c) = self.gh.create.as_mut() else { return };
         // the branches of the repository pull requests go to, once it is known
@@ -276,6 +281,9 @@ impl App {
                     ui.end_row();
                     ui.label(RichText::new(t!("Vers", "To")).weak());
                     ui.horizontal(|ui| match &base {
+                        None if base_failed => {
+                            ui.label(RichText::new(t!("✖ dépôt GitHub introuvable", "✖ GitHub repository not found")).color(err()));
+                        }
                         None => {
                             spinner(ui);
                             ui.label(RichText::new(t!("dépôt GitHub…", "GitHub repository…")).weak());
@@ -348,7 +356,10 @@ impl App {
         }
         if create {
             let (Some(c), Some((full, _))) = (self.gh.create.as_mut(), base) else { return };
-            let Some((remote, owner)) = c.remotes.get(c.remote).cloned() else { return };
+            let Some((remote, owner)) = c.remotes.get(c.remote).cloned() else {
+                c.error = Some(t!("Ce dépôt n'a pas de remote où pousser la branche (vue Git → ⋯ → Remotes pour en ajouter un)", "This repository has no remote to push the branch to (Git view → ⋯ → Remotes to add one)").into());
+                return;
+            };
             c.busy = true;
             c.error = None;
             // from a fork, GitHub wants "owner:branch"
