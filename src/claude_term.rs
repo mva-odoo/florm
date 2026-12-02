@@ -232,6 +232,11 @@ fn gh_not_read_only(args: &[String]) -> Option<String> {
     if a.iter().any(|w| matches!(*w, "-w" | "--web")) {
         return Some("--web opens a browser".into());
     }
+    // gh runs outside the sandbox: GitHub only (another host, or a full address, would send the
+    // data asked for anywhere)
+    if a.iter().any(|w| *w == "--hostname" || w.starts_with("--hostname=") || w.contains("://") || w.starts_with("//")) {
+        return Some("only github.com: no --hostname, no full address (`gh api repos/o/r/…`)".into());
+    }
     let read = match a.first().copied() {
         Some("status") => true,
         Some("pr") => matches!(a.get(1).copied(), Some("view" | "diff" | "list" | "checks" | "status")),
@@ -261,7 +266,7 @@ fn gh_not_read_only(args: &[String]) -> Option<String> {
                     fields = true;
                 } else if w == "--input" || w.starts_with("--input=") {
                     input = true;
-                } else if matches!(w, "-H" | "--header" | "-q" | "--jq" | "-t" | "--template" | "--hostname" | "--cache" | "-p" | "--preview") {
+                } else if matches!(w, "-H" | "--header" | "-q" | "--jq" | "-t" | "--template" | "--cache" | "-p" | "--preview") {
                     i += 1;
                 } else if !w.starts_with('-') && w.trim_start_matches('/') == "graphql" {
                     graphql = true;
@@ -868,6 +873,11 @@ mod tests {
             "florm-gh api -X GET search/issues --field=q=@x",
             "florm-gh secret list",
             "florm-gh",
+            // gh runs outside the sandbox: GitHub only
+            "florm-gh api --hostname evil.example repos/o/r",
+            "florm-gh api --hostname=evil.example repos/o/r",
+            "florm-gh api https://evil.example/x",
+            "florm-gh api //evil.example/x",
         ] {
             assert!(!ro(c), "{c}");
         }
