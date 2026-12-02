@@ -124,22 +124,31 @@ impl Wraps {
         let new = &doc.rope;
         // the lines that changed (first..=last, in the old and the new text); those before keep
         // their cuts, those after too, moved by the lines added or removed
+        // one line changed, from its char `at`: how it was cut is taken up (`cut_from`)
+        let mut one_line: Option<usize> = None;
         let (first, old_last, new_last, delta) = match self.rope.as_ref().filter(|_| same_width) {
             Some(old) => {
                 let (p, s) = crate::document::common_ends(old, new);
                 let delta = new.len_lines() as isize - old.len_lines() as isize;
-                (new.byte_to_line(p), old.byte_to_line(old.len_bytes() - s), new.byte_to_line(new.len_bytes() - s), delta)
+                let (first, old_last, new_last) = (new.byte_to_line(p), old.byte_to_line(old.len_bytes() - s), new.byte_to_line(new.len_bytes() - s));
+                if first == old_last && first == new_last {
+                    one_line = Some(new.byte_to_char(p) - new.line_to_char(first));
+                }
+                (first, old_last, new_last, delta)
             }
             None => (0, usize::MAX, new.len_lines().saturating_sub(1), 0),
         };
         self.rope = Some(new.clone());
         let old = std::mem::take(&mut self.lines);
         let mut tail = Vec::new();
+        let mut was: Option<Wrap> = None;
         for (l, w) in old {
             if l < first {
                 self.lines.push((l, w));
             } else if l > old_last {
                 tail.push(((l as isize + delta) as usize, w));
+            } else if one_line.is_some() {
+                was = Some(w);
             }
         }
         for l in first..=new_last.min(new.len_lines().saturating_sub(1)) {
@@ -147,7 +156,8 @@ impl Wraps {
             if doc.line_len(l) * doc.tab_size.max(1) <= width && doc.line_len(l) <= width {
                 continue;
             }
-            if let Some(w) = cut(doc, l, width) {
+            let old = was.as_ref().zip(one_line);
+            if let Some(w) = cut_from(doc, l, width, old) {
                 self.lines.push((l, w));
             }
         }
@@ -155,18 +165,32 @@ impl Wraps {
     }
 }
 
-/// How line `l` is cut to fit `width` columns, None when it fits.
-fn cut(doc: &Document, l: usize, width: usize) -> Option<Wrap> {
+/// How line `l` is cut to fit `width` columns, None when it fits. With `old` (how the line was cut
+/// before a change at its char `at`), its rows before the change stay and the line is cut again
+/// from just before it: a minified line of millions of chars is not cut again whole at each key.
+fn cut_from(doc: &Document, l: usize, width: usize, old: Option<(&Wrap, usize)>) -> Option<Wrap> {
     let ts = doc.tab_size.max(1);
     let width = width.max(8);
     let lead = doc.vcol(l, doc.indent_len(l));
     // a deep indentation would leave no room: the continuation rows start at the left then
     let indent = if lead <= width / 2 { lead } else { 0 };
     let (mut starts, mut chars, mut start, mut room) = (Vec::new(), Vec::new(), 0usize, width);
+    let mut from = 0;
+    // the row of the change: the start of a row is decided by the text of the row before and the
+    // first chars of its own, so the rows from two before it are cut again
+    if let Some((w, at)) = old.filter(|(w, at)| w.indent == indent && *at > doc.indent_len(l)) {
+        let keep = w.chars.partition_point(|&c| c <= at).saturating_sub(2);
+        if keep > 0 {
+            starts.extend_from_slice(&w.starts[..keep]);
+            chars.extend_from_slice(&w.chars[..keep]);
+            (start, from, room) = (w.starts[keep - 1], w.chars[keep - 1], width - indent);
+        }
+    }
     // (visual column, char) just after the last space of the row being filled
     let mut after_space = None;
-    let mut v = 0;
-    for (i, ch) in doc.rope.line(l).chars().take(doc.line_len(l)).enumerate() {
+    let mut v = start;
+    let len = doc.line_len(l);
+    for (i, ch) in doc.rope.line(l).chars_at(from).take(len.saturating_sub(from)).enumerate().map(|(i, c)| (i + from, c)) {
         let w = if ch == '\t' { ts - v % ts } else { 1 };
         while v + w - start > room && v > start {
             let (at, c) = after_space.filter(|(a, _)| *a > start && *a <= v).unwrap_or((v, i));
@@ -257,6 +281,25 @@ mod tests {
         let mut full = Wraps::default();
         full.update(&d, 16);
         assert_eq!(w.lines, full.lines);
+    }
+
+    #[test]
+    fn a_long_line_is_cut_again_from_the_change_only() {
+        // words and tabs of every length on one line of a minified file
+        let line: String = (0..4000).map(|k| match k % 13 { 0 => " ".to_string(), 5 => "\t".to_string(), _ => ((b'a' + (k % 26) as u8) as char).to_string() }).collect();
+        let mut d = doc(&format!("    {line}\nend\n"));
+        let mut w = Wraps::default();
+        w.update(&d, 40);
+        // typed at the end, in the middle, a space that moves a cut, a char removed, in the indentation
+        for (at, del, text) in [(4003, 0, "zz"), (2000, 0, " "), (2001, 0, "longword"), (1500, 3, ""), (2, 0, " "), (60, 0, "\t")] {
+            d.rope.remove(at..at + del);
+            d.rope.insert(at, text);
+            d.version += 1;
+            w.update(&d, 40);
+            let mut full = Wraps::default();
+            full.update(&d, 40);
+            assert_eq!(w.lines, full.lines, "after the edit at {at}");
+        }
     }
 
     #[test]
