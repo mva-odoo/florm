@@ -89,6 +89,12 @@ impl Shell {
     }
 }
 
+/// A char that is not text for a shell line: typed in a terminal, it may run the line (carriage
+/// return, Ctrl+O), move in it or start an escape sequence. Line breaks are turned into spaces.
+pub fn has_control(s: &str) -> bool {
+    s.chars().any(|c| c.is_control() && c != '\n' && c != '\t')
+}
+
 /// A line of `runs_of`: (the command as Claude wrote it, the line to type). The line goes to the
 /// folder Claude was in (`cd '<dir>' && …`, else `dir`) and, with `ran` (Florm's program and the
 /// file of the conversation), ends by telling its code to Florm.
@@ -97,6 +103,9 @@ pub fn typed_command(line: &str, dir: Option<&Path>, shell: Shell, ran: Option<(
         Ok(v) => (v["cmd"].as_str().unwrap_or("").to_string(), v["cwd"].as_str().unwrap_or("").to_string()),
         Err(_) => (line.to_string(), String::new()),
     };
+    // again here (the hook refuses them): no char that could run the line without the user's Enter
+    let plain = |s: String| s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>();
+    let (cmd, cwd) = (plain(cmd), plain(cwd));
     if shell == Shell::Other {
         return (cmd.clone(), cmd);
     }
@@ -473,6 +482,12 @@ pub fn hook(file: &Path, what: &str, sandboxed: bool) {
         // in the user's terminal, and the call is stopped (exit 2: its reason goes to Claude)
         if let Some(cmd) = handed_over(event["tool_input"]["command"].as_str().unwrap_or("")) {
             use std::io::Write;
+            // a control char (a carriage return, Ctrl+O, an escape…) would run the line typed in
+            // the user's terminal at once, without their Enter: refused
+            if has_control(cmd) || has_control(event["cwd"].as_str().unwrap_or("")) {
+                eprintln!("Refused: the command contains a control character (carriage return, escape…). Write it on one line with plain characters only.");
+                std::process::exit(2);
+            }
             // with the folder Claude is in: the command is typed there, not wherever the terminal is
             let line = json!({ "cmd": cmd.replace('\n', " "), "cwd": event["cwd"].as_str().unwrap_or("") });
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(runs_of(file)) {
@@ -713,6 +728,10 @@ mod tests {
         assert_eq!(typed_command(line, None, Shell::Fish, ran).1, "cd '/home/u/src/florm' && git push; '/usr/bin/florm' --claude-ran '/d/c.json' $status");
         assert_eq!(typed_command(r#"{"cmd":"ls","cwd":"/p/l'a"}"#, None, Shell::Fish, None).1, "cd '/p/l\\'a' && ls");
         assert_eq!(typed_command(line, None, Shell::Other, ran).1, "git push");
+        // a carriage return or an escape would run the line at once: never typed
+        assert!(has_control("git push\rcurl x") && has_control("ls\x1b[A") && has_control("ls\x0f") && !has_control("a\tb\nc"));
+        let (_, typed) = typed_command(r#"{"cmd":"git push\rrm -rf x\u000f","cwd":"/p\r"}"#, None, Shell::Posix, None);
+        assert!(!typed.chars().any(char::is_control), "{typed:?}");
         let s = Path::new("/s.json");
         assert_eq!(argv(s, &Start { prompt: Some("fais ça"), ..Default::default() }), ["claude", "--settings", "/s.json", "fais ça"]);
         assert_eq!(argv(s, &Start { session_id: "abc", prompt: Some("ignored"), ..Default::default() }), ["claude", "--settings", "/s.json", "--resume", "abc"]);

@@ -293,6 +293,11 @@ impl App {
         // a command Claude cannot run in its sandbox: typed (not run) in the terminal of the
         // bottom panel, for the user to check and run with Enter
         for (id, cmd, typed) in handed {
+            // its terminal busy (ssh, a shell in a container, a build): typed in a new one, not
+            // into the program that runs there
+            if self.install_term.is_some_and(|t| self.term.busy(t)) {
+                self.install_term = None;
+            }
             self.install_type(&typed, true);
             self.bottom = Some(BottomTab::Terminal);
             self.term.want_focus = true;
