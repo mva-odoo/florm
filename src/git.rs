@@ -542,6 +542,11 @@ pub fn search(root: &Path, kind: SearchKind, query: &str, limit: usize) -> Resul
     Ok(parse_log(&stdout(root, &a)?))
 }
 
+/// A full commit hash (SHA-1 or SHA-256): what git printed for `%H`, not text of a message.
+pub fn is_hash(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// Commits written by `--format=%x1e%H%x1f%an%x1f%ad%x1f%s`, each followed by its diff.
 fn parse_log(out: &str) -> Vec<LineCommit> {
     out.split('\x1e')
@@ -554,6 +559,8 @@ fn parse_log(out: &str) -> Vec<LineCommit> {
             let diff: String = diff.trim().chars().take(400_000).collect();
             LineCommit { hash: get(0), author: get(1), date: get(2), subject: get(3), diff }
         })
+        // a subject holding the separator makes a chunk of its own: only real commits
+        .filter(|c| is_hash(&c.hash))
         .collect()
 }
 

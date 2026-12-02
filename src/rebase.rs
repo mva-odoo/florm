@@ -63,7 +63,8 @@ pub fn load(repo: &Path, from: &str) -> Result<Vec<Step>, String> {
         .split('\x1e')
         .filter_map(|rec| {
             let f: Vec<&str> = rec.trim_start_matches('\n').splitn(4, '\x1f').collect();
-            (f.len() == 4).then(|| Step {
+            // a message holding the separators would make a step of its own: only real commits
+            (f.len() == 4 && git::is_hash(f[0])).then(|| Step {
                 hash: f[0].into(),
                 short: f[1].into(),
                 subject: f[2].into(),
@@ -90,14 +91,17 @@ pub fn todo(steps: &[Step], dir: &Path) -> Result<String, String> {
     let mut out = String::new();
     for (i, s) in steps.iter().enumerate() {
         match s.action {
-            Action::Drop => out.push_str(&format!("drop {} {}\n", s.hash, s.subject)),
-            Action::Squash => out.push_str(&format!("squash {} {}\n", s.hash, s.subject)),
-            Action::Fixup => out.push_str(&format!("fixup {} {}\n", s.hash, s.subject)),
-            Action::Pick => out.push_str(&format!("pick {} {}\n", s.hash, s.subject)),
+            // the hash alone (git needs nothing else): a subject is text of the commit's author,
+            // a line break in it would add a line to the plan (an `exec` git would run)
+            _ if !git::is_hash(&s.hash) => return Err(tf!("« {} » n'est pas un commit", "“{}” is not a commit", s.hash)),
+            Action::Drop => out.push_str(&format!("drop {}\n", s.hash)),
+            Action::Squash => out.push_str(&format!("squash {}\n", s.hash)),
+            Action::Fixup => out.push_str(&format!("fixup {}\n", s.hash)),
+            Action::Pick => out.push_str(&format!("pick {}\n", s.hash)),
             Action::Reword => {
                 let msg = dir.join(format!("msg{i}.txt"));
                 std::fs::write(&msg, &s.message).map_err(|e| e.to_string())?;
-                out.push_str(&format!("pick {} {}\n", s.hash, s.subject));
+                out.push_str(&format!("pick {}\n", s.hash));
                 out.push_str(&format!("exec git commit --amend --allow-empty -q -F \"{}\"\n", msg.display().to_string().replace('\\', "/")));
             }
         }
@@ -110,7 +114,14 @@ pub fn todo(steps: &[Step], dir: &Path) -> Result<String, String> {
 pub fn run(repo: &Path, from: &str, steps: &[Step], editor: impl FnOnce(&Path) -> String) -> Result<String, String> {
     check(steps)?;
     let dir = scratch_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // a new folder of its own (not one someone else made beforehand, where the plan could be
+    // replaced), readable by the user only
+    std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
     let plan = dir.join("plan.txt");
     std::fs::write(&plan, todo(steps, &dir)?).map_err(|e| e.to_string())?;
     let seq = editor(&plan);
