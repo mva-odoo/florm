@@ -171,6 +171,8 @@ pub fn touch(list: &mut Vec<Project>, path: &Path) {
         }),
     }
     list.sort_by(|a, b| b.last_opened.cmp(&a.last_opened));
+    // the 50 opened last: a folder opened once does not stay in the list for good
+    list.truncate(50);
 }
 
 /// Stable FNV-1a hash (std's DefaultHasher may change between Rust releases).

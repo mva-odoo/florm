@@ -291,6 +291,9 @@ impl App {
         }
         let files_mode = matches!(ov.mode, Mode::Files);
         let mut chosen: Option<Action> = None;
+        // a project taken out of the list (its ×)
+        let mut forget: Option<PathBuf> = None;
+        let projects_mode = matches!(ov.mode, Mode::Projects);
         let mut submit = false;
         let mut goto_only: Option<String> = None;
         let indexing = files_mode && self.index.files.is_empty() && self.root.is_some();
@@ -468,11 +471,26 @@ impl App {
                         for (row, &i) in ov.filtered.iter().enumerate() {
                             let (label, detail) = (ov.items.label(i), ov.items.detail(i));
                             // full-width row: label on the left, shortcut / detail on the right
-                            let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), Sense::click());
+                            let (full, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), Sense::click());
+                            // a project: a × on the right takes it out of the list (the folder stays)
+                            let (rect, x) = if projects_mode {
+                                let xr = egui::Rect::from_center_size(egui::pos2(full.right() - 16.0, full.center().y), egui::vec2(22.0, 22.0));
+                                let x = ui.interact(xr, egui::Id::unique(("project_forget", i)), Sense::click()).on_hover_text(t!("Retirer de la liste (le dossier reste)", "Take out of the list (the folder stays)"));
+                                (egui::Rect::from_min_max(full.min, egui::pos2(full.right() - 30.0, full.bottom())), Some(x))
+                            } else {
+                                (full, None)
+                            };
                             if row == ov.selected && (up || down) {
                                 r.scroll_to_me(None);
                             }
-                            if r.clicked() {
+                            if let Some(x) = &x {
+                                if x.clicked() {
+                                    if let Action::Project(p) = ov.items.action(i) {
+                                        forget = Some(p);
+                                    }
+                                }
+                            }
+                            if r.clicked() && x.as_ref().is_none_or(|x| !x.clicked()) {
                                 chosen = Some(ov.items.action(i));
                             }
                             // only the rows on screen are drawn (up to 300 in the list)
@@ -480,10 +498,15 @@ impl App {
                                 continue;
                             }
                             let v = ui.visuals();
+                            let hot = r.hovered() || x.as_ref().is_some_and(|x| x.hovered());
                             if row == ov.selected {
-                                ui.painter().rect_filled(rect, 7.0, v.selection.bg_fill);
-                            } else if r.hovered() {
-                                ui.painter().rect_filled(rect, 7.0, v.widgets.hovered.weak_bg_fill);
+                                ui.painter().rect_filled(full, 7.0, v.selection.bg_fill);
+                            } else if hot {
+                                ui.painter().rect_filled(full, 7.0, v.widgets.hovered.weak_bg_fill);
+                            }
+                            if let Some(x) = x.as_ref().filter(|_| hot || row == ov.selected) {
+                                let c = if x.hovered() { err() } else { v.weak_text_color() };
+                                ui.painter().text(x.rect.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(16.0), c);
                             }
                             let text_color = if row == ov.selected { v.strong_text_color() } else { v.text_color() };
                             let detail_w = if detail.is_empty() {
@@ -550,6 +573,16 @@ impl App {
             return;
         }
 
+        if let Some(p) = forget {
+            self.projects.retain(|x| x.path != p);
+            project::save_list(&self.projects);
+            let query = ov.query.clone();
+            self.open_overlay(Mode::Projects);
+            if let Some(o) = self.overlay.as_mut() {
+                o.query = query;
+            }
+            return;
+        }
         if let Some(spec) = goto_only {
             self.goto_spec(&spec);
             self.focus_editor(ctx);
