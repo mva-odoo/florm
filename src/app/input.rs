@@ -3,6 +3,12 @@
 use super::*;
 
 impl App {
+    /// The keys of `cmd` as set (Cmd on macOS, changed in [keys]), for a message; none: the palette.
+    pub(super) fn key_hint(&self, cmd: Cmd) -> String {
+        let k = self.keymap.label(cmd);
+        if k.is_empty() { t!("la palette (Ctrl+Maj+P)", "the palette (Ctrl+Shift+P)").to_string() } else { k }
+    }
+
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
         if let Some(cap) = self.prefs.capture {
             self.capture_shortcut(ctx, cap);
@@ -504,7 +510,8 @@ impl App {
                 self.zen = !self.zen;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.zen));
                 if self.zen {
-                    self.set_status(t!("Mode sans distraction : Échap ou Ctrl+K Z pour en sortir", "Distraction-free mode: Escape or Ctrl+K Z to leave it"));
+                    let k = self.key_hint(ToggleZen);
+                    self.set_status(tf!("Mode sans distraction : Échap ou {k} pour en sortir", "Distraction-free mode: Escape or {k} to leave it"));
                 }
                 self.focus_editor(ctx);
             }
@@ -518,7 +525,8 @@ impl App {
                 }
                 None => {
                     self.macros.rec = Some(Vec::new());
-                    self.set_status(t!("Enregistrement de la macro… Ctrl+Alt+Q pour arrêter", "Recording the macro… Ctrl+Alt+Q to stop"));
+                    let k = self.key_hint(MacroRecord);
+                    self.set_status(tf!("Enregistrement de la macro… {k} pour arrêter", "Recording the macro… {k} to stop"));
                 }
             },
             ClaudeInlineEdit => self.inline_ai_open(String::new()),
@@ -538,9 +546,11 @@ impl App {
             }
             MacroPlay => {
                 if self.macros.rec.is_some() {
-                    self.set_status(t!("Arrête d'abord l'enregistrement (Ctrl+Alt+Q)", "Stop the recording first (Ctrl+Alt+Q)"));
+                    let k = self.key_hint(MacroRecord);
+                    self.set_status(tf!("Arrête d'abord l'enregistrement ({k})", "Stop the recording first ({k})"));
                 } else if self.macros.last.is_empty() {
-                    self.set_status(t!("Aucune macro : Ctrl+Alt+Q pour en enregistrer une", "No macro: Ctrl+Alt+Q to record one"));
+                    let k = self.key_hint(MacroRecord);
+                    self.set_status(tf!("Aucune macro : {k} pour en enregistrer une", "No macro: {k} to record one"));
                 } else if self.docs.get(self.active).is_some_and(|d| d.read_only) {
                     self.set_status(t!("Fichier en lecture seule", "Read-only file"));
                 } else {
@@ -674,9 +684,9 @@ impl App {
                     }
                 }
                 self.set_status(if self.blame.gutter {
-                    t!("Blame de chaque ligne dans la marge (Ctrl+K B pour le masquer) ; clic : voir le commit", "Blame of every line in the gutter (Ctrl+K B to hide it); click: see the commit")
+                    { let k = self.key_hint(GitBlameGutter); tf!("Blame de chaque ligne dans la marge ({k} pour le masquer) ; clic : voir le commit", "Blame of every line in the gutter ({k} to hide it); click: see the commit") }
                 } else {
-                    t!("Blame de la marge masqué", "Gutter blame hidden")
+                    t!("Blame de la marge masqué", "Gutter blame hidden").to_string()
                 });
             }
             GitBlame => {
@@ -688,9 +698,9 @@ impl App {
                     }
                 }
                 self.set_status(if self.blame.on {
-                    t!("Blame activé (Ctrl+B pour masquer, Ctrl+Alt+B : historique de la ligne)", "Blame on (Ctrl+B to hide, Ctrl+Alt+B: line history)")
+                    { let (k, h) = (self.key_hint(GitBlame), self.key_hint(GitLineHistory)); tf!("Blame activé ({k} pour masquer, {h} : historique de la ligne)", "Blame on ({k} to hide, {h}: line history)") }
                 } else {
-                    t!("Blame masqué", "Blame hidden")
+                    t!("Blame masqué", "Blame hidden").to_string()
                 });
             }
             GitLineHistory => self.open_line_history(),
@@ -724,9 +734,9 @@ impl App {
                 self.settings.inline_diff = !self.settings.inline_diff;
                 self.persist("inline_diff", self.settings.inline_diff.to_string());
                 self.set_status(if self.settings.inline_diff {
-                    t!("Diff dans l'éditeur : activé (Ctrl+Alt+D pour masquer)", "Diff in the editor: on (Ctrl+Alt+D to hide)")
+                    { let k = self.key_hint(ToggleInlineDiff); tf!("Diff dans l'éditeur : activé ({k} pour masquer)", "Diff in the editor: on ({k} to hide)") }
                 } else {
-                    t!("Diff dans l'éditeur : désactivé", "Diff in the editor: off")
+                    t!("Diff dans l'éditeur : désactivé", "Diff in the editor: off").to_string()
                 });
             }
             ZoomIn | ZoomOut => {

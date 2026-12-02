@@ -15,7 +15,8 @@ impl App {
             }
         }
         if items.is_empty() {
-            self.set_status(t!("Aucun signet dans les fichiers ouverts (Ctrl+F2 pour en poser un)", "No bookmark in the open files (Ctrl+F2 to set one)"));
+            let k = self.key_hint(Cmd::ToggleBookmark);
+            self.set_status(tf!("Aucun signet dans les fichiers ouverts ({k} pour en poser un)", "No bookmark in the open files ({k} to set one)"));
             return;
         }
         self.open_overlay_with(Mode::Bookmarks, items, String::new());

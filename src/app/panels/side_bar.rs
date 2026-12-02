@@ -19,7 +19,8 @@ impl App {
                 ui.painter().rect_filled(rect.shrink2(egui::vec2(1.5, 0.0)), 2.0, self.hl.colors.accent.gamma_multiply(0.6));
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            if r.on_hover_text(t!("Afficher la barre latérale (Ctrl+B)", "Show the sidebar (Ctrl+B)")).clicked() {
+            let k = self.key_hint(Cmd::ToggleSidebar);
+            if r.on_hover_text(tf!("Afficher la barre latérale ({k})", "Show the sidebar ({k})")).clicked() {
                 self.show_sidebar = true;
             }
         });
