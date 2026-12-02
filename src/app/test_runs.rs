@@ -22,6 +22,8 @@ pub(super) struct Tests {
     run: Option<Run>,
     /// Tests of the open test files, for the gutter: uid → (version, (line, tags)).
     marks: HashMap<u64, (u64, Vec<(usize, String)>)>,
+    /// The documents whose tests are being read (uid → version).
+    marks_asked: HashMap<u64, u64>,
 }
 
 impl App {
@@ -131,9 +133,22 @@ impl App {
         if crate::test_cmd::runner_of(path).is_none() {
             return Vec::new();
         }
-        let m = crate::test_cmd::tests_in(path, &d.rope.to_string(), &self.test_root(path));
-        self.tests.marks.insert(d.uid, (d.version, m.clone()));
-        m
+        // read off the UI thread (the whole text, and the disk for the project's runner); the
+        // marks of before meanwhile
+        if self.tests.marks_asked.get(&d.uid) != Some(&d.version) {
+            self.tests.marks_asked.insert(d.uid, d.version);
+            let (uid, version, path, rope, root) = (d.uid, d.version, path.to_path_buf(), d.rope.clone(), self.test_root(path));
+            self.jobs.spawn(move || JobResult::TestMarks { uid, version, marks: crate::test_cmd::tests_in(&path, &rope.to_string(), &root) });
+        }
+        self.tests.marks.get(&d.uid).map(|(_, m)| m.clone()).unwrap_or_default()
+    }
+
+    /// The tests of a document read: kept if it did not change meanwhile (else read again).
+    pub(super) fn test_marks_read(&mut self, uid: u64, version: u64, marks: Vec<(usize, String)>) {
+        self.tests.marks_asked.remove(&uid);
+        if self.docs.iter().any(|d| d.uid == uid && d.version == version) {
+            self.tests.marks.insert(uid, (version, marks));
+        }
     }
 }
 

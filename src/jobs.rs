@@ -87,6 +87,8 @@ pub enum JobResult {
     Compare(String, Result<String, String>),
     /// Log of a check (its name).
     PrLog(String, Result<String, String>),
+    /// The tests of a document (its uid and version), for the ▶ of its gutter: (line, tags).
+    TestMarks { uid: u64, version: u64, marks: Vec<(usize, String)> },
     /// Whether the commit of a pull request (branch, commit) is in the branch of the same name.
     PrHeadOk((String, String), bool),
     /// The symbols of a file saved, for the index of the project.
