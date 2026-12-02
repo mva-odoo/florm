@@ -285,7 +285,8 @@ impl Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            language: "fr".into(),
+            // the system's (`i18n::from_code`); the tests read the French texts
+            language: if cfg!(test) { "fr".into() } else { String::new() },
             font_size: 14.0,
             tab_size: 4,
             translate_tabs_to_spaces: true,
@@ -384,7 +385,7 @@ impl Default for Settings {
 
 const DEFAULT_SETTINGS: &str = r#"# Préférences de Florm (enregistrer ce fichier les applique immédiatement)
 # langue de l'interface : "fr" (français), "en" (English) ; vide = celle du système
-language = "fr"
+language = ""
 font_size = 14.0
 tab_size = 4
 translate_tabs_to_spaces = true
