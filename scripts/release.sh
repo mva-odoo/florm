@@ -86,7 +86,7 @@ fi
 # 4. pousser, publier, suivre
 say "→ Push…"
 git push origin main
-say "→ Release $version…"
+say "→ Release ${version}…"
 gh workflow run release.yml -f version="$version"
 sleep 5
 run=$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')
