@@ -258,7 +258,8 @@ fn term_tab(ui: &mut egui::Ui, title: &str, note: Option<&str>, shown: bool, clo
     p.rect_filled(rect, 0.0, fill);
     let line = egui::Stroke::new(1.0_f32, tc.border);
     p.vline(rect.right() - 0.5, rect.y_range(), line);
-    if shown {
+    // at the left edge, the sidebar's line is already there: a second one beside it looked 2 px wide
+    if shown && rect.left() > ui.max_rect().left() + 0.5 {
         p.vline(rect.left() + 0.5, rect.y_range(), line);
     }
     if shown {
