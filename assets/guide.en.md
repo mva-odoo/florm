@@ -786,7 +786,9 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   only in the project and the network is filtered. Claude cannot run **any command out of the
   sandbox**, even in auto mode, and it has **neither your keys nor your tokens**: `~/.ssh`,
   `~/.gnupg`, the token of `gh`, `~/.aws`, `~/.kube`, `~/.netrc`, `~/.git-credentials`, Claude's
-  login… are not readable, and your SSH agent is not given to it. What needs them (a `git push`,
+  login, the tokens of npm and cargo, the browsers' cookies, the shell's history… are not readable,
+  the secret environment variables (`GH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `*_TOKEN`,
+  `*_PASSWORD`…) are taken out, and your SSH agent is not given to it. What needs them (a `git push`,
   `ssh`, `gh pr create`…), Claude hands over to you: **Florm types
   the command in the terminal of the bottom panel**, without running it; you check it and press
   **Enter** (or erase it). With or without the sandbox, this is also how it offers you what is yours

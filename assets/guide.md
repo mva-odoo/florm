@@ -812,7 +812,9 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   isolées, elles n'écrivent que dans le projet et le réseau est filtré. Claude ne peut lancer
   **aucune commande hors du bac à sable**, même en mode auto, et il n'a **ni tes clés ni tes jetons** :
   `~/.ssh`, `~/.gnupg`, le jeton de `gh`, `~/.aws`, `~/.kube`, `~/.netrc`, `~/.git-credentials`, la
-  connexion de Claude… sont illisibles, et ton agent SSH ne lui est pas donné. Ce qui en a besoin
+  connexion de Claude, les jetons de npm et cargo, les cookies des navigateurs, l'historique du shell…
+  sont illisibles, les variables d'environnement secrètes (`GH_TOKEN`, `AWS_SECRET_ACCESS_KEY`,
+  `*_TOKEN`, `*_PASSWORD`…) lui sont retirées, et ton agent SSH ne lui est pas donné. Ce qui en a besoin
   (un `git push`, `ssh`, `gh pr create`…), Claude te le
   confie : **Florm tape la commande dans le terminal du panneau du bas**, sans la lancer ; tu la
   relis et tu appuies sur **Entrée** (ou tu l'effaces). Avec ou sans bac à sable, c'est aussi ainsi

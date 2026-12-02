@@ -87,6 +87,10 @@ impl App {
         // that need them are handed over to the user: `florm-terminal`)
         if self.settings.claude_sandbox {
             env.push(("SSH_AUTH_SOCK".to_string(), String::new()));
+            // nor the tokens and passwords of the environment (GH_TOKEN, AWS_SECRET_ACCESS_KEY…):
+            // `env` in the sandbox would show them
+            let shell_vars = crate::shell_env::missing().into_iter().map(|(k, _)| k);
+            env.extend(std::env::vars().map(|(k, _)| k).chain(shell_vars).filter(|k| claude_term::secret_var(k)).map(|k| (k, String::new())));
         }
         let ctx = self.egui_ctx.clone();
         match self.term.open_embedded(&ctx, &argv, dir.clone(), &env) {

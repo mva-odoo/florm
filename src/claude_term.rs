@@ -375,7 +375,44 @@ pub const SECRETS: &[&str] = &[
     "~/.password-store",
     "~/.local/share/keyrings",
     "~/.claude/.credentials.json",
+    // tokens of package registries and tools
+    "~/.npmrc",
+    "~/.yarnrc.yml",
+    "~/.cargo/credentials",
+    "~/.cargo/credentials.toml",
+    "~/.gem/credentials",
+    "~/.config/github-copilot",
+    "~/.config/hub",
+    "~/.vault-token",
+    "~/.terraform.d/credentials.tfrc.json",
+    "~/.config/rclone",
+    // the browsers' cookies and saved logins, the shells' histories (commands typed with secrets)
+    "~/.mozilla",
+    "~/.config/google-chrome",
+    "~/.config/chromium",
+    "~/.config/BraveSoftware",
+    "~/Library/Application Support/Google/Chrome",
+    "~/Library/Application Support/Firefox",
+    "~/.bash_history",
+    "~/.zsh_history",
+    "~/.local/share/fish/fish_history",
 ];
+
+/// A variable of the environment that holds a secret, taken out of Claude's in the sandbox. Those
+/// `claude` itself logs in with (ANTHROPIC_*, CLAUDE_CODE_*) stay.
+pub fn secret_var(name: &str) -> bool {
+    let n = name.to_ascii_uppercase();
+    if n.starts_with("ANTHROPIC_") || n.starts_with("CLAUDE_CODE_") {
+        return false;
+    }
+    ["TOKEN", "SECRET", "PASSWORD", "PASSWD", "API_KEY", "APIKEY", "PRIVATE_KEY", "CREDENTIAL"].iter().any(|w| n.contains(w)) || n.starts_with("AWS_") && n != "AWS_REGION" && n != "AWS_DEFAULT_REGION" && n != "AWS_PROFILE"
+}
+
+/// A path for a permission rule of Claude Code: there `/a/b` is taken from the folder of the
+/// settings file, an absolute path is written `//a/b` (`~/…` stays).
+fn rule_path(p: &str) -> String {
+    if p.starts_with('/') && !p.starts_with("//") { format!("/{p}") } else { p.to_string() }
+}
 
 /// The settings of Florm for `claude`: the hooks and the status line that write in `file`, and
 /// its sandbox for the commands (`sandbox`: on or off, whatever the user's own settings say).
@@ -410,7 +447,7 @@ pub fn settings(exe: &Path, file: &Path, sandbox: bool, hidden: &[String]) -> Va
     // never asked nor refused by Claude Code's checks of the commands
     v["permissions"] = json!({ "allow": [format!("Bash({HAND_OVER}:*)")] });
     if sandbox {
-        let deny: Vec<String> = secrets.iter().flat_map(|p| [format!("Read({p})"), format!("Read({p}/**)"), format!("Edit({p})"), format!("Edit({p}/**)")]).collect();
+        let deny: Vec<String> = secrets.iter().map(|p| rule_path(p)).flat_map(|p| [format!("Read({p})"), format!("Read({p}/**)"), format!("Edit({p})"), format!("Edit({p}/**)")]).collect();
         v["permissions"]["deny"] = json!(deny);
     }
     v
@@ -711,6 +748,16 @@ mod tests {
         let s = settings(Path::new("/opt/florm"), &f, true, &["/home/u/.claude-perso/.credentials.json".to_string()]).to_string();
         assert!(s.contains(r#"\"/opt/florm\" --claude-hook"#) && s.contains("UserPromptSubmit") && s.contains("SessionStart") && s.contains("SessionEnd") && s.contains(r#""matcher":"Edit|MultiEdit|Write|NotebookEdit""#) && s.contains("statusLine") && s.contains(r#""allowUnsandboxedCommands":false,"enabled":true"#) && s.contains(r#""denyRead":["~/.ssh","~/.gnupg","~/.config/gh""#) && s.contains("Read(~/.ssh/**)") && s.contains("Read(~/.config/gh/**)") && s.contains("/home/u/.claude-perso/.credentials.json") && s.contains(r#""matcher":"Bash""#) && s.contains(r#"run sandbox"#), "{s}");
         assert!(!settings(Path::new("/opt/florm"), &f, false, &[]).to_string().contains(".ssh"));
+        // the secrets of the environment are taken out, not what claude logs in with
+        for k in ["GH_TOKEN", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "NPM_TOKEN", "OPENAI_API_KEY", "DB_PASSWORD", "my_secret"] {
+            assert!(secret_var(k), "{k}");
+        }
+        for k in ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "PATH", "HOME", "AWS_REGION", "TERM", "LANG"] {
+            assert!(!secret_var(k), "{k}");
+        }
+        // an absolute path in a permission rule starts with // (a single / is from the settings'
+        // folder): the login of another account is hidden from Read too
+        assert!(s.contains("Read(//home/u/.claude-perso/.credentials.json)") && s.contains(r#""denyRead":["#) && s.contains(r#""/home/u/.claude-perso/.credentials.json""#), "{s}");
         // handing a command over is never asked nor refused, sandbox or not
         assert!(s.contains(r#""allow":["Bash(florm-terminal:*)"]"#) && settings(Path::new("/opt/florm"), &f, false, &[]).to_string().contains("Bash(florm-terminal:*)"), "{s}");
         // `florm-terminal <command>`: the command handed over, quotes taken off; others: none
