@@ -121,6 +121,19 @@ impl App {
         up.or_else(|| names.iter().find(|n| *n == "origin").cloned()).or_else(|| names.first().cloned())
     }
 
+    /// `git push`: to the remote the branch tracks (a fork, not always origin); the branch made to
+    /// track it only when it tracks none yet (its tracked branch is not changed).
+    pub(super) fn push(&mut self) {
+        let remote = self.default_remote().unwrap_or_else(|| "origin".into());
+        let tracks = self.git.status.as_ref().and_then(|s| s.upstream()).is_some();
+        let mut args = vec!["push"];
+        if !tracks {
+            args.push("-u");
+        }
+        args.extend([remote.as_str(), "HEAD"]);
+        self.git_job("push", &args);
+    }
+
     /// `git push --force-with-lease`: after a rebase or an amend, the remote branch is replaced,
     /// unless someone pushed to it meanwhile.
     pub(super) fn force_push(&mut self) {

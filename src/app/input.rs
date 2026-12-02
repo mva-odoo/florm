@@ -783,7 +783,7 @@ impl App {
             Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             GitRefresh => self.git_refresh(),
             GitPull => self.git_job("pull", &["pull"]),
-            GitPush => self.git_job("push", &["push", "-u", "origin", "HEAD"]),
+            GitPush => self.push(),
             GitFetch => self.git_job("fetch", &["fetch", "--all", "--prune"]),
             GitStageAll => self.git_job("add", &["add", "-A"]),
             GitCommit => {
