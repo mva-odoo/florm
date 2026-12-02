@@ -579,6 +579,7 @@ impl App {
         let removed: Vec<(String, conflict::Kind)> = if op_banner.is_some() { self.conflict_files().into_iter().filter(|(_, k)| *k != conflict::Kind::Both).collect() } else { Vec::new() };
         let mut removed_op: Option<Vec<String>> = None;
         let (mut menu_act, mut clear_notice, mut abort_rebase) = (None, false, false);
+        let mut abort_op: Option<Vec<String>> = None;
         let (mut wip_pick, mut wip_ops): (Option<bool>, Vec<Vec<String>>) = (None, Vec::new());
         // a file staged / unstaged from its row, and a file clicked (its diff shown)
         let (mut file_ops, mut file_jump): (Vec<Vec<String>>, Option<String>) = (Vec::new(), None);
@@ -661,7 +662,7 @@ impl App {
                         op_cmd = Some(vec![verb.to_string(), "--skip".to_string()]);
                     }
                     if ui.button(t!("Abandonner", "Abort")).on_hover_text(t!("Remet la branche comme avant l'opération", "Puts the branch back as before the operation")).clicked() {
-                        op_cmd = Some(op.abort_args().iter().map(|s| s.to_string()).collect());
+                        abort_op = Some(op.abort_args().iter().map(|s| s.to_string()).collect());
                     }
                     if n > removed.len() && ui.add(filled_button(t!("⇄ Aller au premier conflit", "⇄ Go to the first conflict"), accent)).on_hover_text(t!("Ouvre le premier fichier en conflit : chaque bloc se résout dans l'éditeur", "Opens the first conflicting file: each block is resolved in the editor")).clicked() {
                         open_conflicts = true;
@@ -1285,9 +1286,10 @@ impl App {
             }
         }
         if abort_rebase {
-            if let Some(repo) = self.history.repo.clone() {
-                self.git_job_at(repo, "rebase --abort", &["rebase", "--abort"]);
-            }
+            abort_op = Some(vec!["rebase".into(), "--abort".into()]);
+        }
+        if let (Some(args), Some(repo)) = (abort_op, self.history.repo.clone()) {
+            self.confirm_abort(repo, args);
         }
         if let Some(a) = menu_act {
             let repo = self.history.repo.clone();

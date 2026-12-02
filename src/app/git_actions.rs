@@ -110,7 +110,25 @@ impl App {
 
     /// Asks before git commands that lose something (or rewrite what was pushed).
     pub(super) fn confirm_git(&mut self, title: &str, msg: String, yes: &str, label: &str, cmds: Vec<Vec<String>>, alt: Option<(String, Vec<Vec<String>>)>) {
-        self.confirm = Some(Confirm::Git { title: title.into(), msg, yes: yes.into(), label: label.into(), cmds, alt });
+        self.confirm = Some(Confirm::Git { title: title.into(), msg, yes: yes.into(), label: label.into(), cmds, alt, at: None });
+    }
+
+    /// Asks before aborting the rebase, merge, cherry-pick or revert of `repo`: the conflicts
+    /// already resolved would be lost.
+    pub(super) fn confirm_abort(&mut self, repo: PathBuf, args: Vec<String>) {
+        let msg = t!(
+            "La branche revient comme avant l'opération : les conflits déjà résolus et les commits déjà rejoués sont perdus.",
+            "The branch goes back as before the operation: the conflicts already resolved and the commits already replayed are lost."
+        );
+        self.confirm = Some(Confirm::Git {
+            title: t!("Abandonner l'opération ?", "Abort the operation?").into(),
+            msg: msg.into(),
+            yes: t!("Abandonner", "Abort").into(),
+            label: args.join(" "),
+            cmds: vec![args],
+            alt: None,
+            at: Some(repo),
+        });
     }
 
     /// The remote to push to: the one the current branch tracks, else "origin", else the first.

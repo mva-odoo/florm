@@ -878,6 +878,10 @@ impl App {
                 t!("Claude travaille", "Claude is working"),
                 tf!("Claude travaille dans {n} conversation(s). Fermer Florm maintenant le coupe au milieu de sa tâche ; à la réouverture, tu pourras lui demander de reprendre.", "Claude is working in {n} conversation(s). Closing Florm now cuts it in the middle of its task; when you open it again, you can ask it to go on."),
             ),
+            Confirm::CloseClaude(..) => (
+                t!("Claude travaille", "Claude is working"),
+                t!("Fermer cette conversation coupe Claude au milieu de sa tâche. Elle reste dans l'historique : tu pourras la rouvrir et lui demander de reprendre.", "Closing this conversation cuts Claude in the middle of its task. It stays in the history: you can open it again and ask it to go on.").to_string(),
+            ),
             Confirm::Delete(p) => (t!("Supprimer", "Delete"), tf!("Mettre « {} » à la corbeille ?", "Move “{}” to the trash?", p.display())),
             Confirm::SwitchProject(p) => {
                 (t!("Changer de projet", "Switch project"), tf!("Des fichiers ne sont pas enregistrés. Ouvrir « {} » ?", "Some files are not saved. Open “{}”?", p.display()))
@@ -919,6 +923,7 @@ impl App {
             Confirm::Quit => (t!("Tout enregistrer et quitter", "Save all and quit"), Some(t!("Quitter sans enregistrer", "Quit without saving"))),
             Confirm::QuitAsk => (t!("Quitter", "Quit"), None),
             Confirm::QuitClaude(_) => (t!("Fermer quand il aura fini", "Close when it is done"), Some(t!("Fermer maintenant", "Close now"))),
+            Confirm::CloseClaude(..) => (t!("Fermer et arrêter Claude", "Close and stop Claude"), None),
             Confirm::Delete(_) => (t!("Mettre à la corbeille", "Move to the trash"), Some(t!("Supprimer définitivement", "Delete for good"))),
             Confirm::SwitchProject(_) => (t!("Tout enregistrer et changer", "Save all and switch"), Some(t!("Changer sans enregistrer", "Switch without saving"))),
             Confirm::ReplaceInFiles => (t!("Remplacer", "Replace"), None),
@@ -930,7 +935,7 @@ impl App {
         };
         // the main action filled (red when it loses something); the other choice in red text
         // when it is the one that loses something (unsaved changes, a file for good)
-        let yes_loses = matches!(c, Confirm::DropStash(..) | Confirm::DiffOp { .. } | Confirm::ReplaceInFiles | Confirm::Overwrite(_) | Confirm::Git { .. } | Confirm::Gh { .. });
+        let yes_loses = matches!(c, Confirm::CloseClaude(..) | Confirm::DropStash(..) | Confirm::DiffOp { .. } | Confirm::ReplaceInFiles | Confirm::Overwrite(_) | Confirm::Git { .. } | Confirm::Gh { .. });
         let no_loses = matches!(c, Confirm::CloseTab(_) | Confirm::Quit | Confirm::QuitClaude(_) | Confirm::Delete(_) | Confirm::SwitchProject(_));
         let accent = self.hl.colors.accent;
         let (icon, icon_color) = if careful || no_loses { ("⚠", warn()) } else { ("?", accent) };
@@ -1019,9 +1024,9 @@ impl App {
         match (c, choice) {
             (Confirm::DiffOp { label, op, .. }, 1) => self.run_diff_op(label, op),
             (Confirm::DropStash(hash, _), 1) => self.stash_act(super::git_actions::StashAct::Drop(hash)),
-            (Confirm::Git { label, cmds, alt, .. }, 1 | 2) => {
+            (Confirm::Git { label, cmds, alt, at, .. }, 1 | 2) => {
                 let cmds = if choice == 2 { alt.map(|(_, c)| c).unwrap_or_default() } else { cmds };
-                if let (Some(repo), false) = (self.repo.clone(), cmds.is_empty()) {
+                if let (Some(repo), false) = (at.or_else(|| self.repo.clone()), cmds.is_empty()) {
                     self.git_seq_at(repo, &label, cmds);
                 }
             }
@@ -1067,6 +1072,11 @@ impl App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             (Confirm::QuitClaude(_), _) => self.upd.restart = None,
+            (Confirm::CloseClaude(id, hub), 1) => {
+                self.claude_close_ok = true;
+                self.claude_list_act(claude_ui::ListAct::Close(id), hub);
+                self.claude_close_ok = false;
+            }
             (Confirm::SwitchProject(p), 2) => self.do_switch(p),
             (Confirm::Overwrite(uid), 1 | 2) => {
                 if let Some(i) = self.docs.iter().position(|d| d.uid == uid) {

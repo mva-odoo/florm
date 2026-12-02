@@ -539,6 +539,8 @@ enum Confirm {
     QuitAsk,
     /// Closing Florm while Claude works in this many conversations.
     QuitClaude(usize),
+    /// A conversation where Claude works closed from the list: (its id, the Claude tab).
+    CloseClaude(u64, u64),
     Delete(PathBuf),
     SwitchProject(PathBuf),
     ReplaceInFiles,
@@ -550,7 +552,8 @@ enum Confirm {
     Overwrite(u64),
     /// git commands that lose something or rewrite what was pushed: run one after the other
     /// when confirmed; `alt`: a second choice (its button and its commands).
-    Git { title: String, msg: String, yes: String, label: String, cmds: Vec<Vec<String>>, alt: Option<(String, Vec<Vec<String>>)> },
+    /// `at`: the repository the commands run in (None: the selected one).
+    Git { title: String, msg: String, yes: String, label: String, cmds: Vec<Vec<String>>, alt: Option<(String, Vec<Vec<String>>)>, at: Option<PathBuf> },
     /// `gh` commands on pull request `n` that cannot be undone (merge, close, delete a comment).
     Gh { title: String, msg: String, yes: String, label: String, repo: PathBuf, cmds: Vec<Vec<String>>, n: u64 },
 }
@@ -1059,6 +1062,8 @@ pub struct App {
     claude: claude_ui::ClaudeUi,
     /// The other conversations (each in its editor tab, or one in the bottom panel).
     claude_others: Vec<claude_ui::ClaudeUi>,
+    /// Closing a conversation at work was confirmed (`Confirm::CloseClaude`).
+    claude_close_ok: bool,
     /// The conversations kept between sessions (newest first), and whether the last one was
     /// brought back at the first showing of Claude.
     claude_saved: Vec<claude_ui::SavedMeta>,
@@ -1398,6 +1403,7 @@ impl App {
             gh: Default::default(),
             claude: Default::default(),
             claude_others: Vec::new(),
+            claude_close_ok: false,
             claude_saved: claude_ui::load_saved(),
             claude_loaded: false,
             claude_limits: claude_ui::load_limits(),

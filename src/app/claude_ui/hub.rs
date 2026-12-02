@@ -369,6 +369,10 @@ impl App {
                     self.claude_others.push(fresh);
                 }
             }
+            // at work: asked first (it would stop in the middle of its task)
+            ListAct::Close(id) if !self.claude_close_ok && self.all_convs().any(|c| c.id == id && c.busy) => {
+                self.confirm = Some(Confirm::CloseClaude(id, hub));
+            }
             ListAct::Close(id) if id == self.claude.id => {
                 // the next one of the list takes its place (else an empty one)
                 let next = self.claude_others.iter().filter(|o| o.tab == Some(LISTED)).max_by_key(|o| o.id).map(|o| o.id);

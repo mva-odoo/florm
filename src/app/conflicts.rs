@@ -232,7 +232,7 @@ impl App {
             }
             Act::Abort => {
                 if let (Some(repo), Some((o, _))) = (repo, op) {
-                    self.git_job_at(repo, &o.abort_args().join(" "), &o.abort_args());
+                    self.confirm_abort(repo, o.abort_args().iter().map(|s| s.to_string()).collect());
                 }
             }
         }
