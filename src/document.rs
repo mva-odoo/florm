@@ -110,6 +110,23 @@ struct Snapshot {
 /// Chars between two visual columns kept for a long line (see `Document::vcol_marks`).
 const VCOL_STEP: usize = 1024;
 
+/// The visual columns of long lines at chars 0, `VCOL_STEP`, 2 × `VCOL_STEP`… (`Document::with_vcol_marks`):
+/// counted only as far as asked, and kept across edits up to where the text changed (typing at the
+/// end of a line of millions of chars counted it all again at each key).
+#[derive(Default)]
+struct VcolMarks {
+    /// The text and its version they were counted in.
+    text: Option<(u64, Rope)>,
+    /// Per line: its marks, and whether they reach its end.
+    lines: HashMap<usize, (Vec<usize>, bool)>,
+}
+
+/// How far the marks of a line are needed: to a char, or past a visual column.
+enum MarksTo {
+    Char(usize),
+    Vcol(usize),
+}
+
 /// Pause in typing after which the symbols drawn at each frame are computed again.
 const SYMBOLS_PAUSE: Duration = Duration::from_millis(300);
 
@@ -205,7 +222,7 @@ pub struct Document {
     /// Visual columns of the long lines every `VCOL_STEP` chars, for the text as it was at
     /// (version, length): `vcol` and `col_at_vcol` do not count from the start of a minified line
     /// of millions of chars at each call (the cursor, the brackets, the text drawn at its end).
-    vcol_marks: std::cell::RefCell<((u64, usize), HashMap<usize, Vec<usize>>)>,
+    vcol_marks: std::cell::RefCell<VcolMarks>,
     /// Char range picked in the search results, highlighted while it stays selected.
     pub flash: Option<(usize, usize, Instant)>,
     /// Editor panel showing the document (0 or 1 when split), `NO_PANE` until the app places it.
@@ -1137,7 +1154,7 @@ impl Document {
         let ts = self.tab_size;
         // on a long line, from the mark before `col`
         let (from, mut v) = if col > VCOL_STEP {
-            self.with_vcol_marks(line, |m| {
+            self.with_vcol_marks(line, MarksTo::Char(col), |m| {
                 let k = (col / VCOL_STEP).min(m.len() - 1);
                 (k * VCOL_STEP, m[k])
             })
@@ -1202,27 +1219,60 @@ impl Document {
 
     /// `f` given the visual columns of `line` at chars 0, `VCOL_STEP`, 2 × `VCOL_STEP`… (counted
     /// once per version of the text).
-    fn with_vcol_marks<R>(&self, line: usize, f: impl FnOnce(&[usize]) -> R) -> R {
+    fn with_vcol_marks<R>(&self, line: usize, to: MarksTo, f: impl FnOnce(&[usize]) -> R) -> R {
         let mut cache = self.vcol_marks.borrow_mut();
-        let key = (self.version, self.rope.len_chars());
-        if cache.0 != key {
-            *cache = (key, HashMap::new());
+        let cache = &mut *cache;
+        if cache.text.as_ref().is_none_or(|(v, _)| *v != self.version) {
+            // the text changed: the marks before the change stay, those of the lines after move
+            match cache.text.take() {
+                Some((_, old)) => {
+                    let (p, s) = common_ends(&old, &self.rope);
+                    let first = self.rope.byte_to_line(p);
+                    let keep = (self.rope.byte_to_char(p) - self.rope.line_to_char(first)) / VCOL_STEP + 1;
+                    let old_last = old.byte_to_line(old.len_bytes() - s);
+                    let delta = self.rope.len_lines() as isize - old.len_lines() as isize;
+                    let lines = std::mem::take(&mut cache.lines);
+                    for (l, (mut m, done)) in lines {
+                        if l < first {
+                            cache.lines.insert(l, (m, done));
+                        } else if l == first {
+                            m.truncate(keep);
+                            cache.lines.insert(l, (m, false));
+                        } else if l > old_last {
+                            cache.lines.insert((l as isize + delta) as usize, (m, done));
+                        }
+                    }
+                }
+                None => cache.lines.clear(),
+            }
+            cache.text = Some((self.version, self.rope.clone()));
         }
         let ts = self.tab_size;
-        let marks = cache.1.entry(line).or_insert_with(|| {
-            let mut marks = Vec::new();
-            let mut v = 0;
-            for (i, c) in self.rope.line(line).chars().enumerate() {
+        let (marks, done) = cache.lines.entry(line).or_insert_with(|| (vec![0], false));
+        let enough = |m: &[usize]| match to {
+            MarksTo::Char(c) => m.len() > c / VCOL_STEP,
+            MarksTo::Vcol(t) => m.last().is_some_and(|&v| v > t),
+        };
+        if !*done && !enough(marks) {
+            // counted on from the last mark
+            let mut i = (marks.len() - 1) * VCOL_STEP;
+            let mut v = *marks.last().unwrap_or(&0);
+            let mut chars = self.rope.line(line).chars_at(i.min(self.rope.line(line).len_chars()));
+            loop {
+                let Some(c) = chars.next() else {
+                    *done = true;
+                    break;
+                };
+                v = if c == '\t' { (v / ts + 1) * ts } else { v + 1 };
+                i += 1;
                 if i % VCOL_STEP == 0 {
                     marks.push(v);
+                    if enough(marks) {
+                        break;
+                    }
                 }
-                v = if c == '\t' { (v / ts + 1) * ts } else { v + 1 };
             }
-            if marks.is_empty() {
-                marks.push(0);
-            }
-            marks
-        });
+        }
         f(marks)
     }
 
@@ -1261,7 +1311,7 @@ impl Document {
             return len;
         }
         let (from, mut v) = if target > VCOL_STEP && len > VCOL_STEP {
-            self.with_vcol_marks(line, |m| {
+            self.with_vcol_marks(line, MarksTo::Vcol(target), |m| {
                 let k = m.partition_point(|&mv| mv <= target).saturating_sub(1);
                 (k * VCOL_STEP, m[k])
             })
@@ -3422,6 +3472,34 @@ fn read_text(path: &Path) -> Result<(String, Encoding), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visual_columns_of_long_lines_stay_right_after_edits() {
+        // tabs here and there in long lines: the columns as counted from the start of the line
+        let line: String = (0..5000).map(|k| if k % 97 == 0 { '\t' } else { 'x' }).collect();
+        let mut d = Document::from_text(1, &format!("{line}\nshort\n{line}\n"), 4, true);
+        let naive = |d: &Document, l: usize, col: usize| {
+            d.rope.line(l).chars().take(col).fold(0, |v, c| if c == '\t' { (v / 4 + 1) * 4 } else { v + 1 })
+        };
+        let check = |d: &Document| {
+            for l in [0, 2.min(d.rope.len_lines() - 1)] {
+                let n = d.line_len(l);
+                for col in [0, 1500, 3000, n.saturating_sub(1), n] {
+                    let col = col.min(n);
+                    assert_eq!(d.text_vcol(l, col), naive(d, l, col), "line {l}, col {col}");
+                }
+            }
+        };
+        check(&d);
+        // typed at the end, in the middle (a tab), a line added above, then undone
+        for (at, text) in [(4990, "yy"), (2000, "\t\t"), (0, "new\n"), (d.rope.len_chars() - 10, "\tz")] {
+            d.sels = vec![Sel::cursor(at.min(d.rope.len_chars()))];
+            d.insert_text(text, false);
+            check(&d);
+        }
+        d.undo();
+        check(&d);
+    }
 
     #[test]
     fn common_ends_of_two_texts() {
