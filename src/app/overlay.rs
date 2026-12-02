@@ -607,7 +607,8 @@ impl App {
             self.overlay = Some(ov);
         } else if submit {
             match ov.mode {
-                Mode::GotoLine if self.goto_select => {
+                // 10-20 selects those lines (Ctrl+G as Alt+G)
+                Mode::GotoLine if self.goto_select || ov.query.contains('-') => {
                     if let Some(d) = self.docs.get_mut(self.active) {
                         let cur = d.rope.char_to_line(d.primary_sel().head);
                         match document::parse_line_range(&ov.query, d.rope.len_lines(), cur) {

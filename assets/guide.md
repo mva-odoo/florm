@@ -223,7 +223,7 @@ d'habitude.
   **−** le retire de l'index. Sous le message, la longueur de sa première ligne (orange après 50,
   rouge après 72).
   Un clic sur un fichier ouvre ses changements dans la vue des commits.
-- **Ctrl+Alt+G** : la vue des commits. En haut la liste (avec les modifications non indexées
+- Dans la même vue (**Ctrl+Alt+G** l'ouvre ou la ferme), les commits. En haut la liste (avec les modifications non indexées
   et indexées), en dessous **tous les fichiers du commit et leurs changements, l'un sous l'autre**,
   comme une pull request GitHub.
   - **↑ ↓** : commit précédent / suivant · **← →** : fichier précédent / suivant ·

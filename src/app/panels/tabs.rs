@@ -344,7 +344,7 @@ impl App {
             (on(Feature::Claude), icons::ViewIcon::Claude, View::Claude, "Claude", Cmd::Claude),
             (on(Feature::Git), icons::ViewIcon::Git, View::Git, "Git", Cmd::ShowGit),
             (on(Feature::GitHub), icons::ViewIcon::PullRequests, View::PullRequests, t!("Pull requests (GitHub)", "Pull requests (GitHub)"), Cmd::PullRequests),
-            (true, icons::ViewIcon::Search, View::Search, t!("Rechercher dans les fichiers", "Find in files"), Cmd::FindInFilesTab),
+            (true, icons::ViewIcon::Search, View::Search, t!("Rechercher dans les fichiers", "Find in files"), Cmd::FindInFiles),
         ] {
             if !on {
                 continue;

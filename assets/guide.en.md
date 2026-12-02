@@ -216,7 +216,7 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   the +/− lines; on hover, **+** stages the file, **−** unstages it. Under the message, the length of
   its first line (orange past 50, red past 72).
   A click on a file opens its changes in the commits view.
-- **Ctrl+Alt+G**: the commits view. At the top the list (with the unstaged and staged
+- In the same view (**Ctrl+Alt+G** opens or closes it), the commits. At the top the list (with the unstaged and staged
   changes), below it **all the files of the commit and their changes, one under the other**,
   like a GitHub pull request.
   - **↑ ↓**: previous / next commit · **← →**: previous / next file ·
