@@ -50,6 +50,9 @@ pub struct Settings {
     pub claude_done_sound: String,
     /// The widest the conversation with Claude gets, in columns, centered; 0: the whole width.
     pub claude_max_columns: usize,
+    /// Minutes after which a conversation at rest, not shown, has its `claude` stopped (taken up
+    /// again with its session when shown); 0: never.
+    pub claude_idle_minutes: u32,
     /// Claude accounts: "name=configuration folder" (empty folder: the usual one of Claude Code).
     pub claude_accounts: Vec<String>,
     /// The account of new conversations and of the other calls (commit messages…); empty: the first.
@@ -310,6 +313,7 @@ impl Default for Settings {
             claude_done_blink: true,
             claude_done_sound: "chime".into(),
             claude_max_columns: 0,
+            claude_idle_minutes: 30,
             claude_accounts: Vec::new(),
             claude_account: String::new(),
             claude_account_folders: Vec::new(),
@@ -429,6 +433,9 @@ claude = false
 claude_sandbox = true
 # largeur maximale de la conversation avec Claude, en colonnes, centrée (ex. 120) ; 0 : toute la largeur
 claude_max_columns = 0
+# une conversation au repos et non affichée arrête son processus claude après ces minutes ; elle
+# reprend au clic, avec son contexte (0 : jamais)
+claude_idle_minutes = 30
 # comptes Claude ("nom=dossier de configuration", dossier vide = celui habituel de Claude Code), par ex.
 # ["Pro=", "Perso=~/.claude-perso"] ; compte des nouvelles conversations et des messages de commit…
 claude_accounts = []

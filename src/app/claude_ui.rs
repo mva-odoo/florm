@@ -79,6 +79,12 @@ pub(super) struct ClaudeUi {
     /// of the file of their codes was read.
     pub(super) handed: std::collections::VecDeque<String>,
     pub(super) ran_len: u64,
+    /// The files Claude changed in this conversation, in the order of their first change.
+    pub(super) changed: Vec<PathBuf>,
+    /// At rest (not working, not waiting for you) since then, its `claude` running.
+    pub(super) idle_since: Option<Instant>,
+    /// Its `claude` was stopped after a long rest (💤): taken up with its session when shown.
+    pub(super) asleep: bool,
 }
 
 impl ClaudeUi {

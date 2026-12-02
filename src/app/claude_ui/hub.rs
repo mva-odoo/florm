@@ -43,6 +43,8 @@ struct Row {
     since: Option<Duration>,
     cost: f64,
     can_fork: bool,
+    /// Its `claude` stopped after a long rest (💤).
+    asleep: bool,
 }
 
 /// A color of its own for each project, the same everywhere (list, header of the conversation):
@@ -204,6 +206,7 @@ impl App {
                     since: c.busy_since.map(|t| t.elapsed()),
                     cost: c.cost,
                     can_fork: c.session_id.is_some(),
+                    asleep: c.asleep && c.term.is_none(),
                 }
             })
             .collect();
@@ -268,6 +271,7 @@ impl App {
                     ConvState::Working => Some((r.since.map(|d| format!("⟳ {}", short_duration(d))).unwrap_or_else(|| "⟳".into()), accent)),
                     ConvState::Waiting => Some(("❓".to_string(), warn())),
                     ConvState::Done => Some(("●".to_string(), ok())),
+                    ConvState::Idle if r.asleep => Some(("💤".to_string(), weak)),
                     ConvState::Idle => None,
                 };
                 let title_y = rect.top() + 7.0;
@@ -308,6 +312,7 @@ impl App {
                     ConvState::Waiting if !r.waiting.is_empty() => r.waiting.as_str(),
                     ConvState::Waiting => t!("Claude attend ta réponse à ses questions", "Claude waits for your answer to its questions"),
                     ConvState::Done => t!("Claude a fini, pas encore vu", "Claude has finished, not seen yet"),
+                    ConvState::Idle if r.asleep => t!("En pause : son processus claude est arrêté pour libérer la mémoire ; un clic la reprend où elle en était", "Paused: its claude process is stopped to free the memory; a click takes it up where it was"),
                     ConvState::Idle => t!("Au repos", "Idle"),
                 };
                 let tip = if more.is_empty() { tip.to_string() } else { format!("{tip}\n{}", more.join(" · ")) };

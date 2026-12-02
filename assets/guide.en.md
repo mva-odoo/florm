@@ -784,6 +784,10 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   one. Right click: **⇉ Duplicate** (a copy of its session, to try something else), **⇱ Open in
   its own tab**, **× Close** (Claude stops, it stays in the history). **Ctrl+Alt+W**: the next one
   waiting for your answer. The status bar says how many are working or waiting.
+- **💤 Paused**: a conversation at rest and not shown for 30 minutes stops its `claude` process,
+  which takes memory even when it does nothing. A click on it takes it up where it was, with its
+  context. Never a conversation at work or waiting for your answer. **Preferences → Claude**: the
+  delay (0: never).
 - **Sandbox** (Preferences → Claude, on by default; a **green shield** in the bar of the
   conversation and on Claude's icon says so, « ⚠ No sandbox » in orange otherwise; a click: the
   setting): Claude's commands run isolated, they write

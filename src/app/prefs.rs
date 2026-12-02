@@ -709,6 +709,9 @@ impl App {
                 pref_row(ui, rc, t!("Largeur de la conversation", "Width of the conversation"), t!("Sur un écran large, la conversation peut garder des lignes d'au plus ce nombre de colonnes, centrée, pour mieux se lire. 0 : toute la largeur.", "On a wide screen, the conversation can keep lines of at most this many columns, centered, to read better. 0: the whole width."), |ui| {
                     ui.add(egui::DragValue::new(&mut s.claude_max_columns).range(0..=500).speed(1).custom_formatter(|v, _| if v == 0.0 { t!("toute la largeur", "whole width").to_string() } else { tf!("{v} colonnes", "{v} columns") }));
                 });
+                pref_row(ui, rc, t!("Mettre en pause les conversations au repos", "Pause the conversations at rest"), t!("Chaque conversation ouverte garde un processus claude, qui prend de la mémoire même quand elle ne fait rien. Une conversation au repos et non affichée depuis ce nombre de minutes l'arrête (💤 dans la liste) ; un clic dessus la reprend où elle en était, avec son contexte. Jamais une conversation qui travaille ou qui attend ta réponse. 0 : jamais.", "Each open conversation keeps a claude process, which takes memory even when it does nothing. A conversation at rest and not shown for this many minutes stops it (💤 in the list); a click on it takes it up where it was, with its context. Never a conversation at work or waiting for your answer. 0: never."), |ui| {
+                    ui.add(egui::DragValue::new(&mut s.claude_idle_minutes).range(0..=1440).speed(1).custom_formatter(|v, _| if v == 0.0 { t!("jamais", "never").to_string() } else { tf!("{v} min", "{v} min") }));
+                });
                 pref_row(ui, rc, t!("Claude a fini : son", "Claude is done: sound"), t!("Joué à la fin de chaque réponse de Claude. ▶ pour l'écouter.", "Played at the end of each answer of Claude. ▶ to listen to it."), |ui| {
                     let name = |k: &str| crate::sound::SOUNDS.iter().find(|x| x.0 == k).map_or(t!("Aucun", "None"), |x| t!(x.1, x.2));
                     ui.add_enabled_ui(!s.claude_done_sound.is_empty(), |ui| {
@@ -1220,6 +1223,9 @@ impl App {
         }
         if s.claude_max_columns != before.claude_max_columns {
             self.persist("claude_max_columns", s.claude_max_columns.to_string());
+        }
+        if s.claude_idle_minutes != before.claude_idle_minutes {
+            self.persist("claude_idle_minutes", s.claude_idle_minutes.to_string());
         }
         if s.auto_save_delay_ms != before.auto_save_delay_ms {
             self.persist("auto_save_delay_ms", s.auto_save_delay_ms.to_string());

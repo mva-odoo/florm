@@ -809,6 +809,10 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   copie de sa session, pour essayer autre chose), **⇱ Ouvrir dans son propre onglet**, **× Fermer**
   (Claude s'arrête, elle reste dans l'historique). **Ctrl+Alt+W** : la suivante qui attend ta
   réponse. La barre d'état dit combien travaillent ou attendent.
+- **💤 En pause** : une conversation au repos et non affichée depuis 30 minutes arrête son
+  processus `claude`, qui prend de la mémoire même quand il ne fait rien. Un clic dessus la reprend
+  où elle en était, avec son contexte. Jamais une conversation qui travaille ou attend ta réponse.
+  **Préférences → Claude** : le délai (0 : jamais).
 - **Bac à sable** (Préférences → Claude, activé par défaut ; un **bouclier vert** dans la barre de
   la conversation et sur l'icône de Claude le dit, « ⚠ Sans bac à sable » en orange sinon ; un clic :
   le réglage) : les commandes de Claude tournent

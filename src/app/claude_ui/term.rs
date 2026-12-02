@@ -98,6 +98,7 @@ impl App {
                 self.claude.term = Some(id);
                 self.claude.term_file = Some(file);
                 self.claude.focus = true;
+                self.claude.asleep = false;
             }
             Err(e) => {
                 // not tried again at each frame: the error says what to do
@@ -179,8 +180,8 @@ impl App {
         let sound = self.settings.claude_done_sound.clone();
         let mut save: Vec<usize> = Vec::new();
         let mut restart: Vec<usize> = Vec::new();
-        // files changed by Claude (read again at once)
-        let mut touched = false;
+        // files changed by Claude (read again at once, their repositories refreshed)
+        let mut touched: Vec<PathBuf> = Vec::new();
         // the hooks tell the system themselves (at once, even while Florm is hidden and not drawn)
         claude_term::set_away(!self.egui_ctx.input(|i| i.focused));
         let mut limits: Vec<(String, Vec<(String, f32, i64)>)> = Vec::new();
@@ -193,8 +194,24 @@ impl App {
         // (conversation, the command as Claude wrote it, the line typed); (conversation, code)
         let mut handed: Vec<(u64, String, String)> = Vec::new();
         let mut ended: Vec<(u64, String)> = Vec::new();
+        let idle_after = Duration::from_secs(u64::from(self.settings.claude_idle_minutes) * 60);
+        let shown_tab = self.docs.get(self.active).map(|d| d.uid);
         for (k, c) in std::iter::once(&mut self.claude).chain(self.claude_others.iter_mut()).enumerate() {
             let (Some(id), Some(file)) = (c.term, c.term_file.clone()) else { continue };
+            // at rest for long, not shown: its `claude` stops (memory), taken up when shown. Only
+            // with a session to go on with, nothing on its way (a command handed over, a text)
+            if c.busy || c.term_waiting || !c.handed.is_empty() || !c.term_pending.is_empty() {
+                c.idle_since = None;
+            } else if c.idle_since.is_none() {
+                c.idle_since = Some(Instant::now());
+            }
+            let long = c.idle_since.is_some_and(|t| t.elapsed() >= idle_after);
+            if !idle_after.is_zero() && long && c.session_id.is_some() && c.tab != shown_tab && id != 0 {
+                c.drop_term();
+                c.idle_since = None;
+                c.asleep = true;
+                continue;
+            }
             if claude_term::open_asked(&file) {
                 asked = Some(c.id);
             }
@@ -229,11 +246,20 @@ impl App {
                 }
                 c.ran_len = ran_len;
             }
-            let listed = std::fs::metadata(claude_term::files_of(&file)).map_or(0, |m| m.len());
-            // Claude changed files: they are reloaded and Git refreshed
+            let files = claude_term::files_of(&file);
+            let listed = std::fs::metadata(&files).map_or(0, |m| m.len());
+            // Claude changed files: they are reloaded and Git refreshed; the conversation keeps
+            // their list (« fichiers modifiés »)
             if listed != c.changed_len {
+                let text = std::fs::read(&files).unwrap_or_default();
+                let new = String::from_utf8_lossy(&text[(c.changed_len as usize).min(text.len())..]).into_owned();
+                for p in new.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from) {
+                    if !c.changed.contains(&p) {
+                        c.changed.push(p.clone());
+                    }
+                    touched.push(p);
+                }
                 c.changed_len = listed;
-                touched = true;
             }
             let st = claude_term::read(&file);
             if st == c.term_state {
@@ -334,9 +360,14 @@ impl App {
             self.claude_go_to(id);
             self.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
-        if touched {
+        if !touched.is_empty() {
             self.watch.last_check = Instant::now() - Duration::from_secs(10);
-            self.git_refresh();
+            // only their repositories: `git status` in every repository of the project at each
+            // change of Claude (several a second) kept the machine busy
+            let repos: HashSet<PathBuf> = touched.iter().filter_map(|p| self.repo_for(p)).collect();
+            if !repos.is_empty() {
+                self.git_scan(Some(repos));
+            }
         }
         for k in restart {
             let c = if k == 0 { &mut self.claude } else { &mut self.claude_others[k - 1] };
@@ -388,6 +419,39 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A conversation at rest for long, not shown, has its `claude` stopped (💤); one at work, one
+    /// without a session to go on with, or the one shown keep theirs.
+    #[test]
+    fn a_conversation_at_rest_for_long_is_paused() {
+        let dir = std::env::temp_dir().join(format!("florm_claude_idle_stop_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\nclaude_idle_minutes = 30\n").unwrap();
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &dir);
+        let ctx = egui::Context::default();
+        let mut app = App::with_ctx(&ctx, None);
+        let long_ago = Instant::now() - Duration::from_secs(31 * 60);
+        let conv = |app: &App, n: u64, busy: bool, session: bool| {
+            let mut c = app.claude_fresh(Some(LISTED));
+            c.term = Some(100 + n);
+            c.term_file = Some(dir.join(format!("{n}.json")));
+            c.session_id = session.then(|| format!("s{n}"));
+            c.busy = busy;
+            c.idle_since = Some(long_ago);
+            c
+        };
+        let (rest, work, fresh) = (conv(&app, 1, false, true), conv(&app, 2, true, true), conv(&app, 3, false, false));
+        let ids = [rest.id, work.id, fresh.id];
+        app.claude_others = vec![rest, work, fresh];
+        app.claude_term_tick();
+        let c = |id| app.claude_others.iter().find(|c| c.id == id).unwrap();
+        assert!(c(ids[0]).term.is_none() && c(ids[0]).asleep, "paused");
+        assert!(c(ids[1]).term.is_some() && !c(ids[1]).asleep, "at work");
+        assert!(c(ids[2]).term.is_some(), "no session to take up");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn variables_of_a_parent_claude_are_left_out() {
