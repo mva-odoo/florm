@@ -61,11 +61,16 @@ impl App {
     /// Amending, only the staged changes join the last commit (none: its message changes).
     pub(super) fn commit(&mut self, n_staged: usize) {
         let msg = self.git.commit_msg.trim().to_string();
+        if !self.git.amend && n_staged == 0 {
+            // nothing staged: everything, the new files too (commit -a leaves them out)
+            let Some(repo) = self.repo.clone() else { return };
+            self.git_seq_at(repo, "commit", vec![vec!["add".into(), "-A".into()], vec!["commit".into(), "-m".into(), msg]]);
+            self.git.committing = Some(self.git.commit_msg.clone());
+            return;
+        }
         let mut args = vec!["commit"];
         if self.git.amend {
             args.push("--amend");
-        } else if n_staged == 0 {
-            args.push("-a");
         }
         args.extend(["-m", &msg]);
         self.git_job(if self.git.amend { "commit --amend" } else { "commit" }, &args);

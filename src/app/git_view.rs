@@ -589,8 +589,9 @@ impl App {
         let current = wip.as_ref().map(|s| s.branch.clone()).unwrap_or_default();
         let bisecting = wip.as_ref().is_some_and(|s| s.bisecting);
         let mut bisect_cmd: Option<&'static str> = None;
-        let (n_staged, n_changed) = wip.as_ref().map_or((0, 0), |st| {
-            (st.entries.iter().filter(|e| e.staged()).count(), st.entries.iter().filter(|e| e.unstaged() && e.x != '?').count())
+        // the new files count too: « Commit tout » takes them (git add -A)
+        let (n_staged, n_changed, n_new) = wip.as_ref().map_or((0, 0, 0), |st| {
+            (st.entries.iter().filter(|e| e.staged()).count(), st.entries.iter().filter(|e| e.unstaged() || e.x == '?').count(), st.entries.iter().filter(|e| e.x == '?').count())
         });
         // pull requests containing the selected commit
         let commit_links = match (self.history.selected.zip(self.history.graph.as_ref()), self.history.repo.clone()) {
@@ -722,7 +723,7 @@ impl App {
         let mut list = |ui: &mut egui::Ui| {
             if n_staged + n_changed > 0 || !commit_msg.is_empty() || focus_commit || *amend {
                 let was = *amend;
-                (do_commit, suggest_msg, open_rules) = commit_box(ui, commit_msg, amend, pushed, focus_commit, n_staged, n_changed, suggesting, accent);
+                (do_commit, suggest_msg, open_rules) = commit_box(ui, commit_msg, amend, pushed, focus_commit, n_staged, n_changed, n_new, suggesting, accent);
                 start_amend = *amend && !was;
             }
             if let Some(st) = &wip {
@@ -1436,7 +1437,7 @@ pub(super) fn worktree_diff(repo: &Path, args: &[&str]) -> Result<String, String
 /// Message and button of the next commit, ✨ to have it written by Claude; returns (commit now,
 /// ask the message, rules to open: Some(true) the user's own, Some(false) the project's).
 #[allow(clippy::too_many_arguments)]
-fn commit_box(ui: &mut egui::Ui, msg: &mut String, amend: &mut bool, pushed: bool, focus: bool, n_staged: usize, n_changed: usize, suggesting: bool, accent: Color32) -> (bool, bool, Option<bool>) {
+fn commit_box(ui: &mut egui::Ui, msg: &mut String, amend: &mut bool, pushed: bool, focus: bool, n_staged: usize, n_changed: usize, n_new: usize, suggesting: bool, accent: Color32) -> (bool, bool, Option<bool>) {
     let claude_on = crate::features::on(crate::features::Feature::Claude);
     let (label, tip) = if *amend && n_staged > 0 {
         (tf!("✔ Modifier le dernier commit (+{n_staged} indexé(s))", "✔ Amend the last commit (+{n_staged} staged)"), t!("Le dernier commit est remplacé : ce message, et les fichiers indexés en plus", "The last commit is replaced: this message, and the staged files added"))
@@ -1444,8 +1445,13 @@ fn commit_box(ui: &mut egui::Ui, msg: &mut String, amend: &mut bool, pushed: boo
         (t!("✔ Modifier le dernier commit", "✔ Amend the last commit").to_string(), t!("Rien d'indexé : seul le message du dernier commit change", "Nothing staged: only the message of the last commit changes"))
     } else if n_staged > 0 {
         (tf!("✔ Commit ({n_staged} indexé(s))", "✔ Commit ({n_staged} staged)"), t!("Valide les fichiers indexés", "Commits the staged files"))
+    } else if n_new > 0 {
+        (
+            tf!("✔ Commit tout ({n_changed}, dont {n_new} nouveau(x))", "✔ Commit all ({n_changed}, {n_new} new)"),
+            t!("Rien d'indexé : valide toutes les modifications, nouveaux fichiers compris (git add -A)", "Nothing staged: commits all the changes, new files included (git add -A)"),
+        )
     } else {
-        (tf!("✔ Commit tout ({n_changed})", "✔ Commit all ({n_changed})"), t!("Rien d'indexé : valide toutes les modifications des fichiers suivis", "Nothing staged: commits all the changes of the tracked files"))
+        (tf!("✔ Commit tout ({n_changed})", "✔ Commit all ({n_changed})"), t!("Rien d'indexé : valide toutes les modifications", "Nothing staged: commits all the changes"))
     };
     let can = !msg.trim().is_empty() && (*amend || n_staged > 0 || n_changed > 0);
     let (mut go, mut suggest, mut rules) = (false, false, None);
