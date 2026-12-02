@@ -98,6 +98,9 @@ impl App {
         // pull requests of the branch, or the button to open one
         let branch_prs = self.current_branch_prs();
         let (mut open_pr, mut create_pr) = (None, false);
+        // no branch checked out (a commit, a tag): no push, no pull request, but a branch to make
+        let detached = self.git.status.as_ref().is_some_and(|s| s.branch.starts_with("HEAD"));
+        let on_github = self.repo.as_deref().is_some_and(crate::github::on_github);
         let main_branch = self.git.status.as_ref().is_some_and(|s| {
             let b = s.branch.as_str();
             let default = self.repo.as_ref().and_then(|r| self.gh.base_default(r));
@@ -150,21 +153,36 @@ impl App {
                 .response
                 .on_hover_text(t!("Changer de branche ou en créer une", "Switch branch or create one"));
                 match st.upstream() {
-                    Some((up, ahead, behind)) => {
-                        if ahead > 0 {
-                            ui.label(RichText::new(format!("↑{ahead}")).color(ok()).strong())
-                                .on_hover_text(tf!("{ahead} commit(s) à pousser vers {up} (Push)", "{ahead} commit(s) to push to {up} (Push)"));
+                    _ if detached => {
+                        ui.label(RichText::new(t!("⚠ HEAD détachée", "⚠ detached HEAD")).color(warn()).small())
+                            .on_hover_text(t!("Aucune branche n'est active : un commit fait ici n'appartiendra à aucune branche", "No branch is checked out: a commit made here will belong to no branch"));
+                        if ui.small_button(t!("+ Créer une branche ici", "+ Create a branch here")).clicked() {
+                            cmds.push(Cmd::GitNewBranch);
                         }
-                        if behind > 0 {
-                            ui.label(RichText::new(format!("↓{behind}")).color(warn()).strong())
-                                .on_hover_text(tf!("{behind} commit(s) à récupérer de {up} (Pull)", "{behind} commit(s) to pull from {up} (Pull)"));
+                    }
+                    // a click pushes or pulls (the same as in ↕ Synchroniser)
+                    Some((up, ahead, behind)) => {
+                        let counter = |ui: &mut egui::Ui, text: String, color: egui::Color32, tip: String| {
+                            ui.add(egui::Label::new(RichText::new(text).color(color).strong()).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked()
+                        };
+                        if ahead > 0 && counter(ui, format!("↑{ahead}"), ok(), tf!("{ahead} commit(s) à pousser vers {up}\nClic : Push", "{ahead} commit(s) to push to {up}\nClick: Push")) {
+                            cmds.push(Cmd::GitPush);
+                        }
+                        if behind > 0 && counter(ui, format!("↓{behind}"), warn(), tf!("{behind} commit(s) à récupérer de {up}\nClic : Pull", "{behind} commit(s) to pull from {up}\nClick: Pull")) {
+                            cmds.push(Cmd::GitPull);
                         }
                         if ahead == 0 && behind == 0 {
                             ui.label(RichText::new(t!("✔ à jour", "✔ up to date")).color(ok()).small()).on_hover_text(tf!("Identique à {up}", "Same as {up}"));
                         }
                     }
+                    None if !remotes.is_empty() => {
+                        if ui.small_button(t!("⬆ Publier la branche", "⬆ Publish the branch")).on_hover_text(t!("Pas encore de branche distante : la pousser (git push -u)", "No remote branch yet: push it (git push -u)")).clicked() {
+                            cmds.push(Cmd::GitPush);
+                        }
+                    }
                     None => {
-                        ui.label(RichText::new(t!("pas de branche distante", "no remote branch")).weak().small());
+                        ui.label(RichText::new(t!("pas de remote", "no remote")).weak().small())
+                            .on_hover_text(t!("Ce dépôt n'a pas de dépôt distant : rien où pousser (⋯ → Remotes pour en ajouter un)", "This repository has no remote: nowhere to push (⋯ → Remotes to add one)"));
                     }
                 }
             }
@@ -175,7 +193,7 @@ impl App {
                     open_pr = Some(pr.number);
                 }
             }
-            if crate::features::on(crate::features::Feature::GitHub) && !main_branch && !branch_prs.iter().any(|p| p.state == "OPEN") && ui.small_button(t!("+ Créer une PR", "+ Create a PR")).on_hover_text(t!("Pousser la branche et ouvrir une pull request (choix de la branche cible)", "Push the branch and open a pull request (choice of the target branch)")).clicked() {
+            if crate::features::on(crate::features::Feature::GitHub) && on_github && !detached && !main_branch && !branch_prs.iter().any(|p| p.state == "OPEN") && ui.small_button(t!("+ Créer une PR", "+ Create a PR")).on_hover_text(t!("Pousser la branche et ouvrir une pull request (choix de la branche cible)", "Push the branch and open a pull request (choice of the target branch)")).clicked() {
                 create_pr = true;
             }
             if self.git.busy > 0 {
