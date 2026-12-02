@@ -4,17 +4,12 @@
 use super::*;
 
 impl App {
-    /// Beside the F at the top left: the version of Florm (a click looks for an update), and the
-    /// update when there is one, a round button of its icon alone in the accent color: its card
-    /// says what is new and installs it. Once installed, Florm restarts by itself (see `update`).
-    pub(in crate::app) fn version_and_update(&mut self, ui: &mut egui::Ui) {
+    /// Beside the F at the top left: the update when there is one, a round button of its icon alone
+    /// in the accent color: its card says what is new and installs it. Once installed, Florm
+    /// restarts by itself (see `update`). The version itself is at the end of the F's menu.
+    pub(in crate::app) fn update_badge(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let accent = self.hl.colors.accent;
-        let muted = self.hl.tab_colors().text_inactive;
-        let version = egui::Button::new(RichText::new(format!("v{}", crate::update::current())).size(11.5).color(muted)).frame(false);
-        if ui.add(version).on_hover_text(t!("Version de Florm · clic : rechercher une mise à jour", "Florm version · click: check for an update")).clicked() {
-            self.pending.push(Cmd::CheckUpdate);
-        }
         // a round green badge, its icon alone (the room of the bar is for the project): it stands out
         let badge = || egui::Button::new("").frame(false).min_size(egui::vec2(20.0, 20.0));
         let paint = |ui: &egui::Ui, r: &egui::Response, ready: bool| {
@@ -547,8 +542,8 @@ fn news_tag(line: &str) -> (Option<(&'static str, Color32)>, &str) {
 mod tests {
     use super::*;
 
-    /// The bar at the top (the sidebar hidden: the tab strip): the F opens the menus, the version
-    /// beside it, then the views as tabs of their icon (a click opens the view, not a tab more).
+    /// The bar at the top (the sidebar hidden: the tab strip): the F opens the menus (the version at
+    /// their end), the views as tabs of their icon at the right (a click opens the view, not a tab more).
     #[test]
     fn the_top_bar_has_the_menus_the_version_and_the_views() {
         let dir = std::env::temp_dir().join(format!("florm_status_f_{}", std::process::id()));
@@ -580,7 +575,8 @@ mod tests {
         let x0 = if mac { crate::app::title_bar::MAC_BUTTONS_W } else { 0.0 };
         let before = frame(&mut app, Vec::new());
         let before = frame(&mut app, Vec::new()).into_iter().chain(before).collect::<Vec<_>>();
-        assert!(before.iter().any(|t| *t == format!("v{}", crate::update::current())), "{before:?}");
+        let version = |texts: &[String]| texts.iter().any(|t| t.contains(crate::update::current()));
+        assert!(!version(&before), "the version is in the menu only: {before:?}");
         assert!(!before.iter().any(|t| t == "Édition"));
         let click = |app: &mut App, at: egui::Pos2| {
             let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
@@ -594,11 +590,14 @@ mod tests {
         for want in ["Fichier", "Édition", "Git", "Outils"] {
             assert!(after.iter().any(|t| t == want), "{want}: {after:?}");
         }
+        assert!(version(&after), "{after:?}");
         // close the menus, then the first icon tab: the preferences
         frame(&mut app, vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
         app.pending.clear();
-        let logo_w = 34.0 + 52.0;
-        click(&mut app, egui::pos2(x0 + logo_w + 19.0, TAB_STRIP_H / 2.0));
+        let side = app.strip_controls(None) == Some(crate::os::Controls::Side);
+        let right = screen.width() - if side { crate::app::title_bar::WINDOW_BUTTONS_W } else { 0.0 };
+        let first_icon = right - app.icon_tabs().len() as f32 * 38.0;
+        click(&mut app, egui::pos2(first_icon + 19.0, TAB_STRIP_H / 2.0));
         assert!(app.pending.contains(&Cmd::OpenSettings), "{:?}", app.pending);
         let _ = std::fs::remove_dir_all(&dir);
     }

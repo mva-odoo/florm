@@ -31,7 +31,7 @@ terminal…) n'en ont pas : elles gardent toute la hauteur.
 
 Deux fichiers ouverts du même nom : leur dossier s'affiche en gris après le titre (`input.rs …/app`). Un fichier avec des erreurs montre leur nombre en rouge (`9+` au-delà de neuf).
 
-À droite de la barre d'onglets : **+** ouvre un onglet texte vide (Ctrl+N), **▾** une vue dans un onglet, chacune avec son icône : Recherche, Claude, Git, Pull requests (GitHub), puis Terminal, Préférences et Accueil. Un titre trop long (une conversation, une pull request) est coupé par « … », entier au survol. Quand les onglets ne tiennent plus dans la barre, ‹ › les font défiler et le même **▾** liste en haut tous les onglets ouverts.
+À gauche de la barre d'onglets : **+** ouvre un onglet texte vide (Ctrl+N) ; à droite, **▾** ouvre une vue dans un onglet, chacune avec son icône : Recherche, Claude, Git, Pull requests (GitHub), puis Terminal, Préférences et Accueil. Un titre trop long (une conversation, une pull request) est coupé par « … », entier au survol. Quand les onglets ne tiennent plus dans la barre, ‹ › les font défiler et le même **▾** liste en haut tous les onglets ouverts.
 
 Au redémarrage (ou en revenant sur un projet), tout revient comme tu l'as laissé : les onglets et
 les vues, la position du curseur, l'éditeur divisé avec ses onglets de chaque côté, le panneau du
@@ -87,8 +87,8 @@ bas ouvert et la barre latérale affichée ou non.
 
 ## Barre latérale
 
-- En haut : le nom du projet (un clic pour changer de projet) et quatre petits boutons, nouveau
-  fichier, nouveau dossier, **tout replier** et ⟳ rafraîchir.
+- En haut à gauche, à côté du **F** : le nom du projet **▾** (un clic pour changer de projet ; clic droit :
+  nouveau fichier, nouveau dossier, **tout replier** et ⟳ rafraîchir).
 - **Ctrl+Shift+E** (ou un clic sur un fichier) : le clavier va dans l'arborescence. **↑ ↓** pour se
   déplacer, **→** ouvre un dossier, **←** le referme (ou remonte au dossier parent), **Espace**
   affiche le fichier en gardant le clavier dans l'arborescence, **Entrée** l'ouvre et passe à
@@ -123,15 +123,15 @@ l'éditeur.
   panneau, le nom de la vue ; pour le terminal, un onglet par terminal (**×** au survol le ferme) et
   **+** pour en ouvrir un autre. **Ctrl+Shift+J** affiche ou masque le panneau.
 - **La barre du haut**, comme dans Zed : la barre des onglets continue au-dessus de la barre latérale.
-  À gauche, le **F** (les menus Fichier, Édition, Git…, comme le ☰ de Zed), le **numéro de version**
-  (un clic cherche une mise à jour) et, quand il y en a une, le bouton rond **⬆** de la mise à jour
-  (**⟳** une fois installée : redémarrer). Le nom du projet est juste au-dessus de l'arborescence (un
-  clic : changer de projet ; clic droit : nouveau fichier, nouveau dossier, rafraîchir, tout
-  replier…). Ensuite, **les
-  vues en onglets d'icône** : **Préférences** (clic droit : Langages, Extensions), **Claude**,
-  **Git**, **Pull requests** et **Recherche** dans les fichiers (un clic montre la vue à sa place,
-  sans onglet de plus ; un autre revient à l'onglet d'avant) ; puis les onglets des fichiers, et **+**
-  pour un nouveau fichier. Les fichiers ont l'icône de leur type (Material Icon Theme). Au bout, les boutons de
+  À gauche, le **F** (les menus Fichier, Édition, Git…, comme le ☰ de Zed ; en bas du menu, le
+  numéro de version : un clic cherche une mise à jour), quand il y en a une le bouton rond **⬆** de la
+  mise à jour (**⟳** une fois installée : redémarrer), puis le **nom du projet ▾** (un clic : changer
+  de projet ; clic droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…). Au-dessus
+  de l'éditeur : **+** pour un nouveau fichier (et ‹ › quand les onglets ne tiennent plus), les
+  onglets des fichiers, puis à droite **les vues en onglets d'icône** : **Préférences** (clic droit :
+  Langages, Extensions), **Claude**, **Git**, **Pull requests** et **Recherche** dans les fichiers
+  (un clic montre la vue à sa place, sans onglet de plus ; un autre revient à l'onglet d'avant).
+  Les fichiers ont l'icône de leur type (Material Icon Theme). Au bout, les boutons de
   la fenêtre (réduire, agrandir, fermer) sous Windows et Linux, ronds à gauche sous macOS, aucun sous
   un gestionnaire de fenêtres en mosaïque (Hyprland, Sway…). Glisser la barre déplace la fenêtre.
 - **La barre d'état ne montre que ce qui se passe**, à gauche : la branche (**↑** commits à
@@ -996,8 +996,8 @@ palette douce), et d'après les thèmes les plus utilisés de VS Code et Zed : F
 Dracula, GitHub Light, Catppuccin Mocha et Latte, Tokyo Night, Gruvbox Dark et Light, Nord, Solarized Dark et Light, GitHub Dark, One Light, Rosé Pine, Ayu Dark, Night Owl, Everforest Dark, Kanagawa), couleur d'accentuation,
 **texte adouci** (texte moins « gras », utile sur les thèmes clairs), polices de l'éditeur et
 de l'interface, minimap, fil d'Ariane. Les menus sont sous le **F** en haut à gauche (comme dans Zed,
-sans barre de menus), et leurs commandes dans la palette, **Ctrl+Shift+P**. L'icône de dossier devant
-le nom du projet ouvre la liste des projets.
+sans barre de menus), et leurs commandes dans la palette, **Ctrl+Shift+P**. Le nom du projet, à côté
+du F, ouvre la liste des projets.
 
 Repris de Zed, dans **Apparence → Curseur et marge / Défilement** : forme du curseur (barre, bloc,
 souligné), curseur clignotant, ligne du curseur surlignée, **occurrences de la sélection** (les

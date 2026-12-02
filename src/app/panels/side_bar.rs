@@ -64,9 +64,18 @@ impl App {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
                     ui.horizontal_centered(|ui| {
                         self.menu_logo(ui);
-                        self.version_and_update(ui);
+                        self.update_badge(ui);
+                        // the project, as in Zed: a click switches, a right click: new file, refresh…
+                        if let Some(tree) = self.tree.as_mut() {
+                            ui.add_space(2.0);
+                            if let Some(a) = sidebar::header(ui, tree, &projects) {
+                                tree_action = Some(a);
+                            }
+                        }
                     });
                 });
+                // the line between the sidebar and the editor goes on here (this bar is drawn over it)
+                ui.painter().vline(edge.right() - 0.5, bar.y_range(), egui::Stroke::new(1.0_f32, tc.border));
             });
             let card = egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 4, top: 4, bottom: 4 });
             card.show(ui, |ui| {
@@ -77,15 +86,6 @@ impl App {
             // only the tree: the views are reached from the status bar, the bottom panel's ▾ and the palette
             match self.tree.as_mut() {
                 Some(tree) => {
-                    // the name of the project above the tree, staying there while it scrolls
-                    let (row, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), Sense::hover());
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(row.shrink2(egui::vec2(6.0, 0.0))), |ui| {
-                        ui.horizontal_centered(|ui| {
-                            if let Some(a) = sidebar::header(ui, tree, &projects) {
-                                tree_action = Some(a);
-                            }
-                        });
-                    });
                     let active = self.docs.get(self.active).and_then(|d| d.path.clone());
                     let empty = HashMap::new();
                     let info = if self.settings.tree_git_info { &self.repo_info } else { &empty };

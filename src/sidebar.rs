@@ -348,8 +348,13 @@ pub fn fit_width(ctx: &egui::Context, root: &Node) -> f32 {
 }
 
 /// The name of the folder, in capitals: a click shows the projects to switch to.
-fn folder_name(root: &Node) -> RichText {
-    RichText::new(root.name.to_uppercase()).size(11.5).strong().extra_letter_spacing(1.6)
+/// The name of the project, beside the F at the top left, with ▾: a click opens the list of projects.
+fn folder_name(ui: &Ui, root: &Node) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let color = ui.visuals().strong_text_color();
+    RichText::new(&root.name).size(13.0).strong().color(color).append_to(&mut job, ui.style(), egui::FontSelection::Default, egui::Align::Center);
+    RichText::new("  ▾").size(11.0).color(ui.visuals().weak_text_color()).append_to(&mut job, ui.style(), egui::FontSelection::Default, egui::Align::Center);
+    job
 }
 
 /// `scroll_to`: entry to bring into view (cleared once shown); `projects`: (name, folder) offered
@@ -448,7 +453,8 @@ pub fn header(ui: &mut Ui, root: &mut Node, projects: &[(String, PathBuf)]) -> O
     let r = ui
         .scope(|ui| {
             ui.set_max_width(ui.available_width().max(20.0));
-            ui.add(egui::Label::new(folder_name(root)).sense(Sense::click()).truncate())
+            let name = folder_name(ui, root);
+            ui.add(egui::Label::new(name).sense(Sense::click()).truncate())
         })
         .inner;
     let r = r.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(t!("Changer de projet (Ctrl+Alt+P) · clic droit : nouveau fichier, nouveau dossier, rafraîchir…", "Switch project (Ctrl+Alt+P) · right click: new file, new folder, refresh…"));

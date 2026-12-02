@@ -10,7 +10,7 @@ impl App {
         let tc = self.hl.tab_colors();
         let (mut activate, mut close) = (None, None);
         let (mut drag_start, mut menu_act) = (None, None);
-        // « + » (a new text tab) on the right of the strip
+        // « + » (a new text tab) at the left of the strip
         let mut new_text = false;
         let is_split = self.is_split();
         let mut counts = [0usize; 2];
@@ -21,7 +21,7 @@ impl App {
         let mut shown_rect = None;
         let mut strip = (egui::Rect::NOTHING, Vec::new());
         let panel_id = egui::Id::unique("tabs").with(pane);
-        // the views as tabs of their icon, at the start of the first strip: a click shows the view
+        // the views as tabs of their icon, at the end of the first strip: a click shows the view
         // (its tab), a click on the one shown goes back to the tab before it
         let first = pane.is_none_or(|p| p == 0);
         let icon_tabs = if first { self.icon_tabs() } else { Vec::new() };
@@ -47,24 +47,28 @@ impl App {
                 }
             }
             // the F of the menus (the sidebar hidden: it is on top of it otherwise) and the icon tabs
-            if logo_here || !icon_tabs.is_empty() {
-                // the F with the version and the update beside it
-                let logo_w = if logo_here { 34.0 + 52.0 + if self.upd.found.is_some() { 22.0 } else { 0.0 } } else { 0.0 };
-                let w = logo_w + icon_tabs.len() as f32 * 38.0 + 4.0;
-                let r = egui::Rect::from_min_max(scroll.min, egui::pos2(scroll.min.x + w, scroll.max.y));
-                scroll.min.x += w;
+            // the F of the menus at the left (the sidebar hidden: it is on top of it otherwise),
+            // with the update beside it when there is one
+            if logo_here {
+                let logo_w = 34.0 + if self.upd.found.is_some() { 22.0 } else { 0.0 };
+                let r = egui::Rect::from_min_max(scroll.min, egui::pos2(scroll.min.x + logo_w, scroll.max.y));
+                scroll.min.x += logo_w;
+                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.add_space(6.0);
+                        self.menu_logo(ui);
+                        self.update_badge(ui);
+                    });
+                });
+            }
+            // the views as tabs of their icon, at the right of the strip
+            if !icon_tabs.is_empty() {
+                let w = icon_tabs.len() as f32 * 38.0;
+                let r = egui::Rect::from_min_max(egui::pos2(scroll.max.x - w, scroll.min.y), scroll.max);
+                scroll.max.x -= w;
                 ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
-                        if logo_here {
-                            ui.add_space(6.0);
-                            ui.allocate_ui_with_layout(egui::vec2(logo_w - 8.0, TAB_STRIP_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                ui.set_min_size(egui::vec2(logo_w - 8.0, TAB_STRIP_H));
-                                self.menu_logo(ui);
-                                self.version_and_update(ui);
-                            });
-                            ui.add_space(2.0);
-                        }
                         for (k, t) in icon_tabs.iter().enumerate() {
                             let r = crate::app::icon_tab(ui, t.icon, t.shown, k == 0, t.color, &tc).on_hover_text(&t.tip);
                             // Claude in the sandbox: a small green shield on its icon
@@ -103,18 +107,17 @@ impl App {
                     });
                 });
             }
-            // too many tabs for the strip: ‹ › on the right, and the list of all of them in the ▾ menu
+            // too many tabs for the strip: ‹ › at the left, and the list of all of them in the ▾ menu
             let (over_id, offset_id) = (panel_id.with("over"), panel_id.with("offset"));
             let over = ui.ctx().data(|d| d.get_temp::<bool>(over_id)).unwrap_or(false);
             let (offset, width) = ui.ctx().data(|d| d.get_temp::<(f32, f32)>(offset_id)).unwrap_or((0.0, 0.0));
-            // always on the right: + for a new text tab
+            // always at the left: + for a new text tab, then ‹ › when the tabs do not fit
             const NEW_W: f32 = 32.0;
-            let new_rect = egui::Rect::from_min_max(egui::pos2(scroll.max.x - NEW_W, bar.min.y), egui::pos2(scroll.max.x, bar.max.y));
-            scroll.max.x -= NEW_W;
+            let new_rect = egui::Rect::from_min_max(egui::pos2(scroll.min.x, bar.min.y), egui::pos2(scroll.min.x + NEW_W, bar.max.y));
+            scroll.min.x += NEW_W;
             ui.scope_builder(egui::UiBuilder::new().max_rect(new_rect), |ui| {
                 ui.horizontal_centered(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    ui.add_space(4.0);
+                    ui.add_space(5.0);
                     let plus = ui.add(egui::Button::new(egui::RichText::new("+").size(17.0)).frame(false).min_size(egui::vec2(22.0, 22.0)));
                     if plus.on_hover_text(t!("Nouvel onglet texte vide (Ctrl+N)", "New empty text tab (Ctrl+N)")).clicked() {
                         new_text = true;
@@ -123,8 +126,8 @@ impl App {
             });
             const ARROWS_W: f32 = 50.0;
             let arrows = over.then(|| {
-                let r = egui::Rect::from_min_max(egui::pos2(scroll.max.x - ARROWS_W, bar.min.y), egui::pos2(scroll.max.x, bar.max.y));
-                scroll.max.x -= ARROWS_W;
+                let r = egui::Rect::from_min_max(egui::pos2(scroll.min.x, bar.min.y), egui::pos2(scroll.min.x + ARROWS_W, bar.max.y));
+                scroll.min.x += ARROWS_W;
                 r
             });
             let mut goto: Option<f32> = None;
@@ -303,7 +306,7 @@ impl App {
 }
 
 /// A view as a tab of its icon.
-struct IconTab {
+pub(in crate::app) struct IconTab {
     icon: icons::ViewIcon,
     /// Its tab (None: a view of the bottom panel).
     view: Option<crate::document::View>,
@@ -328,7 +331,7 @@ enum IconAct {
 impl App {
     /// The icon tabs: the preferences, Claude, Git, the pull requests (their tab), those turned on
     /// (the views of the bottom panel are at the right of the status bar).
-    fn icon_tabs(&self) -> Vec<IconTab> {
+    pub(in crate::app) fn icon_tabs(&self) -> Vec<IconTab> {
         use crate::document::View;
         use crate::features::{on, Feature};
         let tc = self.hl.tab_colors();

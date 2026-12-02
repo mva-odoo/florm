@@ -31,7 +31,7 @@ terminal…) have none: they keep the whole height.
 
 Two open files of the same name: their folder shows in grey after the title (`input.rs …/app`). A file with errors shows how many in red (`9+` beyond nine).
 
-On the right of the tab strip: **+** opens an empty text tab (Ctrl+N), **▾** a view in a tab, each with its icon: Search, Claude, Git, Pull requests (GitHub), then Terminal, Preferences and Welcome. A title too long (a conversation, a pull request) is cut with “…”, whole on hover. When the tabs no longer fit in the strip, ‹ › scroll them and the same **▾** lists all the open tabs at the top.
+On the left of the tab strip: **+** opens an empty text tab (Ctrl+N); on the right, **▾** opens a view in a tab, each with its icon: Search, Claude, Git, Pull requests (GitHub), then Terminal, Preferences and Welcome. A title too long (a conversation, a pull request) is cut with “…”, whole on hover. When the tabs no longer fit in the strip, ‹ › scroll them and the same **▾** lists all the open tabs at the top.
 
 On restart (or back to a project), everything comes back as you left it: the tabs and the views,
 the cursor position, the split editor with its tabs on each side, the open bottom panel and the
@@ -85,8 +85,8 @@ sidebar shown or not.
 
 ## Sidebar
 
-- At the top: the name of the project (a click to switch project) and four small buttons, new
-  file, new folder, **fold everything** and ⟳ refresh.
+- At the top left, beside the **F**: the name of the project **▾** (a click to switch project; right
+  click: new file, new folder, **fold everything** and ⟳ refresh).
 - **Ctrl+Shift+E** (or a click on a file): the keyboard goes to the tree. **↑ ↓** to move,
   **→** opens a folder, **←** closes it (or goes up to the parent folder), **Space** shows the
   file keeping the keyboard in the tree, **Enter** opens it and goes to the editor, **F2**
@@ -120,13 +120,14 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   name of the view; for the terminal, one tab per terminal (**×** on hover closes it) and **+** for
   another one. **Ctrl+Shift+J** shows or hides the panel.
 - **The bar at the top**, as in Zed: the tab strip goes on over the sidebar. On the left, the **F**
-  (the menus File, Edit, Git…, as Zed's ☰), the **version number** (a click looks for an update) and,
-  when there is one, the round **⬆** button of the update (**⟳** once installed: restart). The name
-  of the project is right above the tree (a click: switch project; right click: new file, new
-  folder, refresh, fold everything…). Then **the views as icon tabs**: **Preferences** (right click:
-  Languages, Extensions), **Claude**, **Git**, **Pull requests** and **Search** in files (a click
-  shows the view in place, without one more tab; another one goes back to the tab before); then the
-  tabs of the files, and **+** for a new file. The files have the icon of their type (Material Icon
+  (the menus File, Edit, Git…, as Zed's ☰; at the end of the menu, the version number: a click looks
+  for an update), when there is one the round **⬆** button of the update (**⟳** once installed:
+  restart), then the **name of the project ▾** (a click: switch project; right click: new file, new
+  folder, refresh, fold everything…). Above the editor: **+** for a new file (and ‹ › when the tabs
+  no longer fit), the tabs of the files, then on the right **the views as icon tabs**: **Preferences**
+  (right click: Languages, Extensions), **Claude**, **Git**, **Pull requests** and **Search** in files
+  (a click shows the view in place, without one more tab; another one goes back to the tab before).
+  The files have the icon of their type (Material Icon
   Theme). At its end, the window's buttons (minimize, maximize, close) on Windows and
   Linux, round ones on the left on macOS, none under a tiling window manager (Hyprland, Sway…).
   Dragging the bar moves the window.
@@ -962,8 +963,8 @@ soft palette), and after the most used themes of VS Code and Zed: Florm Monokai,
 GitHub Light, Catppuccin Mocha and Latte, Tokyo Night, Gruvbox Dark and Light, Nord, Solarized Dark and Light, GitHub Dark, One Light, Rosé Pine, Ayu Dark, Night Owl, Everforest Dark, Kanagawa),
 accent color, **softened text** (less “bold” text, useful on light themes), fonts of the editor
 and of the interface, minimap, breadcrumbs. The menus are under the **F** at the top left (as in Zed,
-without a menu bar), and their commands in the palette, **Ctrl+Shift+P**. The folder icon before the
-project's name opens the list of projects.
+without a menu bar), and their commands in the palette, **Ctrl+Shift+P**. The project's name, beside
+the F, opens the list of projects.
 
 Taken from Zed, in **Appearance → Cursor and gutter / Scrolling**: cursor shape (bar, block,
 underline), blinking cursor, current line highlight, **selection occurrences** (the other places of

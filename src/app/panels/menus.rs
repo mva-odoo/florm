@@ -9,7 +9,18 @@ impl App {
         let mut picked = Vec::new();
         let km = &self.keymap;
         let b = egui::Button::new("").frame(false).min_size(egui::vec2(22.0, 22.0));
-        let r = egui::containers::menu::MenuButton::from_button(b).ui(ui, |ui| menus(ui, km, &mut picked)).0;
+        let r = egui::containers::menu::MenuButton::from_button(b)
+            .ui(ui, |ui| {
+                menus(ui, km, &mut picked);
+                // the version, quiet, at the end: a click looks for an update
+                ui.separator();
+                let label = tf!("Florm {} · rechercher une mise à jour", "Florm {} · check for an update", crate::update::current());
+                if ui.add(egui::Button::new(RichText::new(label).small().weak())).clicked() {
+                    picked.push(Cmd::CheckUpdate);
+                    ui.close();
+                }
+            })
+            .0;
         let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("Menus (Fichier, Édition, Git…)", "Menus (File, Edit, Git…)"));
         if r.hovered() {
             ui.painter().rect_filled(r.rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
