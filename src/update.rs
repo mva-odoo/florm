@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 const RELEASES: &str = "https://api.github.com/repos/mva-odoo/florm/releases?per_page=20";
+/// The newest release, asked too: GitHub's list can lag behind it by half an hour and more (a
+/// release just published said « up to date »).
+const LATEST: &str = "https://api.github.com/repos/mva-odoo/florm/releases/latest";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Update {
@@ -50,20 +53,29 @@ pub fn current() -> &'static str {
 
 /// The newest release if it is newer than this Florm, else `None`.
 pub fn check() -> Result<Option<Update>, String> {
+    let mut releases: Vec<Release> = serde_json::from_slice(&ask(RELEASES)?).map_err(|e| tf!("Réponse de GitHub illisible : {e}", "Unreadable answer from GitHub: {e}"))?;
+    // not there (no release yet, GitHub busy): the list alone
+    if let Some(latest) = ask(LATEST).ok().and_then(|b| serde_json::from_slice::<Release>(&b).ok()) {
+        releases.push(latest);
+    }
+    let mut u = newest(releases, current(), &file_kind());
+    if let Some(u) = u.as_mut() {
+        u.news = news(current(), &u.version);
+    }
+    Ok(u)
+}
+
+/// The answer of GitHub's API at `url`.
+fn ask(url: &str) -> Result<Vec<u8>, String> {
     let out = crate::os::command("curl")
-        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "20", "-H", "Accept: application/vnd.github+json", RELEASES])
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "20", "-H", "Accept: application/vnd.github+json", url])
         .stdin(Stdio::null())
         .output()
         .map_err(|_| t!("curl est introuvable : impossible de chercher une mise à jour", "curl was not found: cannot check for an update").to_string())?;
     if !out.status.success() {
         return Err(tf!("Recherche de mise à jour impossible : {}", "Cannot check for an update: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
-    let releases: Vec<Release> = serde_json::from_slice(&out.stdout).map_err(|e| tf!("Réponse de GitHub illisible : {e}", "Unreadable answer from GitHub: {e}"))?;
-    let mut u = newest(releases, current(), &file_kind());
-    if let Some(u) = u.as_mut() {
-        u.news = news(current(), &u.version);
-    }
-    Ok(u)
+    Ok(out.stdout)
 }
 
 /// The subjects of the commits between version `from` and `to` (see `news_of`); empty when
@@ -381,6 +393,14 @@ mod tests {
         assert_eq!(u.version, "0.2.1");
         assert_eq!(u.file, Some(("florm_0.2.1_amd64.deb".into(), "https://dl/florm_0.2.1_amd64.deb".into())));
         assert_eq!(newest(vec![rel("v0.1.0", false, &[])], "0.1.0", ".deb"), None);
+    }
+
+    /// The list of GitHub lags behind its newest release: the one of `releases/latest` counts too.
+    #[test]
+    fn the_newest_release_even_when_the_list_lags() {
+        let latest: Release = serde_json::from_str(r#"{"tag_name": "v1.116.0", "html_url": "https://p", "draft": false, "assets": []}"#).unwrap();
+        let releases = vec![rel("v1.115.0", false, &[]), rel("v1.114.0", false, &[]), latest];
+        assert_eq!(newest(releases, "1.115.0", ".deb").map(|u| u.version), Some("1.116.0".into()));
     }
 
     #[test]
