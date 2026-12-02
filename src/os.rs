@@ -3,6 +3,12 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// A folder to run a helper from that no project controls (the user's home): Python looks for
+/// modules in the folder it runs in first, a login shell runs the hooks of its folder.
+pub fn safe_dir() -> PathBuf {
+    Some(crate::config::home()).filter(|h| h.is_absolute() && h.is_dir()).unwrap_or_else(std::env::temp_dir)
+}
+
 /// `Command::new` that does not open a console window on Windows (Florm is a GUI program:
 /// without this, every git or linter call would flash a black window).
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
@@ -610,6 +616,7 @@ fn login_shell_path() -> Option<String> {
     let script = format!("printf '{MARK}%s{MARK}' \"$PATH\"");
     let mut child = Command::new(shell)
         .args(["-l", "-i", "-c", &script])
+        .current_dir(safe_dir())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

@@ -812,6 +812,7 @@ pub fn install_python_tool(name: &str) -> Result<String, String> {
         .args(["-m", "pip", "install", "--upgrade", "--quiet", "--target"])
         .arg(&dir)
         .arg(name)
+        .current_dir(crate::os::safe_dir())
         .stdin(Stdio::null())
         .output()
         .map_err(|e| tf!("pip introuvable : {e}", "pip not found: {e}"))?;

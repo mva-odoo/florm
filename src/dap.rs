@@ -149,7 +149,7 @@ pub struct AdapterSpec {
 
 fn python_has_debugpy(python: &str, pythonpath: Option<&Path>) -> bool {
     let mut c = crate::os::command(python);
-    c.args(["-c", "import debugpy"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    c.args(["-c", "import debugpy"]).current_dir(crate::os::safe_dir()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     if let Some(p) = pythonpath {
         c.env("PYTHONPATH", p);
     }

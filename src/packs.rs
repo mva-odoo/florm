@@ -269,7 +269,16 @@ pub fn installed(t: &Tool) -> bool {
     }
     if !t.module.is_empty() {
         return module_installed(&t.module)
-            || crate::os::command(crate::lint::python()).args(["-c", &format!("import {}", t.module)]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+            || crate::os::command(crate::lint::python())
+                .args(["-c", &format!("import {}", t.module)])
+                // Python imports from its folder first: not the one Florm was started in (a
+                // project's `debugpy.py` would run)
+                .current_dir(crate::os::safe_dir())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
     }
     crate::lsp::in_path(&t.bin).is_some()
 }
@@ -323,7 +332,7 @@ fn ensure_venv(log: &mut String) -> Result<PathBuf, String> {
     let _ = std::fs::create_dir_all(tools_root());
     let py = crate::runtimes::python()?;
     let mut c = crate::os::command(&py);
-    c.args(["-m", "venv"]).arg(py_venv());
+    c.args(["-m", "venv"]).arg(py_venv()).current_dir(crate::os::safe_dir());
     run(c, &format!("{py} -m venv {}", py_venv().display()), log)?;
     py_venv_python().ok_or_else(|| crate::t!("l'environnement virtuel n'a pas de Python", "the virtual environment has no Python").to_string())
 }
@@ -347,7 +356,7 @@ pub fn install(tools: &[Tool]) -> Result<String, String> {
         let r = match ensure_venv(&mut log) {
             Ok(py) => {
                 let mut c = crate::os::command(py.to_str().unwrap_or("python"));
-                c.args(["-m", "pip", "install", "--upgrade", "--quiet", "--disable-pip-version-check"]).args(&pip);
+                c.args(["-m", "pip", "install", "--upgrade", "--quiet", "--disable-pip-version-check"]).args(&pip).current_dir(crate::os::safe_dir());
                 run(c, &format!("pip install {}", pip.join(" ")), &mut log)
             }
             // no venv module (Debian without python3-venv): in the old tools folder

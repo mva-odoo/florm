@@ -47,6 +47,9 @@ fn read() {
         let Some(shell) = std::env::var_os("SHELL") else { return };
         let Ok(mut child) = std::process::Command::new(&shell)
             .args(["-l", "-i", "-c", &format!("echo {MARK}; env")])
+            // from the home folder: not the project Florm was started in (direnv, mise… would
+            // give the PATH of that project to every tool)
+            .current_dir(crate::os::safe_dir())
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
