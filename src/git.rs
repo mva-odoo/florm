@@ -859,19 +859,50 @@ pub fn ago(t: i64) -> String {
     }
 }
 
+/// (owner, name) of a GitHub remote: https or ssh, with a user or a port
+/// (`https://me@github.com/o/r`, `ssh://git@ssh.github.com:443/o/r.git`), and the ssh host aliases
+/// made for several accounts (`git@github-work:o/r`, `git@github.com-perso:o/r`).
 pub fn parse_github(url: &str) -> Option<(String, String)> {
-    let rest = ["git@github.com:", "https://github.com/", "http://github.com/", "ssh://git@github.com/"]
-        .iter()
-        .find_map(|p| url.strip_prefix(p))?;
-    let rest = rest.trim_end_matches('/').trim_end_matches(".git");
-    let (o, r) = rest.split_once('/')?;
-    Some((o.to_string(), r.to_string()))
+    let url = url.trim();
+    let (host, path) = match url.split_once("://") {
+        Some((_, rest)) => rest.split_once('/')?,
+        // scp-like: [user@]host:path
+        None => url.split_once(':')?,
+    };
+    let host = host.rsplit('@').next()?.split(':').next()?.to_lowercase();
+    if !(host == "github.com" || host.ends_with(".github.com") || host.starts_with("github")) {
+        return None;
+    }
+    let path = path.trim_start_matches('/').trim_end_matches('/').trim_end_matches(".git");
+    let (o, r) = path.split_once('/')?;
+    (!o.is_empty() && !r.is_empty() && !r.contains('/')).then(|| (o.to_string(), r.to_string()))
 }
 
 
 #[cfg(test)]
 mod status_tests {
     use super::*;
+
+    #[test]
+    fn github_remotes_of_every_shape() {
+        let o = |u: &str| parse_github(u);
+        let want = Some(("odoo".to_string(), "odoo".to_string()));
+        for u in [
+            "git@github.com:odoo/odoo.git",
+            "https://github.com/odoo/odoo",
+            "https://github.com/odoo/odoo.git/",
+            "ssh://git@github.com/odoo/odoo.git",
+            "https://me@github.com/odoo/odoo.git",
+            "ssh://git@ssh.github.com:443/odoo/odoo.git",
+            "git@github-work:odoo/odoo.git",
+            "git@github.com-perso:odoo/odoo",
+        ] {
+            assert_eq!(o(u), want, "{u}");
+        }
+        for u in ["git@gitlab.com:odoo/odoo.git", "https://example.com/odoo/odoo", "/home/me/repo", "git@github.com:odoo", "https://github.com/odoo/odoo/tree/x"] {
+            assert_eq!(o(u), None, "{u}");
+        }
+    }
 
     /// The blame of every line of a real repository, with a line not committed yet.
     #[test]
