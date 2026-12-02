@@ -51,7 +51,7 @@ pub fn current() -> &'static str {
 /// The newest release if it is newer than this Florm, else `None`.
 pub fn check() -> Result<Option<Update>, String> {
     let out = crate::os::command("curl")
-        .args(["-fsSL", "--max-time", "20", "-H", "Accept: application/vnd.github+json", RELEASES])
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "20", "-H", "Accept: application/vnd.github+json", RELEASES])
         .stdin(Stdio::null())
         .output()
         .map_err(|_| t!("curl est introuvable : impossible de chercher une mise à jour", "curl was not found: cannot check for an update").to_string())?;
@@ -70,7 +70,7 @@ pub fn check() -> Result<Option<Update>, String> {
 /// GitHub cannot be asked (the update is shown all the same).
 fn news(from: &str, to: &str) -> Vec<String> {
     let url = format!("https://api.github.com/repos/mva-odoo/florm/compare/v{from}...v{to}");
-    let out = crate::os::command("curl").args(["-fsSL", "--max-time", "15", "-H", "Accept: application/vnd.github+json", &url]).stdin(Stdio::null()).output();
+    let out = crate::os::command("curl").args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "15", "-H", "Accept: application/vnd.github+json", &url]).stdin(Stdio::null()).output();
     match out {
         Ok(o) if o.status.success() => news_of(&o.stdout),
         _ => Vec::new(),
@@ -299,7 +299,7 @@ fn expected_sum(sums: &str, name: &str) -> Option<String> {
 }
 
 fn curl(url: &str, to: &Path) -> Result<(), String> {
-    run(crate::os::command("curl").args(["-fsSL", "--max-time", "600", "-o"]).arg(to).arg(url), "curl")
+    run(crate::os::command("curl").args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "600", "-o"]).arg(to).arg(url), "curl")
 }
 
 fn run(c: &mut std::process::Command, what: &str) -> Result<(), String> {

@@ -15,7 +15,7 @@ pub fn fetch(package: &str, version: &str, dir: &Path, max_secs: u32) -> Result<
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let file = dir.join("package.tgz");
     let out = crate::os::command("curl")
-        .args(["-fsSL", "--max-time", &max_secs.to_string(), "-o"])
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", &max_secs.to_string(), "-o"])
         .arg(&file)
         .arg(&tarball)
         .stdin(Stdio::null())
@@ -42,7 +42,7 @@ pub fn fetch(package: &str, version: &str, dir: &Path, max_secs: u32) -> Result<
 
 fn curl_text(url: &str) -> Result<String, String> {
     let out = crate::os::command("curl")
-        .args(["-fsSL", "--max-time", "30", url])
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "30", url])
         .stdin(Stdio::null())
         .output()
         .map_err(|_| crate::t!("curl est introuvable", "curl was not found").to_string())?;

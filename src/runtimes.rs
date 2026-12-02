@@ -144,7 +144,7 @@ pub fn download_checked(url: &str, to: &Path, sha256: &str) -> Result<(), String
         std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
     }
     let out = crate::os::command("curl")
-        .args(["-fsSL", "--retry", "2", "--max-time", "900", "-o"])
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "2", "--max-time", "900", "-o"])
         .arg(to)
         .arg(url)
         .stdin(Stdio::null())
@@ -153,6 +153,11 @@ pub fn download_checked(url: &str, to: &Path, sha256: &str) -> Result<(), String
     if !out.status.success() {
         return Err(crate::tf!("Téléchargement de {url} impossible : {}", "Cannot download {url}: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
+    check_sum(url, to, sha256)
+}
+
+/// The file `to` downloaded from `url` has the sum `sha256`; else it is removed.
+fn check_sum(url: &str, to: &Path, sha256: &str) -> Result<(), String> {
     let bytes = std::fs::read(to).map_err(|e| e.to_string())?;
     let actual = format!("{:x}", Sha256::digest(&bytes));
     if !actual.eq_ignore_ascii_case(sha256.trim()) {
@@ -310,7 +315,7 @@ fn find_bin(dir: &Path, bin: &str) -> Option<PathBuf> {
 pub fn install_github(repo: &str, asset: &str, bin: &str) -> Result<(), String> {
     let api = format!("https://api.github.com/repos/{repo}/releases/latest");
     let out = crate::os::command("curl")
-        .args(["-fsSL", "--max-time", "30", "-H", "Accept: application/vnd.github+json", &api])
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "30", "-H", "Accept: application/vnd.github+json", &api])
         .stdin(Stdio::null())
         .output()
         .map_err(|_| crate::t!("curl est introuvable", "curl was not found").to_string())?;
@@ -374,16 +379,18 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("florm_rt_sum_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let src = dir.join("a.txt");
-        std::fs::write(&src, "hello").unwrap();
-        let url = format!("file://{}", src.display());
         let good = format!("{:x}", Sha256::digest(b"hello"));
-        if crate::lsp::in_path("curl").is_none() {
-            return;
+        for f in ["b", "c"] {
+            std::fs::write(dir.join(f), "hello").unwrap();
         }
-        assert!(download_checked(&url, &dir.join("b"), &good).is_ok());
-        assert!(download_checked(&url, &dir.join("c"), &"0".repeat(64)).is_err());
+        assert!(check_sum("x", &dir.join("b"), &good).is_ok());
+        assert!(check_sum("x", &dir.join("c"), &"0".repeat(64)).is_err());
         assert!(!dir.join("c").exists());
+        // https only: a file:// (or a redirection to http) is not downloaded
+        if crate::lsp::in_path("curl").is_some() {
+            let src = dir.join("b");
+            assert!(download_checked(&format!("file://{}", src.display()), &dir.join("d"), &good).is_err());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
