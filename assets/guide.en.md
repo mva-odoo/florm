@@ -447,7 +447,7 @@ Problems are underlined in the code and listed in **Problems** (bottom panel):
   language they know (TypeScript, Rust, Go, C…). **Format the file** (Ctrl+Alt+F, palette) goes
   through `ruff` for Python; in a web project that uses **Biome** or **Prettier** (their
   configuration file, or the tool in `node_modules`), through them, with the project's
-  configuration; else through the language server. Nothing is formatted by a tool the project did
+  configuration (in a trusted folder only: Prettier runs the project's JavaScript); else through the language server. Nothing is formatted by a tool the project did
   not choose. To format on every save: Preferences → Editor (or per language).
 - **XML and JSON**: a badly formed file (unclosed or badly nested tag, missing quote), live.
 - **The other languages**, while typing, with their linter when it is installed: `shellcheck`

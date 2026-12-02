@@ -122,6 +122,11 @@ impl App {
     pub(super) fn formatter_job(&mut self, idx: usize, then_save: bool) -> bool {
         let Some(d) = self.docs.get(idx) else { return false };
         let Some(path) = d.path.clone() else { return false };
+        // prettier loads the JavaScript of the project (its config, its plugins), and the one of
+        // node_modules/.bin comes from it: only in a trusted folder, as eslint
+        if !self.trusted(&path) {
+            return false;
+        }
         let root = self.repo_for(&path).or_else(|| self.root.clone());
         let Some(f) = crate::formatter::find(&path, root.as_deref()) else { return false };
         let (uid, version, text) = (d.uid, d.version, d.rope.to_string());

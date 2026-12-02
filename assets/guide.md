@@ -465,7 +465,7 @@ Les problèmes sont soulignés dans le code et listés dans **Problèmes** (pann
   tous les langages qu'ils connaissent (TypeScript, Rust, Go, C…). **Formater le fichier**
   (Ctrl+Alt+F, palette) passe par `ruff` pour Python ; dans un projet web qui utilise **Biome** ou
   **Prettier** (leur fichier de configuration, ou l'outil dans `node_modules`), par eux, avec la
-  configuration du projet ; sinon par le serveur de langage. Rien n'est formaté par un outil que le
+  configuration du projet (dans un dossier de confiance seulement : Prettier exécute le JavaScript du projet) ; sinon par le serveur de langage. Rien n'est formaté par un outil que le
   projet n'a pas choisi. Pour formater à chaque enregistrement : Préférences → Éditeur (ou par
   langage).
 - **XML et JSON** : un fichier mal formé (balise non fermée, mal imbriquée, guillemet oublié), en direct.

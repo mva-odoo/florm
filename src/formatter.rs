@@ -56,7 +56,9 @@ pub fn find(path: &Path, root: Option<&Path>) -> Option<Formatter> {
                 return Some(Formatter { name: "prettier", cmd: vec![bin.display().to_string(), "--stdin-filepath".into(), path.display().to_string()], dir: d.to_path_buf() });
             }
         }
-        if root.is_some_and(|r| d == r) {
+        // not above the project (nor above the file's folder without one): a node_modules of a
+        // shared folder (/tmp…) is not anybody's to run
+        if root.is_none_or(|r| d == r || !d.starts_with(r)) {
             break;
         }
         dir = d.parent();
