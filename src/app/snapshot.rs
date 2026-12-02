@@ -150,6 +150,13 @@ fn snapshot() {
             app.term.paste(id, "clear; cat src/app/find.rs | head -12\r");
         }
     }
+    // an update offered (its icon at the left of the preferences), a message of the moment
+    if std::env::var_os("FLORM_SNAPSHOT_UPDATE").is_some() {
+        app.upd.found = Some(crate::update::Update { version: "9.9.9".into(), page: String::new(), file: None, assets: Vec::new(), news: Vec::new() });
+    }
+    if let Ok(m) = std::env::var("FLORM_SNAPSHOT_STATUS") {
+        app.set_status(m);
+    }
     // commands to run before the picture (their ids of `[keys]`), e.g. "claude"
     for id in std::env::var("FLORM_SNAPSHOT_CMDS").unwrap_or_default().split(',').filter(|s| !s.is_empty()) {
         let cmd = crate::commands::by_id(id).unwrap_or_else(|| panic!("unknown command {id}"));
