@@ -235,6 +235,15 @@ impl App {
                 self.git.status = Some(std::sync::Arc::new(st));
             }
         }
+        // the commit done: its message leaves the box (unless another one was typed meanwhile)
+        if label.starts_with("commit") {
+            if let Some(msg) = self.git.committing.take().filter(|_| result.is_ok()) {
+                if self.git.commit_msg == msg {
+                    self.git.commit_msg.clear();
+                }
+                self.git.amend = false;
+            }
+        }
         match result {
             Ok(out) => {
                 // bisect: where it is, or the commit found

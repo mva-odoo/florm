@@ -865,6 +865,9 @@ struct GitUi {
     suggesting: bool,
     error: Option<String>,
     commit_msg: String,
+    /// The message of the commit running: cleared from the box once it is done (a hook that
+    /// refuses it, nothing to commit: it stays, not typed again).
+    committing: Option<String>,
     /// The commit replaces the last one (`--amend`).
     amend: bool,
     busy: usize,

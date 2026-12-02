@@ -69,8 +69,7 @@ impl App {
         }
         args.extend(["-m", &msg]);
         self.git_job(if self.git.amend { "commit --amend" } else { "commit" }, &args);
-        self.git.commit_msg.clear();
-        self.git.amend = false;
+        self.git.committing = Some(self.git.commit_msg.clone());
     }
 
     /// "Modifier le dernier commit": its message in the box, to change; the commit button then
