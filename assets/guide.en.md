@@ -70,7 +70,8 @@ sidebar shown or not.
   yank, `"+p` the clipboard, `"_d` keeping nothing), macros (`qa` … `q`, `@a`, `@@`), marks (`ma`,
   `'a`, `` `a ``, also with an operator: `d'a`) and the visual block (**Ctrl+V**, then `I` / `A` to
   type on all the lines, `c`, `d`, `y`, `r`, `~`, `>`). The mode is shown in the status bar. The
-  shortcuts with Ctrl stay Florm's (Ctrl+S, Ctrl+P…).
+  shortcuts with Ctrl stay Florm's (Ctrl+S, Ctrl+P…), except in normal mode Ctrl+R, Ctrl+D, Ctrl+U,
+  Ctrl+F, Ctrl+B and Ctrl+V, which are Vim's (redo, scroll, visual block).
 - **Semantic highlighting**: the language server colors what the syntax alone cannot tell apart
   (parameters, properties, types, constants, `self`), with the colors of the theme.
 - **Code lenses**: what the server offers on a line (“▶ Run”, “3 implementations”…), in grey at the
@@ -370,7 +371,7 @@ The operations started from Florm put the original version between the two sides
 
 ## Languages: installing the tools
 
-**Preferences → Languages** (right click on the gear of the status bar, Tools menu, or
+**Preferences → Languages** (right click on the gear at the top right, Tools menu, or
 “Languages: install the tools of a language” in the palette) lists
 each language with its tools: language server (LSP), linter, formatter, debugger. ✓: installed;
 ✖: missing.
@@ -439,7 +440,7 @@ linters declared in settings.toml and the trusted folders.
 Problems are underlined in the code and listed in **Problems** (bottom panel):
 
 - **Python**: the first linter installed (`flake8`, else `ruff`, `pyflakes`, `pylint`; Preferences →
-  Lint), while typing. **JavaScript**: `eslint`, on save.
+  Languages → Python), while typing. **JavaScript**: `eslint`, on save.
 - **Language servers** (Preferences → Languages → Language servers): their errors too, for every
   language they know (TypeScript, Rust, Go, C…). **Format the file** (Ctrl+Alt+F, palette) goes
   through `ruff` for Python; in a web project that uses **Biome** or **Prettier** (their
@@ -581,7 +582,7 @@ opens, is saved, closes or is shown. It is a program, in Python or any language,
 some from sources you trust. Without Python on the computer, Florm downloads its own at the first
 command of a Python extension (only once, ~30 MB).
 
-- **Preferences → Extensions** (right click on the gear of the status bar, or Tools menu): the list (a checkbox turns one off), **+ New extension…** makes a
+- **Preferences → Extensions** (right click on the gear at the top right, or Tools menu): the list (a checkbox turns one off), **+ New extension…** makes a
   Python example and opens it, **⟳ Reload** after a change, **📁** the folder.
 - Their commands are in the palette, after ✚. What they write (`print`) and their errors go to
   **Output**.

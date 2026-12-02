@@ -72,7 +72,8 @@ bas ouvert et la barre latérale affichée ou non.
   `@@`), les marques (`ma`, `'a`, `` `a ``, aussi avec un opérateur : `d'a`) et le bloc visuel
   (**Ctrl+V**, puis `I` / `A` pour écrire sur toutes les lignes, `c`, `d`, `y`, `r`, `~`, `>`).
   Le mode est affiché dans la barre d'état. Les raccourcis
-  avec Ctrl restent ceux de Florm (Ctrl+S, Ctrl+P…).
+  avec Ctrl restent ceux de Florm (Ctrl+S, Ctrl+P…), sauf en mode normal Ctrl+R, Ctrl+D, Ctrl+U,
+  Ctrl+F, Ctrl+B et Ctrl+V, qui sont ceux de Vim (rétablir, défiler, bloc visuel).
 - **Coloration sémantique** : le serveur de langage colore ce que la syntaxe seule ne distingue pas
   (paramètres, propriétés, types, constantes, `self`), avec les couleurs du thème.
 - **Actions en bout de ligne (CodeLens)** : ce que le serveur propose sur une ligne (« ▶ Run »,
@@ -384,7 +385,7 @@ Les opérations lancées depuis Florm mettent la version d'origine entre les deu
 
 ## Langages : installer les outils
 
-**Préférences → Langages** (clic droit sur la roue dentée de la barre d'état, menu Outils, ou
+**Préférences → Langages** (clic droit sur la roue dentée en haut à droite, menu Outils, ou
 « Langages : installer les outils d'un langage » dans la palette)
 liste chaque langage avec ses outils : serveur de langage (LSP), linter, formateur, débogueur.
 ✓ : installé ; ✖ : il manque.
@@ -457,7 +458,7 @@ frappe, à l'enregistrement), les linters déclarés dans settings.toml et les d
 Les problèmes sont soulignés dans le code et listés dans **Problèmes** (panneau du bas) :
 
 - **Python** : le premier linter installé (`flake8`, sinon `ruff`, `pyflakes`, `pylint` ; Préférences →
-  Lint), pendant la frappe. **JavaScript** : `eslint`, à l'enregistrement.
+  Langages → Python), pendant la frappe. **JavaScript** : `eslint`, à l'enregistrement.
 - **Serveurs de langage** (Préférences → Langages → Serveurs de langage) : leurs erreurs aussi, pour
   tous les langages qu'ils connaissent (TypeScript, Rust, Go, C…). **Formater le fichier**
   (Ctrl+Alt+F, palette) passe par `ruff` pour Python ; dans un projet web qui utilise **Biome** ou
@@ -602,7 +603,7 @@ quel langage, dans un dossier de `~/.config/florm/extensions/` avec son `extensi
 avec tes droits : n'en installe que de sources sûres. Sans Python sur l'ordinateur, Florm télécharge
 le sien à la première commande d'une extension Python (une seule fois, ~30 Mo).
 
-- **Préférences → Extensions** (clic droit sur la roue dentée de la barre d'état, ou menu Outils) : la liste (une case les coupe), **+ Nouvelle extension…** crée un
+- **Préférences → Extensions** (clic droit sur la roue dentée en haut à droite, ou menu Outils) : la liste (une case les coupe), **+ Nouvelle extension…** crée un
   exemple en Python et l'ouvre, **⟳ Recharger** après un changement, **📁** le dossier.
 - Leurs commandes sont dans la palette, précédées de ✚. Ce qu'elles écrivent (`print`) et leurs
   erreurs vont dans **Sortie**.

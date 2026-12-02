@@ -35,7 +35,6 @@ pub struct Settings {
     pub rulers: Vec<usize>,
     /// Path and enclosing class / function above the editor.
     pub breadcrumbs: bool,
-    /// "Find in files" in an editor tab instead of the bottom panel.
     /// Diffs side by side (old on the left, new on the right) instead of in one column.
     pub diff_side_by_side: bool,
     /// Claude's commands run in the sandbox of Claude Code (bubblewrap on Linux, Seatbelt on macOS).
