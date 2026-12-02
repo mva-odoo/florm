@@ -139,36 +139,16 @@ impl App {
                         ui.label(RichText::new(&g.message).color(col));
                     }
                 }
-                // the message of the moment; a click shows the last ones (one may have gone too fast)
-                if !self.status_log.is_empty() {
-                    let text = match self.status.as_ref().filter(|m| m.shown()) {
-                        Some(m) if m.error => RichText::new(format!("⚠ {}", m.text)).color(err()),
-                        Some(m) => RichText::new(&m.text).weak(),
-                        None => RichText::new("💬").weak(),
-                    };
-                    ui.menu_button(text, |ui| {
-                        ui.visuals_mut().override_text_color = None;
-                        ui.set_max_width(560.0);
-                        ui.label(RichText::new(t!("Derniers messages", "Last messages")).small().weak());
-                        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                            for m in self.status_log.iter().rev() {
-                                let secs = m.at.elapsed().as_secs();
-                                let ago = if secs < 60 { tf!("{secs} s", "{secs} s") } else if secs < 3600 { tf!("{} min", "{} min", secs / 60) } else { tf!("{} h", "{} h", secs / 3600) };
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new(ago).small().weak());
-                                    let text = if m.error { RichText::new(format!("⚠ {}", m.text)).color(err()) } else { RichText::new(&m.text) };
-                                    ui.add(egui::Label::new(text).wrap());
-                                });
-                            }
-                        });
-                    })
-                    .response
-                    .on_hover_text(t!("Derniers messages", "Last messages"));
-                    // the message disappears by itself: a repaint when its time is over
-                    if let Some(m) = self.status.as_ref().filter(|m| m.shown()) {
-                        let left = Duration::from_secs(if m.error { 15 } else { 6 }).saturating_sub(m.at.elapsed());
-                        ctx.request_repaint_after(left);
+                // the message of the moment (a click: the last ones, as the 💬 at the right)
+                if let Some(m) = self.status.as_ref().filter(|m| m.shown()) {
+                    let text = if m.error { RichText::new(format!("⚠ {}", m.text)).color(err()) } else { RichText::new(&m.text).weak() };
+                    let r = ui.add(egui::Label::new(text).truncate().sense(Sense::click())).on_hover_text(t!("Derniers messages", "Last messages"));
+                    if r.clicked() {
+                        egui::Popup::toggle_id(ui.ctx(), messages_popup_id());
                     }
+                    // the message disappears by itself: a repaint when its time is over
+                    let left = Duration::from_secs(if m.error { 15 } else { 6 }).saturating_sub(m.at.elapsed());
+                    ctx.request_repaint_after(left);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // at the right end, the views of the bottom panel as tabs of their icon:
@@ -177,44 +157,42 @@ impl App {
                     // everything else on the left, after the position and the message: Claude, the
                     // file's details (not the branch: it followed Florm's repository, not the tab shown)
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        // the rest of the file's details and the language server in a menu
+                        // the file's syntax and indentation, in plain sight (a ⋯ menu hid them): a click
+                        // on the syntax picks another one, on the indentation switches spaces / tabs
                         let mut pending = Vec::new();
-                        let lsp_line = self.lsp_status_line();
-                        ui.menu_button("⋯", |ui| {
-                            ui.visuals_mut().override_text_color = None;
-                            if let Some(d) = self.docs.get(self.active) {
-                                if ui.button(tf!("Syntaxe : {}…", "Syntax: {}…", d.syntax)).clicked() {
-                                    pending.push(Cmd::SetSyntax);
-                                    ui.close();
-                                }
-                                let ind = if d.use_spaces { tf!("Espaces : {}", "Spaces: {}", d.tab_size) } else { tf!("Tabulations : {}", "Tabs: {}", d.tab_size) };
-                                if ui.button(tf!("Indentation : {ind}", "Indentation: {ind}")).on_hover_text(t!("Clic : passer aux espaces / aux tabulations", "Click: switch to spaces / tabs")).clicked() {
-                                    toggle_spaces = true;
-                                    ui.close();
-                                }
-                                ui.label(tf!("Fin de ligne : {}", "Line ending: {}", if d.crlf { "CRLF (Windows)" } else { "LF" }));
-                                ui.label(tf!("Encodage : {}", "Encoding: {}", d.encoding.label()));
+                        if let Some(d) = self.docs.get(self.active).filter(|d| d.view == crate::document::View::Text) {
+                            let flat = |ui: &mut egui::Ui, text: String, tip: &str| ui.add(egui::Button::new(text).frame(false)).on_hover_text(tip);
+                            if flat(ui, d.syntax.clone(), t!("Syntaxe du fichier · clic : en choisir une autre", "Syntax of the file · click: choose another one")).clicked() {
+                                pending.push(Cmd::SetSyntax);
                             }
-                            if let Some((text, warning, install)) = &lsp_line {
-                                ui.separator();
-                                let t = if *warning { RichText::new(text).color(warn()) } else { RichText::new(text) };
-                                if let Some(cmd) = install {
-                                    let tip = if *cmd == Cmd::InstallPylsp {
+                            let ind = if d.use_spaces { tf!("Espaces : {}", "Spaces: {}", d.tab_size) } else { tf!("Tabulations : {}", "Tabs: {}", d.tab_size) };
+                            if flat(ui, ind, t!("Indentation · clic : passer aux espaces / aux tabulations", "Indentation · click: switch to spaces / tabs")).clicked() {
+                                toggle_spaces = true;
+                            }
+                            // LF is the usual: only CRLF is said
+                            if d.crlf {
+                                ui.label("CRLF").on_hover_text(t!("Fins de ligne Windows : le fichier est enregistré ainsi", "Windows line endings: the file is saved so"));
+                            }
+                        }
+                        // the language server, only when there is something to say (missing, to install)
+                        if let Some((text, true, install)) = self.lsp_status_line() {
+                            let t = RichText::new(format!("⚠ {text}")).color(warn());
+                            match install {
+                                Some(cmd) => {
+                                    let tip = if cmd == Cmd::InstallPylsp {
                                         t!("Installe python-lsp-server pour Florm (pip --target, sans toucher au Python système). Ou installe pyright.", "Installs python-lsp-server for Florm (pip --target, without touching the system Python). Or install pyright.")
                                     } else {
                                         t!("Préférences → Langages : les outils de ce langage, à installer", "Preferences → Languages: the tools of this language, to install")
                                     };
-                                    if ui.button(t).on_hover_text(tip).clicked() {
-                                        pending.push(*cmd);
-                                        ui.close();
+                                    if ui.add(egui::Button::new(t).frame(false)).on_hover_text(tip).clicked() {
+                                        pending.push(cmd);
                                     }
-                                } else {
+                                }
+                                None => {
                                     ui.label(t);
                                 }
                             }
-                        })
-                        .response
-                        .on_hover_text(t!("Syntaxe, indentation, fin de ligne, encodage, serveur de langage", "Syntax, indentation, line ending, encoding, language server"));
+                        }
                         self.pending.extend(pending);
                         if let Some(d) = self.docs.get(self.active) {
                             // only shown when it is not UTF-8: the file is saved back in its encoding
@@ -437,6 +415,7 @@ impl App {
             (BottomTab::Terminal, icons::ViewIcon::Terminal, format!("Terminal{}", keys(Cmd::ToggleTerminal)), Cmd::ToggleTerminal, None, None),
         ];
         ui.spacing_mut().item_spacing.x = 0.0;
+        self.messages_tab(ui, &tc, muted);
         // the screens of the extensions put at the bottom, at the left of the terminal
         let exts = self.ext_view_entries(super::super::extensions::Place::Bottom);
         let mut open_ext = None;
@@ -445,7 +424,7 @@ impl App {
             .map(|(tab, icon, tip, cmd, color, note)| (tab, icon, tip, Some(cmd), color, note))
             .chain(exts.iter().map(|e| (BottomTab::Ext(e.key), icons::ViewIcon::Glyph(e.glyph), e.title.clone(), None, None, None)))
             .collect();
-        for (k, (tab, icon, tip, cmd, color, note)) in tabs.into_iter().enumerate() {
+        for (tab, icon, tip, cmd, color, note) in tabs {
             let shown = self.bottom == Some(tab);
             let color = color.unwrap_or(if shown { accent } else { muted });
             let note_g = note.map(|n| ui.painter().layout_no_wrap(n, egui::FontId::proportional(11.5), color));
@@ -457,11 +436,8 @@ impl App {
             let fill = if shown { self.hl.bottom_paper() } else if r.hovered() { tc.close_hover } else { tc.bar };
             p.rect_filled(rect, 0.0, fill);
             let line = egui::Stroke::new(1.0_f32, tc.border);
-            // laid out from the right: each one draws its left line, the last one (rightmost) its right
+            // laid out from the right (after the messages): each one draws its left line
             p.vline(rect.left() + 0.5, rect.y_range(), line);
-            if k == 0 {
-                p.vline(rect.right() - 0.5, rect.y_range(), line);
-            }
             let icon_at = egui::pos2(rect.left() + 17.0, rect.center().y);
             icons::paint_view(p, icon_at, icon, color);
             if let Some(g) = note_g {
@@ -485,6 +461,56 @@ impl App {
         }
         ui.spacing_mut().item_spacing.x = 8.0;
         ui.add_space(6.0);
+    }
+}
+
+/// The popup of the last messages (opened by the 💬 at the right, or the message at the left).
+fn messages_popup_id() -> egui::Id {
+    egui::Id::unique("status_messages")
+}
+
+impl App {
+    /// At the right end of the status bar, beside the views of the bottom panel: the last messages
+    /// (one may have gone too fast), red while an error is shown.
+    fn messages_tab(&mut self, ui: &mut egui::Ui, tc: &crate::highlight::TabColors, muted: Color32) {
+        let (rect, r) = ui.allocate_exact_size(egui::vec2(34.0, ui.available_height()), Sense::click());
+        let rect = egui::Rect::from_min_max(rect.min.round(), rect.max.round());
+        let open = egui::Popup::is_id_open(ui.ctx(), messages_popup_id());
+        let error = self.status.as_ref().is_some_and(|m| m.shown() && m.error);
+        let p = ui.painter();
+        p.rect_filled(rect, 0.0, if open || r.hovered() { tc.close_hover } else { tc.bar });
+        let line = egui::Stroke::new(1.0_f32, tc.border);
+        p.vline(rect.left() + 0.5, rect.y_range(), line);
+        p.vline(rect.right() - 0.5, rect.y_range(), line);
+        let color = if error { err() } else if open { self.hl.colors.accent } else { muted };
+        icons::paint_view(p, egui::pos2(rect.left() + 17.0, rect.center().y), icons::ViewIcon::Messages, color);
+        if r.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let r = r.on_hover_text(t!("Derniers messages", "Last messages"));
+        if r.clicked() {
+            egui::Popup::toggle_id(ui.ctx(), messages_popup_id());
+        }
+        let log = &self.status_log;
+        egui::Popup::from_response(&r).id(messages_popup_id()).open_memory(None).align(egui::RectAlign::TOP_END).show(|ui| {
+            ui.visuals_mut().override_text_color = None;
+            ui.set_max_width(560.0);
+            ui.label(RichText::new(t!("Derniers messages", "Last messages")).small().weak());
+            if log.is_empty() {
+                ui.label(RichText::new(t!("Aucun message pour l'instant.", "No message yet.")).weak());
+            }
+            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for m in log.iter().rev() {
+                    let secs = m.at.elapsed().as_secs();
+                    let ago = if secs < 60 { tf!("{secs} s", "{secs} s") } else if secs < 3600 { tf!("{} min", "{} min", secs / 60) } else { tf!("{} h", "{} h", secs / 3600) };
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(ago).small().weak());
+                        let text = if m.error { RichText::new(format!("⚠ {}", m.text)).color(err()) } else { RichText::new(&m.text) };
+                        ui.add(egui::Label::new(text).wrap());
+                    });
+                }
+            });
+        });
     }
 }
 

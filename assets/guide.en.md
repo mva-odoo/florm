@@ -133,8 +133,11 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   Theme). At its end, the window's buttons (minimize, maximize, close) on Windows and
   Linux, round ones on the left on macOS, none under a tiling window manager (Hyprland, Sway…).
   Dragging the bar moves the window.
-- **The status bar only shows what is going on**, on the left, only when it is the case: Claude (**working**,
-  or **✔** when it has finished: a click shows the answer), and the problems. At rest, it is almost empty.
+- **The status bar**: on the left the cursor's position, the message of the moment, the file's
+  **syntax** (a click picks another one) and its **indentation** (a click switches spaces / tabs),
+  “CRLF” for Windows line endings, and only when it is the case: Claude (**working**, or **✔** when
+  it has finished: a click shows the answer), the missing language server. On the right, the views
+  of the bottom panel and, at the very end, the bubble of the **last messages** (red during an error).
 - The Preferences: **Ctrl+,**, the menu or the palette.
 
 ## Find in folder (Ctrl+Shift+F)

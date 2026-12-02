@@ -330,9 +330,10 @@ mod tests {
         frame(&mut app, false, Vec::new());
         let names: Vec<String> = frame(&mut app, false, Vec::new()).into_iter().map(|(t, _)| t).collect();
         assert!(names.iter().any(|t| t == "+"), "{names:?}");
-        // the tab of the output at the right of the status bar (the rightmost): it hides it
+        // the tab of the output at the right of the status bar (left of the last messages, the
+        // rightmost): it hides it
         app.bottom = Some(BottomTab::Output);
-        let at = egui::pos2(screen.right() - 8.0 - 17.0, screen.bottom() - 14.0);
+        let at = egui::pos2(screen.right() - 8.0 - 34.0 - 17.0, screen.bottom() - 14.0);
         let click = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
         frame(&mut app, true, Vec::new());
         frame(&mut app, true, vec![egui::Event::PointerMoved(at)]);

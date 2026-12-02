@@ -471,6 +471,8 @@ pub enum ViewIcon {
     Problems,
     Output,
     Debug,
+    /// The last messages (a speech bubble).
+    Messages,
     /// The symbol of a screen of an extension.
     Glyph(char),
 }
@@ -552,6 +554,13 @@ pub fn paint_view(painter: &Painter, center: Pos2, icon: ViewIcon, color: Color3
                 let y = r.top() + 3.5 + k as f32 * 3.0;
                 painter.line_segment([Pos2::new(r.left() + 2.5, y), Pos2::new(r.left() + 2.5 + w * 0.85, y)], Stroke::new(1.1_f32, color));
             }
+        }
+        ViewIcon::Messages => {
+            // a speech bubble: a rounded box, its tail at the bottom left
+            let r = Rect::from_center_size(center + Vec2::new(0.0, -1.0), Vec2::new(13.0, 9.5));
+            painter.rect_stroke(r, 3.0, st, eframe::egui::StrokeKind::Middle);
+            let tail = [Pos2::new(r.left() + 3.0, r.bottom()), Pos2::new(r.left() + 2.5, r.bottom() + 3.5), Pos2::new(r.left() + 6.5, r.bottom())];
+            painter.add(eframe::egui::Shape::line(tail.to_vec(), st));
         }
         ViewIcon::Debug => {
             // a bug: its body, its head, three legs on each side

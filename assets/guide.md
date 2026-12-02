@@ -135,8 +135,12 @@ l'éditeur.
   Les fichiers ont l'icône de leur type (Material Icon Theme). Au bout, les boutons de
   la fenêtre (réduire, agrandir, fermer) sous Windows et Linux, ronds à gauche sous macOS, aucun sous
   un gestionnaire de fenêtres en mosaïque (Hyprland, Sway…). Glisser la barre déplace la fenêtre.
-- **La barre d'état ne montre que ce qui se passe**, à gauche, seulement quand c'est le cas : Claude
-  (**au travail**, ou **✔** quand il a fini : un clic montre la réponse), et les problèmes. Au repos, elle est presque vide.
+- **La barre d'état** : à gauche la position du curseur, le message du moment, la **syntaxe** du
+  fichier (un clic en choisit une autre) et son **indentation** (un clic passe des espaces aux
+  tabulations), « CRLF » pour des fins de ligne Windows, et seulement quand c'est le cas : Claude
+  (**au travail**, ou **✔** quand il a fini : un clic montre la réponse), le serveur de langage qui
+  manque. À droite, les vues du panneau du bas et, tout au bout, la bulle des **derniers messages**
+  (rouge pendant une erreur).
 - Les Préférences : **Ctrl+,**, le menu ou la palette.
 
 ## Rechercher dans le dossier (Ctrl+Shift+F)
