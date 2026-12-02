@@ -21,6 +21,7 @@ cargo build --release       # LTO fat, long : seulement si nécessaire
 scripts/build-windows.sh    # binaire Windows depuis Linux/WSL
 FLORM_PROFILE=1 cargo run -- .                              # temps de démarrage, temps par image et causes des redessins (coin + stderr)
 FLORM_BENCH=1 cargo test --release bench_views -- --nocapture # temps d'une image des vues lourdes, sans fenêtre
+FLORM_SNAPSHOT=/tmp/x.png cargo test snapshot -- --nocapture  # capture PNG de la fenêtre, sans fenêtre (FLORM_SNAPSHOT_SETTINGS=…/settings.toml, _FILES, _TERMINAL=1)
 ```
 
 - Ne pas lancer `cargo fmt` sur tout le projet : le code n'est pas formaté par rustfmt

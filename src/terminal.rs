@@ -979,6 +979,11 @@ impl Terminal {
         false
     }
 
+    #[cfg(test)]
+    pub fn first_id(&self) -> Option<u64> {
+        self.sessions.first().map(|s| s.id)
+    }
+
     /// Pastes `text` into session `id` as the keyboard's Ctrl+V does (framed when the program
     /// asks for it: several lines arrive as one text, not as lines sent one by one). False if
     /// the session is gone or ended.

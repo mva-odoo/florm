@@ -2397,6 +2397,9 @@ fn noqa_codes(d: &Document, line: usize) -> Vec<String> {
 }
 
 #[cfg(test)]
+mod snapshot;
+
+#[cfg(test)]
 mod font_tests {
     use super::*;
 

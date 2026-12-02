@@ -1,0 +1,159 @@
+//! A picture of the window without a window: the frames drawn as in `ui`, their triangles filled on
+//! the CPU, saved as a PNG. `FLORM_SNAPSHOT=out.png cargo test snapshot -- --nocapture`
+//! (`FLORM_SNAPSHOT_SETTINGS`: a settings.toml to use, copied; the user's own is never written).
+
+use super::*;
+use egui::epaint::{ClippedPrimitive, Primitive};
+
+struct Texture {
+    size: [usize; 2],
+    px: Vec<Color32>,
+}
+
+fn apply(textures: &mut HashMap<egui::TextureId, Texture>, delta: &egui::TexturesDelta) {
+    for (id, d) in delta.set.iter().flat_map(|(id, ds)| ds.iter().map(move |d| (id, d))) {
+        let egui::ImageData::Color(img) = &d.image;
+        match d.pos {
+            None => {
+                textures.insert(*id, Texture { size: img.size, px: img.pixels.clone() });
+            }
+            Some([x0, y0]) => {
+                let Some(t) = textures.get_mut(id) else { continue };
+                for y in 0..img.size[1] {
+                    for x in 0..img.size[0] {
+                        t.px[(y0 + y) * t.size[0] + x0 + x] = img.pixels[y * img.size[0] + x];
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn sample(t: &Texture, u: f32, v: f32) -> [f32; 4] {
+    // bilinear, as the GPU does for the font atlas
+    let (w, h) = (t.size[0] as f32, t.size[1] as f32);
+    let (x, y) = (u * w - 0.5, v * h - 0.5);
+    let (x0, y0) = (x.floor(), y.floor());
+    let (fx, fy) = (x - x0, y - y0);
+    let at = |x: f32, y: f32| {
+        let (x, y) = (x.clamp(0.0, w - 1.0) as usize, y.clamp(0.0, h - 1.0) as usize);
+        let c = t.px[y * t.size[0] + x];
+        [c.r() as f32, c.g() as f32, c.b() as f32, c.a() as f32]
+    };
+    let (a, b, c, d) = (at(x0, y0), at(x0 + 1.0, y0), at(x0, y0 + 1.0), at(x0 + 1.0, y0 + 1.0));
+    std::array::from_fn(|i| (a[i] * (1.0 - fx) + b[i] * fx) * (1.0 - fy) + (c[i] * (1.0 - fx) + d[i] * fx) * fy)
+}
+
+/// The primitives filled into an RGBA picture of `w`×`h` pixels (premultiplied colors, gamma space).
+fn rasterize(prims: &[ClippedPrimitive], textures: &HashMap<egui::TextureId, Texture>, ppp: f32, w: usize, h: usize) -> Vec<[f32; 4]> {
+    let mut img = vec![[0.0f32; 4]; w * h];
+    for p in prims {
+        let Primitive::Mesh(mesh) = &p.primitive else { continue };
+        let Some(tex) = textures.get(&mesh.texture_id) else { continue };
+        let clip = p.clip_rect;
+        let (cx0, cy0) = (((clip.min.x * ppp).floor().max(0.0)) as usize, ((clip.min.y * ppp).floor().max(0.0)) as usize);
+        let (cx1, cy1) = (((clip.max.x * ppp).ceil() as usize).min(w), ((clip.max.y * ppp).ceil() as usize).min(h));
+        for tri in mesh.indices.chunks_exact(3) {
+            let v = [&mesh.vertices[tri[0] as usize], &mesh.vertices[tri[1] as usize], &mesh.vertices[tri[2] as usize]];
+            let p: [egui::Pos2; 3] = std::array::from_fn(|i| (v[i].pos.to_vec2() * ppp).to_pos2());
+            let area = (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y);
+            if area.abs() < 1e-6 {
+                continue;
+            }
+            let minx = (p.iter().map(|q| q.x).fold(f32::MAX, f32::min).floor().max(0.0) as usize).max(cx0);
+            let maxx = (p.iter().map(|q| q.x).fold(f32::MIN, f32::max).ceil().max(0.0) as usize).min(cx1);
+            let miny = (p.iter().map(|q| q.y).fold(f32::MAX, f32::min).floor().max(0.0) as usize).max(cy0);
+            let maxy = (p.iter().map(|q| q.y).fold(f32::MIN, f32::max).ceil().max(0.0) as usize).min(cy1);
+            let col: [[f32; 4]; 3] = std::array::from_fn(|i| {
+                let c = v[i].color;
+                [c.r() as f32, c.g() as f32, c.b() as f32, c.a() as f32]
+            });
+            for y in miny..maxy {
+                for x in minx..maxx {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let w0 = ((p[1].x - px) * (p[2].y - py) - (p[2].x - px) * (p[1].y - py)) / area;
+                    let w1 = ((p[2].x - px) * (p[0].y - py) - (p[0].x - px) * (p[2].y - py)) / area;
+                    let w2 = 1.0 - w0 - w1;
+                    if w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4 {
+                        continue;
+                    }
+                    let u = w0 * v[0].uv.x + w1 * v[1].uv.x + w2 * v[2].uv.x;
+                    let vv = w0 * v[0].uv.y + w1 * v[1].uv.y + w2 * v[2].uv.y;
+                    let t = sample(tex, u, vv);
+                    let src: [f32; 4] = std::array::from_fn(|i| (w0 * col[0][i] + w1 * col[1][i] + w2 * col[2][i]) / 255.0 * t[i] / 255.0);
+                    let d = &mut img[y * w + x];
+                    for i in 0..4 {
+                        d[i] = src[i] + d[i] * (1.0 - src[3]);
+                    }
+                }
+            }
+        }
+    }
+    img
+}
+
+#[test]
+fn snapshot() {
+    let Some(out) = std::env::var_os("FLORM_SNAPSHOT") else { return };
+    let root = PathBuf::from(std::env::var("FLORM_SNAPSHOT_ROOT").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").into()));
+    let dir = std::env::temp_dir().join(format!("florm_snapshot_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let settings = std::env::var_os("FLORM_SNAPSHOT_SETTINGS").and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    // the settings given, without the update check (each key once: a duplicate breaks the file)
+    let settings: String = settings.lines().filter(|l| !l.starts_with("check_updates")).map(|l| format!("{l}\n")).collect();
+    std::fs::write(dir.join("settings.toml"), format!("check_updates = false\n{settings}")).unwrap();
+    let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("FLORM_CONFIG", &dir);
+    let ppp: f32 = std::env::var("FLORM_SNAPSHOT_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
+    let (w, h) = (1500.0f32, 900.0f32);
+    let ctx = egui::Context::default();
+    ctx.set_pixels_per_point(ppp);
+    let mut app = App::with_ctx(&ctx, Some(root.clone()));
+    let mut textures = HashMap::new();
+    let mut last = Vec::new();
+    let mut frame = |app: &mut App, n: usize| {
+        for _ in 0..n {
+            app.process_jobs();
+            let mut viewport = egui::ViewportInfo::default();
+            viewport.native_pixels_per_point = Some(ppp);
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))),
+                viewports: std::iter::once((egui::ViewportId::ROOT, viewport)).collect(),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let c = ui.ctx().clone();
+                app.handle_keys(&c);
+                app.status_bar(ui);
+                app.sidebar(ui);
+                if app.bottom.is_some() {
+                    app.bottom_panel(ui);
+                }
+                app.central(ui);
+            });
+            apply(&mut textures, &out.textures_delta);
+            out.textures_delta.clear();
+            last = ctx.tessellate(out.shapes, out.pixels_per_point);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    frame(&mut app, 5);
+    for f in std::env::var("FLORM_SNAPSHOT_FILES").unwrap_or_else(|_| "src/app/find.rs".into()).split(',') {
+        app.open_path(root.join(f));
+    }
+    if std::env::var_os("FLORM_SNAPSHOT_TERMINAL").is_some() {
+        app.bottom = Some(BottomTab::Terminal);
+        frame(&mut app, 30);
+        if let Some(id) = app.term.first_id() {
+            app.term.paste(id, "clear; cat src/app/find.rs | head -12\r");
+        }
+    }
+    frame(&mut app, 60);
+    let (pw, ph) = ((w * ppp) as usize, (h * ppp) as usize);
+    let img = rasterize(&last, &textures, ppp, pw, ph);
+    let bytes: Vec<u8> = img.iter().flat_map(|c| [c[0], c[1], c[2]].map(|x| (x * 255.0).round().clamp(0.0, 255.0) as u8)).collect();
+    image::save_buffer(&out, &bytes, pw as u32, ph as u32, image::ColorType::Rgb8).unwrap();
+    eprintln!("snapshot: {}", PathBuf::from(&out).display());
+    let _ = std::fs::remove_dir_all(&dir);
+}
