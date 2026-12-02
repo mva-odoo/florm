@@ -783,8 +783,7 @@ Florm lance la commande `claude` avec ta connexion : pas de clé à configurer. 
 ses nouveautés marchent tels quels. Les changements de Claude se revoient dans la vue **Git**.
 
 - **En haut** : le dossier (choisi avant le premier message : un dépôt du projet, un projet
-  récent, ou **📁 Un autre dossier…**), **+ Contexte**, le compte 👤,
-  l'**Historique** (les conversations d'avant, gardées entre les sessions) et **⟳** pour relancer
+  récent, ou **📁 Un autre dossier…**), **+ Contexte**, le compte 👤 et **⟳** pour relancer
   Claude (la conversation reprend où elle en était).
 - **Largeur** : la conversation prend toute la largeur ; sur un grand écran, Préférences → Claude →
   **Largeur de la conversation** la limite à un nombre de colonnes (ex. 120), centrée.
@@ -809,6 +808,9 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   copie de sa session, pour essayer autre chose), **⇱ Ouvrir dans son propre onglet**, **× Fermer**
   (Claude s'arrête, elle reste dans l'historique). **Ctrl+Alt+W** : la suivante qui attend ta
   réponse. La barre d'état dit combien travaillent ou attendent.
+- **Plus anciennes**, sous les conversations ouvertes : celles d'avant, gardées entre les sessions
+  (50 au plus), repliées. Un clic en rouvre une (Claude reprend avec son contexte) ; **×** au survol
+  l'oublie.
 - **💤 En pause** : une conversation au repos et non affichée depuis 30 minutes arrête son
   processus `claude`, qui prend de la mémoire même quand il ne fait rien. Un clic dessus la reprend
   où elle en était, avec son contexte. Jamais une conversation qui travaille ou attend ta réponse.

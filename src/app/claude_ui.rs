@@ -452,21 +452,12 @@ impl App {
         }
         // an image file dropped on it is given to it (seen at the next frame)
         self.claude.drop_area = Some((ui.ctx().cumulative_pass_nr(), ui.max_rect()));
-        // the kept conversations: (key, title, folder and date)
-        let history: Vec<(u64, String, String)> = self
-            .claude_saved
-            .iter()
-            .map(|s| {
-                let place = s.dir.as_deref().map(|d| self.repo_label(d)).unwrap_or_default();
-                (s.key, s.title.clone(), format!("{place} · {}", git::ago(s.updated)))
-            })
-            .collect();
         let accounts = self.claude_accounts();
         let account_name = claude_account::find(&accounts, &self.claude.account).name.clone();
         let (term, colors, light) = (&mut self.term, self.hl.colors, self.hl.is_light());
         let max_columns = self.settings.claude_max_columns;
         let c = &mut self.claude;
-        let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, history: &history, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox };
+        let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox };
         let a = bar::bar(ui, c, d);
         let mut paste_image = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(colors.bg)).show(ui, |ui| match c.term {
@@ -521,12 +512,6 @@ impl App {
                 Some(png) => self.claude_attach_image(png, t!("Image collée", "Pasted image").into()),
                 None => self.set_status(t!("Pas d'image dans le presse-papiers", "No image in the clipboard")),
             }
-        }
-        if let Some(k) = a.open_saved {
-            self.claude_open_saved(k);
-        }
-        if let Some(k) = a.forget_saved {
-            self.claude_forget_saved(k);
         }
         if let Some(d) = a.dir {
             self.claude_set_dir(d);

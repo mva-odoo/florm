@@ -25,6 +25,9 @@ pub(in crate::app) enum ListAct {
     Close(u64),
     Fork(u64),
     OwnTab(u64),
+    /// A conversation of the history (not open): reopened, or forgotten.
+    OpenSaved(u64),
+    ForgetSaved(u64),
 }
 
 /// A conversation as the list shows it.
@@ -71,6 +74,46 @@ pub(in crate::app) fn conv_state(c: &ClaudeUi) -> ConvState {
     } else {
         ConvState::Idle
     }
+}
+
+/// A conversation of the history in the list: its title, its project and when; a click reopens it
+/// (Claude goes on with its context), × on hover forgets it.
+fn older_row(ui: &mut egui::Ui, s: &SavedMeta, project: &str, dark: bool, weak: Color32) -> Option<ListAct> {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 40.0), Sense::click());
+    let hovered = ui.rect_contains_pointer(rect);
+    if hovered {
+        ui.painter().rect_filled(rect, 6.0, ui.visuals().widgets.hovered.weak_bg_fill);
+    }
+    let p = ui.painter().with_clip_rect(rect.shrink2(egui::vec2(4.0, 2.0)));
+    let room = rect.width() - 12.0 - if hovered { 30.0 } else { 10.0 };
+    let font = egui::FontId::proportional(13.0);
+    let color = ui.visuals().text_color();
+    let mut title = s.title.clone();
+    if ui.fonts_mut(|f| f.layout_no_wrap(title.clone(), font.clone(), color).size().x) > room {
+        while !title.is_empty() && ui.fonts_mut(|f| f.layout_no_wrap(format!("{title}…"), font.clone(), color).size().x) > room {
+            title.pop();
+        }
+        title = format!("{}…", title.trim_end());
+    }
+    p.text(egui::pos2(rect.left() + 12.0, rect.top() + 5.0), Align2::LEFT_TOP, title, font, color);
+    let below = egui::pos2(rect.left() + 12.0, rect.top() + 22.0);
+    p.circle_filled(below + egui::vec2(3.5, 6.5), 3.0, project_color(project, dark));
+    p.text(below + egui::vec2(12.0, 0.0), Align2::LEFT_TOP, format!("{project}  ·  {}", git::ago(s.updated)), egui::FontId::proportional(11.5), weak);
+    let mut act = None;
+    let mut on_x = false;
+    if hovered {
+        let x = egui::Rect::from_center_size(egui::pos2(rect.right() - 16.0, rect.top() + 13.0), egui::vec2(18.0, 18.0));
+        let xr = ui.interact(x, ui.make_persistent_id(("older_forget", s.key)), Sense::click());
+        on_x = xr.hovered();
+        p.text(x.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(14.0), if on_x { err() } else { weak });
+        if xr.on_hover_text(t!("L'oublier (elle sort de l'historique)", "Forget it (it leaves the history)")).clicked() {
+            act = Some(ListAct::ForgetSaved(s.key));
+        }
+    }
+    if resp.on_hover_text(t!("La rouvrir : Claude reprend avec son contexte", "Reopen it: Claude goes on with its context")).clicked() && !on_x {
+        act = Some(ListAct::OpenSaved(s.key));
+    }
+    act
 }
 
 /// "12 s", "4 min", "1 h 05".
@@ -357,8 +400,34 @@ impl App {
                     }
                 });
             }
+            // the conversations of before (not open), under the others: one list for all of them
+            let open: HashSet<u64> = self.all_convs().map(|c| c.saved_key).filter(|k| *k != 0).collect();
+            let older: Vec<&SavedMeta> = self.claude_saved.iter().filter(|s| !open.contains(&s.key)).collect();
+            if !older.is_empty() {
+                ui.add_space(8.0);
+                // folded at first: the whole title opens it
+                let id = egui::Id::unique("claude_older").with(hub);
+                let open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+                let head = format!("{}  {}", if open { "▾" } else { "▸" }, tf!("PLUS ANCIENNES ({})", "OLDER ({})", older.len()));
+                let r = ui.add(egui::Label::new(RichText::new(head).small().strong().color(weak)).sense(Sense::click()));
+                if r.on_hover_text(t!("Les conversations d'avant, gardées entre les sessions (50 au plus) : un clic en rouvre une, Claude reprend avec son contexte", "The earlier conversations, kept between sessions (50 at most): a click reopens one, Claude goes on with its context")).clicked() {
+                    ui.data_mut(|d| d.insert_temp(id, !open));
+                }
+                if open {
+                    for s in older {
+                        if let Some(a) = older_row(ui, s, &self.repo_label_of(s.dir.as_deref()), dark, weak) {
+                            act = Some(a);
+                        }
+                    }
+                }
+            }
         });
         act
+    }
+
+    /// The name of the project of a conversation of the history.
+    fn repo_label_of(&self, dir: Option<&Path>) -> String {
+        dir.map(|d| self.repo_label(d)).unwrap_or_default()
     }
 
     /// What was chosen in the list of the Claude tab `hub` (its conversation is the current one,
@@ -418,6 +487,8 @@ impl App {
                 self.claude_others.push(copy);
                 self.claude_go_to(new_id);
             }
+            ListAct::OpenSaved(key) => self.claude_open_saved(key),
+            ListAct::ForgetSaved(key) => self.claude_forget_saved(key),
             ListAct::OwnTab(id) => {
                 let Some(title) = self.all_convs().find(|c| c.id == id && c.tab == Some(LISTED)).map(conv_title) else { return };
                 let uid = self.new_claude_tab(title);
@@ -518,6 +589,20 @@ mod list_tests {
         frame(&app, vec![click(true)]);
         let (act, _) = frame(&app, vec![click(false)]);
         assert!(matches!(act, Some(ListAct::Close(id)) if id == other_id));
+        // the conversations of before, folded under the others: unfolded, a click reopens one
+        app.claude_saved = vec![SavedMeta { key: 42, title: "ancienne conversation".into(), dir: None, updated: now_secs() - 3600, given: Vec::new() }];
+        let (_, texts) = frame(&app, Vec::new());
+        let head = texts.iter().find(|(t, _)| t.contains("PLUS ANCIENNES (1)")).map(|(_, r)| r.center()).expect("older section");
+        assert!(!has(&texts, "ancienne conversation"), "folded");
+        let at = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        frame(&app, vec![egui::Event::PointerMoved(head), at(head, true)]);
+        frame(&app, vec![at(head, false)]);
+        frame(&app, Vec::new());
+        let (_, texts) = frame(&app, Vec::new());
+        let old = texts.iter().find(|(t, _)| t.contains("ancienne conversation")).map(|(_, r)| r.center()).expect("unfolded");
+        frame(&app, vec![egui::Event::PointerMoved(old), at(old, true)]);
+        let (act, _) = frame(&app, vec![at(old, false)]);
+        assert!(matches!(act, Some(ListAct::OpenSaved(42))));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -533,7 +618,7 @@ mod glyph_tests {
         ctx.set_fonts(crate::app::font_definitions());
         let _ = crate::run_ui(&ctx, Default::default(), |_| {});
         let id = egui::FontId::proportional(13.0);
-        let missing: Vec<char> = "⟳❓✔·⇉+⇱×📄👤✏⇄■▶⚠".chars().filter(|c| !ctx.fonts_mut(|f| f.has_glyphs(&id, &c.to_string()))).collect();
+        let missing: Vec<char> = "⟳❓✔·⇉+⇱×📄👤✏⇄■▶⚠💤↶🌿▸▾".chars().filter(|c| !ctx.fonts_mut(|f| f.has_glyphs(&id, &c.to_string()))).collect();
         assert!(missing.is_empty(), "{missing:?}");
     }
 }

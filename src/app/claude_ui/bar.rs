@@ -7,7 +7,6 @@ use super::*;
 pub(super) struct BarData<'a> {
     pub(super) dirs: &'a [(PathBuf, String)],
     pub(super) dir_name: &'a str,
-    pub(super) history: &'a [(u64, String, String)],
     pub(super) accounts: &'a [claude_account::Account],
     pub(super) account_name: &'a str,
     /// Its commands run in the sandbox.
@@ -59,8 +58,6 @@ pub(super) struct Acts {
     pub(super) ctx_add: Option<CtxAdd>,
     pub(super) read_commits: bool,
     pub(super) clipboard: bool,
-    pub(super) open_saved: Option<u64>,
-    pub(super) forget_saved: Option<u64>,
     pub(super) account: Option<String>,
     /// « Gérer les comptes… »: Préférences → Claude.
     pub(super) manage_accounts: bool,
@@ -122,7 +119,7 @@ fn context_menu(ui: &mut egui::Ui, c: &mut ClaudeUi, a: &mut Acts) {
 
 /// The bar above the conversation.
 pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
-    let BarData { dirs, dir_name, history, accounts, account_name, sandbox } = d;
+    let BarData { dirs, dir_name, accounts, account_name, sandbox } = d;
     let mut a = Acts::default();
     // as the breadcrumb of a file: `● florm`, on the editor's background (the tab says Claude)
     crate::view_bar::header(egui::Id::unique("claude_bar").with(c.id), ui)
@@ -172,30 +169,6 @@ pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
                 if sandbox_chip(ui, sandbox).clicked() {
                     a.manage_accounts = true;
                 }
-                ui.menu_button(tf!("Historique ({})", "History ({})", history.len()), |ui| {
-                    ui.set_min_width(420.0);
-                    if history.is_empty() {
-                        ui.label(RichText::new(t!("Les conversations sont gardées ici, même après avoir fermé Florm (50 au plus).", "Conversations are kept here, even after closing Florm (50 at most).")).weak());
-                    }
-                    egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                        for (key, title, info) in history {
-                            ui.horizontal(|ui| {
-                                if ui.button(title).on_hover_text(t!("La rouvrir : Claude reprend avec son contexte", "Reopen it: Claude goes on with its context")).clicked() {
-                                    a.open_saved = Some(*key);
-                                    ui.close();
-                                }
-                                ui.label(RichText::new(info).small().weak());
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.small_button("×").on_hover_text(t!("L'oublier", "Forget it")).clicked() {
-                                        a.forget_saved = Some(*key);
-                                    }
-                                });
-                            });
-                        }
-                    });
-                })
-                .response
-                .on_hover_text(t!("Les conversations d'avant, gardées entre les sessions", "The earlier conversations, kept between sessions"));
                 if c.term.is_some() && ui.button("⟳").on_hover_text(t!("Relancer Claude : la conversation reprend où elle en était", "Restart Claude: the conversation goes on where it was")).clicked() {
                     a.restart = true;
                 }

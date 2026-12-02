@@ -759,8 +759,7 @@ Florm runs the `claude` command with your login: no key to set up. Its commands 
 new in it work as they are. Claude's changes are reviewed in the **Git** view.
 
 - **At the top**: the folder (chosen before the first message: a repository of the project, a
-  recent project, or **📁 Another folder…**), **+ Context**, the 👤
-  account, the **History** (the earlier conversations, kept between sessions) and **⟳** to restart
+  recent project, or **📁 Another folder…**), **+ Context**, the 👤 account and **⟳** to restart
   Claude (the conversation goes on where it was).
 - **Width**: the conversation takes the whole width; on a large screen, Preferences → Claude →
   **Width of the conversation** limits it to a number of columns (e.g. 120), centered.
@@ -784,6 +783,8 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   one. Right click: **⇉ Duplicate** (a copy of its session, to try something else), **⇱ Open in
   its own tab**, **× Close** (Claude stops, it stays in the history). **Ctrl+Alt+W**: the next one
   waiting for your answer. The status bar says how many are working or waiting.
+- **Older**, under the open conversations: the earlier ones, kept between sessions (50 at most),
+  folded. A click reopens one (Claude goes on with its context); **×** on hover forgets it.
 - **💤 Paused**: a conversation at rest and not shown for 30 minutes stops its `claude` process,
   which takes memory even when it does nothing. A click on it takes it up where it was, with its
   context. Never a conversation at work or waiting for your answer. **Preferences → Claude**: the
