@@ -76,7 +76,8 @@ pub struct Highlighting {
     /// Accent chosen in the preferences instead of the theme's.
     accent_override: Option<Color32>,
     /// 0 = the theme's text colors; up to ~0.4: text colors mixed with the background (lighter
-    /// text on light themes, which egui renders heavier than other editors do).
+    /// text on light themes, which egui renders heavier than other editors do); below 0, down to
+    /// -0.4: more contrast (darker text on light themes, brighter on dark ones).
     softness: f32,
 }
 
@@ -106,6 +107,16 @@ pub fn to_hex(c: Color32) -> String {
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let f = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8;
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
+}
+
+/// A text color softened toward the background `bg` (`soft` > 0), or given more contrast, away
+/// from it (`soft` < 0: toward black on a light background, toward white on a dark one).
+fn soften(c: Color32, bg: Color32, soft: f32, light: bool) -> Color32 {
+    if soft >= 0.0 {
+        mix(c, bg, soft)
+    } else {
+        mix(c, if light { Color32::BLACK } else { Color32::WHITE }, -soft)
+    }
 }
 
 static LIGHT_UI: AtomicBool = AtomicBool::new(false);
@@ -278,7 +289,7 @@ impl Highlighting {
             let f = |c: u8| (c as i16 + if light { -amount } else { amount }).clamp(0, 255) as u8;
             Color32::from_rgb(f(bg.r()), f(bg.g()), f(bg.b()))
         };
-        let fg = mix(fg, bg, self.soft(light));
+        let fg = soften(fg, bg, self.soft(light), light);
         self.colors = Colors {
             bg,
             fg,
@@ -322,7 +333,7 @@ impl Highlighting {
 
     /// Accent color and text softness from the preferences (applied to the current theme).
     pub fn set_overrides(&mut self, accent: Option<Color32>, softness: f32) {
-        let softness = softness.clamp(0.0, 0.5);
+        let softness = softness.clamp(-0.4, 0.5);
         if self.accent_override == accent && self.softness == softness {
             return;
         }
@@ -332,13 +343,14 @@ impl Highlighting {
         self.set_theme(&name);
     }
 
-    /// A syntax color with the text softness applied.
+    /// A syntax color with the text softness (or contrast) applied.
     fn code_color(&self, c: Color32) -> Color32 {
-        let soft = self.soft(self.is_light());
-        if soft > 0.0 {
-            mix(c, self.colors.bg, soft)
-        } else {
+        let light = self.is_light();
+        let soft = self.soft(light);
+        if soft == 0.0 {
             c
+        } else {
+            soften(c, self.colors.bg, soft, light)
         }
     }
 
@@ -474,9 +486,8 @@ impl Highlighting {
         // preferences (the code is a bit lighter still), else panels and lists on white lack
         // contrast; on dark themes a bit brighter than the code
         let text = if light {
-            let (t, k) = (self.soft(true), self.softness);
-            let f = |fg: u8, bg: u8| (bg as f32 + (fg as f32 - bg as f32) * (1.0 - k) / (1.0 - t)).clamp(0.0, 255.0) as u8;
-            Color32::from_rgb(f(c.fg.r(), c.bg.r()), f(c.fg.g(), c.bg.g()), f(c.fg.b(), c.bg.b()))
+            let raw = col(self.theme.settings.foreground, c.fg);
+            soften(raw, c.bg, self.softness, true)
         } else {
             mix(c.fg, Color32::WHITE, 0.3)
         };
@@ -499,7 +510,7 @@ impl Highlighting {
             w.expansion = 0.0;
         }
         if !light {
-            v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, mix(text, c.bg, (0.12 - self.soft(light) / 2.0).max(0.0)));
+            v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, mix(text, c.bg, (0.12 - self.soft(light).max(0.0) / 2.0).max(0.0)));
         }
         v
     }
@@ -991,6 +1002,12 @@ mod tests {
         let gen = hl.generation;
         hl.set_overrides(None, 0.0);
         assert_eq!((hl.colors.fg, hl.colors.accent), (fg, accent));
+        // more contrast: closer to black on the light background, the interface's text too
+        let ui_text = hl.visuals().widgets.noninteractive.fg_stroke.color;
+        hl.set_overrides(None, -0.3);
+        assert!(hl.colors.fg.r() < fg.r());
+        assert!(hl.visuals().widgets.noninteractive.fg_stroke.color.r() < ui_text.r());
+        hl.set_overrides(None, 0.0);
         assert!(hl.generation > gen, "spans must be recomputed");
         let pv = hl.preview("Florm").unwrap();
         assert_ne!(pv.bg, pv.fg);

@@ -408,10 +408,11 @@ impl App {
                         s.accent_color.clear();
                     }
                 });
-                pref_row(ui, rc, t!("Texte adouci", "Softened text"), t!("Éclaircit les couleurs du texte (code et interface) : le texte paraît moins gras, surtout sur les thèmes clairs.", "Lightens the text colors (code and interface): the text looks less bold, especially on light themes."), |ui| {
-                    let mut pct = (s.text_softness * 100.0).round();
-                    if ui.add(egui::Slider::new(&mut pct, 0.0..=40.0).step_by(5.0).suffix(" %")).changed() {
-                        s.text_softness = pct / 100.0;
+                pref_row(ui, rc, t!("Contraste du texte", "Text contrast"), t!("Les couleurs du texte (code et interface). Vers la droite : plus de contraste, texte plus foncé sur un thème clair, plus clair sur un thème sombre. Vers la gauche : texte adouci, qui paraît moins gras.", "The colors of the text (code and interface). To the right: more contrast, darker text on a light theme, brighter on a dark one. To the left: softened text, which looks less bold."), |ui| {
+                    // kept as a softness (`text_softness`): more contrast is a negative softness
+                    let mut pct = (-s.text_softness * 100.0).round();
+                    if ui.add(egui::Slider::new(&mut pct, -40.0..=40.0).step_by(5.0).suffix(" %")).changed() {
+                        s.text_softness = -pct / 100.0;
                     }
                 });
                 pref_row(ui, rc, t!("Taille du texte", "Text size"), t!("Taille de la police de l'éditeur (Ctrl+= / Ctrl+- aussi).", "Font size of the editor (Ctrl+= / Ctrl+- too)."), |ui| {

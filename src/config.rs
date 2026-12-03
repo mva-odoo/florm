@@ -14,7 +14,8 @@ pub struct Settings {
     pub theme: String,
     /// Interface accent "#RRGGBB" instead of the theme's; empty: the theme's.
     pub accent_color: String,
-    /// 0.0 – 0.4: text colors mixed with the background (lighter, thinner-looking text).
+    /// 0.0 – 0.4: text colors mixed with the background (lighter, thinner-looking text); down to
+    /// -0.4: more contrast (shown as « Text contrast », its opposite).
     pub text_softness: f32,
     /// Editor font (a monospaced font installed on the system); empty: the default one.
     pub editor_font: String,
@@ -398,7 +399,8 @@ translate_tabs_to_spaces = true
 theme = "Florm"
 # couleur d'accentuation de l'interface, ex. #4F8CFF ; vide = celle du thème
 accent_color = ""
-# texte adouci (0.0 à 0.4) : couleurs du texte mélangées au fond, pour un texte moins « gras »
+# texte adouci (0.0 à 0.4) : couleurs du texte mélangées au fond, pour un texte moins « gras » ;
+# négatif (jusqu'à -0.4) : plus de contraste (Préférences → Contraste du texte)
 text_softness = 0.0
 # polices installées sur le système ; vide = IBM Plex (Mono pour le code, Sans pour l'interface), intégrée à Florm
 editor_font = ""
