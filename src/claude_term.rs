@@ -50,7 +50,7 @@ pub fn files_of(file: &Path) -> PathBuf {
 }
 
 /// The commands Claude hands to the user (`florm-terminal <command>`, which cannot run in its
-/// sandbox), one a line, appended by its hook: Florm types them in its terminal.
+/// sandbox), one a line, appended by its hook: Florm shows each in a card of the conversation.
 pub fn runs_of(file: &Path) -> PathBuf {
     file.with_extension("runs")
 }
@@ -95,26 +95,38 @@ pub fn has_control(s: &str) -> bool {
     s.chars().any(|c| c.is_control() && c != '\n' && c != '\t')
 }
 
-/// A line of `runs_of`: (the command as Claude wrote it, the line to type). The line goes to the
-/// folder Claude was in (`cd '<dir>' && …`, else `dir`) and, with `ran` (Florm's program and the
-/// file of the conversation), ends by telling its code to Florm.
-pub fn typed_command(line: &str, dir: Option<&Path>, shell: Shell, ran: Option<(&Path, &Path)>) -> (String, String) {
+/// A line of `runs_of`: the command as Claude wrote it and the folder it was in, without the
+/// control chars (the hook refuses them) that could run a line typed without the user's Enter.
+pub fn run_line(line: &str) -> (String, String) {
     let (cmd, cwd) = match serde_json::from_str::<Value>(line) {
         Ok(v) => (v["cmd"].as_str().unwrap_or("").to_string(), v["cwd"].as_str().unwrap_or("").to_string()),
         Err(_) => (line.to_string(), String::new()),
     };
-    // again here (the hook refuses them): no char that could run the line without the user's Enter
     let plain = |s: String| s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>();
-    let (cmd, cwd) = (plain(cmd), plain(cwd));
+    (plain(cmd), plain(cwd))
+}
+
+/// The line to type for `cmd`: in folder `cwd` (`cd '<cwd>' && …`, else `dir`) and, with `ran`
+/// (Florm's program and the file of the conversation), telling its code to Florm at its end.
+pub fn typed_line(cmd: &str, cwd: &str, dir: Option<&Path>, shell: Shell, ran: Option<(&Path, &Path)>) -> String {
+    let cmd: String = cmd.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     if shell == Shell::Other {
-        return (cmd.clone(), cmd);
+        return cmd;
     }
-    let cwd = if cwd.is_empty() { dir.map(|d| d.display().to_string()).unwrap_or_default() } else { cwd };
-    let mut typed = if cwd.is_empty() { cmd.clone() } else { format!("cd {} && {cmd}", shell.quote(&cwd)) };
+    let cwd = if cwd.is_empty() { dir.map(|d| d.display().to_string()).unwrap_or_default() } else { cwd.to_string() };
+    let mut typed = if cwd.is_empty() { cmd } else { format!("cd {} && {cmd}", shell.quote(&cwd)) };
     if let Some((exe, file)) = ran {
         let code = if shell == Shell::Fish { "$status" } else { "$?" };
         typed = format!("{typed}; {} {RAN_FLAG} {} {code}", shell.quote(&exe.display().to_string()), shell.quote(&file.display().to_string()));
     }
+    typed
+}
+
+/// A line of `runs_of`: (the command as Claude wrote it, the line to type).
+#[cfg(test)]
+pub fn typed_command(line: &str, dir: Option<&Path>, shell: Shell, ran: Option<(&Path, &Path)>) -> (String, String) {
+    let (cmd, cwd) = run_line(line);
+    let typed = typed_line(&cmd, &cwd, dir, shell, ran);
     (cmd, typed)
 }
 
@@ -535,7 +547,7 @@ pub fn hook(file: &Path, what: &str, sandboxed: bool) {
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(runs_of(file)) {
                 let _ = writeln!(f, "{line}");
             }
-            eprintln!("Florm typed this command in the user's own terminal (outside the sandbox), without running it: the user checks it and presses Enter. Do not run it yourself; wait for the user to tell you how it went.");
+            eprintln!("Florm shows this command to the user in a card of the conversation (outside the sandbox), without running it: the user checks it and runs it with a click, changes it or cancels it. Do not run it yourself; wait for Florm to tell you how it went.");
             std::process::exit(2);
         }
         return;

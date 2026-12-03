@@ -184,13 +184,11 @@ impl App {
         claude_term::set_away(!self.egui_ctx.input(|i| i.focused));
         let mut limits: Vec<(String, Vec<(String, f32, i64)>)> = Vec::new();
         let accounts = claude_account::accounts(&self.settings.claude_accounts);
-        let shell = claude_term::Shell::of(self.term_shell().as_deref());
-        let exe = std::env::current_exe().ok();
         let term = &mut self.term;
         // a notification clicked: its conversation shown, Florm in front
         let mut asked: Option<u64> = None;
-        // (conversation, the command as Claude wrote it, the line typed); (conversation, code)
-        let mut handed: Vec<(u64, String, String)> = Vec::new();
+        // the commands handed over (a card each); (conversation, code) of those that ended
+        let mut handed: Vec<String> = Vec::new();
         let mut ended: Vec<(u64, String)> = Vec::new();
         let idle_after = Duration::from_secs(u64::from(self.settings.claude_idle_minutes) * 60);
         let shown_tab = self.docs.get(self.active).map(|d| d.uid);
@@ -198,7 +196,7 @@ impl App {
             let (Some(id), Some(file)) = (c.term, c.term_file.clone()) else { continue };
             // at rest for long, not shown: its `claude` stops (memory), taken up when shown. Only
             // with a session to go on with, nothing on its way (a command handed over, a text)
-            if c.busy || c.term_waiting || !c.handed.is_empty() || !c.term_pending.is_empty() {
+            if c.busy || c.term_waiting || !c.handed.is_empty() || !c.cards.is_empty() || !c.term_pending.is_empty() {
                 c.idle_since = None;
             } else if c.idle_since.is_none() {
                 c.idle_since = Some(Instant::now());
@@ -220,16 +218,18 @@ impl App {
                     term.type_text(id, "\r");
                 }
             }
-            // commands Claude hands over (`florm-terminal`): typed in the user's terminal
+            // commands Claude hands over (`florm-terminal`): a card each under the conversation,
+            // run only on the user's click
             let runs = claude_term::runs_of(&file);
             let runs_len = std::fs::metadata(&runs).map_or(0, |m| m.len());
             if runs_len > c.runs_len {
                 if let Ok(text) = std::fs::read(&runs) {
                     let new = String::from_utf8_lossy(&text[(c.runs_len as usize).min(text.len())..]).into_owned();
                     for l in new.lines().map(str::trim).filter(|l| !l.is_empty()) {
-                        let ran = exe.as_deref().map(|e| (e, file.as_path()));
-                        let (cmd, typed) = claude_term::typed_command(l, c.dir.as_deref(), shell, ran);
-                        handed.push((c.id, cmd, typed));
+                        let (cmd, cwd) = claude_term::run_line(l);
+                        handed.push(cmd.clone());
+                        c.cards.push(super::cards::Card::new(cmd, cwd));
+                        c.unseen = true;
                     }
                 }
                 c.runs_len = runs_len;
@@ -318,23 +318,9 @@ impl App {
                 c.context = (st.context, if st.context > 200_000 { 1_000_000 } else { 200_000 });
             }
         }
-        // a command Claude cannot run in its sandbox: typed (not run) in the terminal of the
-        // bottom panel, for the user to check and run with Enter
-        for (id, cmd, typed) in handed {
-            // its terminal busy (ssh, a shell in a container, a build): typed in a new one, not
-            // into the program that runs there
-            if self.install_term.is_some_and(|t| self.term.busy(t)) {
-                self.install_term = None;
-            }
-            self.install_type(&typed, true);
-            self.bottom = Some(BottomTab::Terminal);
-            self.term.want_focus = true;
-            self.set_status(tf!("Claude te demande de lancer : {cmd} — dans le terminal, Entrée pour lancer", "Claude asks you to run: {cmd} — in the terminal, Enter to run it"));
-            if shell != claude_term::Shell::Other {
-                if let Some(c) = std::iter::once(&mut self.claude).chain(self.claude_others.iter_mut()).find(|c| c.id == id) {
-                    c.handed.push_back(cmd);
-                }
-            }
+        // a command Claude cannot run in its sandbox: a card under its conversation, run on a click
+        if let Some(cmd) = handed.last() {
+            self.set_status(tf!("Claude te demande de lancer : {cmd} — ▶ Lancer sous la conversation", "Claude asks you to run: {cmd} — ▶ Run under the conversation"));
         }
         // a command handed over ended: Claude is told how (its code, the end of the screen) and
         // goes on without waiting for the user to say it
@@ -342,13 +328,13 @@ impl App {
             let screen = self.install_term.and_then(|t| self.term.screen_text(t)).unwrap_or_default();
             let lines: Vec<&str> = screen.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
             // the last line is the new prompt
-            let tail = lines[lines.len().saturating_sub(16)..lines.len().saturating_sub(1)].join("\n");
+            let tail = lines[lines.len().saturating_sub(40)..lines.len().saturating_sub(1)].join("\n");
             let Some(c) = std::iter::once(&mut self.claude).chain(self.claude_others.iter_mut()).find(|c| c.id == id) else { continue };
             let cmd = c.handed.pop_front().unwrap_or_default();
             let how = if code == "0" { t!("réussie", "succeeded").to_string() } else { tf!("échouée (code {code})", "failed (code {code})") };
             let msg = tf!(
-                "[Florm] L'utilisateur a lancé dans son terminal la commande que tu lui as confiée : `{cmd}` — {how}. Les dernières lignes de son terminal :\n```\n{tail}\n```",
-                "[Florm] The user ran in their terminal the command you handed over: `{cmd}` — {how}. The last lines of their terminal:\n```\n{tail}\n```"
+                "[Florm] L'utilisateur a lancé la commande que tu lui as confiée : `{cmd}` — {how}. Les dernières lignes du terminal :\n```\n{tail}\n```",
+                "[Florm] The user ran the command you handed over: `{cmd}` — {how}. The last lines of the terminal:\n```\n{tail}\n```"
             );
             c.term_pending = if c.term_pending.is_empty() { msg } else { format!("{}\n\n{msg}", c.term_pending) };
             c.term_submit = true;

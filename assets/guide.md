@@ -833,12 +833,15 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   sont illisibles, les variables d'environnement secrètes (`GH_TOKEN`, `AWS_SECRET_ACCESS_KEY`,
   `*_TOKEN`, `*_PASSWORD`…) lui sont retirées, et ton agent SSH ne lui est pas donné. Ce qui en a besoin
   (un `git push`, `ssh`, `gh pr create`…), Claude te le
-  confie : **Florm tape la commande dans le terminal du panneau du bas**, sans la lancer ; tu la
-  relis et tu appuies sur **Entrée** (ou tu l'effaces). Avec ou sans bac à sable, c'est aussi ainsi
-  qu'il te propose ce qui est à toi de lancer (publier une version, lancer l'application pour
-  l'essayer…), sans te demander d'abord s'il peut te l'envoyer. Elle est tapée dans le dossier de Claude, et
-  quand elle se termine, Florm dit à Claude si elle a réussi, avec les dernières lignes du terminal :
-  il continue sans que tu aies à le lui écrire. Pour **lire GitHub** (« que penses-tu de la PR 123 ? »),
+  confie : **une carte sous la conversation** montre la commande et son dossier, sans la lancer.
+  **▶ Lancer** la lance dans le terminal du panneau du bas, **✏ Modifier** la change avant, **Annuler**
+  ne la lance pas (Claude en est prévenu). La carte t'avertit (**⚠**) quand la commande lance un
+  fichier que Claude a modifié dans la conversation (un script), ou le code d'un projet qu'il a
+  modifié (`cargo run`, `npm test`…) : **Voir les changements** montre le diff avant de lancer. Avec ou
+  sans bac à sable, c'est aussi ainsi qu'il te propose ce qui est à toi de lancer (publier une version,
+  lancer l'application pour l'essayer…), sans te demander d'abord s'il peut te l'envoyer. Quand elle se
+  termine, Florm dit à Claude si elle a réussi, avec les dernières lignes du terminal : il continue sans
+  que tu aies à le lui écrire. Pour **lire GitHub** (« que penses-tu de la PR 123 ? »),
   Claude n'a pas besoin de toi : il lance `florm-gh pr diff 123`, `florm-gh pr view 123 --comments`,
   `florm-gh run view … --log-failed`…, et Florm lance `gh` avec ton compte, hors du bac à sable, puis lui
   donne le résultat. Seule la lecture passe (voir une PR, son diff, ses commentaires, les issues, les tests

@@ -806,12 +806,15 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   login, the tokens of npm and cargo, the browsers' cookies, the shell's history… are not readable,
   the secret environment variables (`GH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `*_TOKEN`,
   `*_PASSWORD`…) are taken out, and your SSH agent is not given to it. What needs them (a `git push`,
-  `ssh`, `gh pr create`…), Claude hands over to you: **Florm types
-  the command in the terminal of the bottom panel**, without running it; you check it and press
-  **Enter** (or erase it). With or without the sandbox, this is also how it offers you what is yours
-  to run (publishing a release, starting the app to try it…), without asking first whether it may
-  send it. It is typed in Claude's folder, and when it ends, Florm tells Claude whether
-  it succeeded, with the last lines of the terminal: it goes on without you having to write it. To **read GitHub**
+  `ssh`, `gh pr create`…), Claude hands over to you: **a card under the conversation** shows the
+  command and its folder, without running it. **▶ Run** runs it in the terminal of the bottom panel,
+  **✏ Edit** changes it first, **Cancel** does not run it (Claude is told). The card warns you (**⚠**)
+  when the command runs a file Claude changed in the conversation (a script), or the code of a project
+  it changed (`cargo run`, `npm test`…): **See the changes** shows the diff before running. With or
+  without the sandbox, this is also how it offers you what is yours to run (publishing a release,
+  starting the app to try it…), without asking first whether it may send it. When it ends, Florm tells
+  Claude whether it succeeded, with the last lines of the terminal: it goes on without you having to
+  write it. To **read GitHub**
   (« what do you think of PR 123? »), Claude does not need you: it runs `florm-gh pr diff 123`,
   `florm-gh pr view 123 --comments`, `florm-gh run view … --log-failed`…, and Florm runs `gh` with your
   account, outside the sandbox, then gives it the result. Only reading goes through (a PR, its diff, its

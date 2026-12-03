@@ -163,6 +163,14 @@ fn snapshot() {
         app.exec(&ctx, cmd);
         frame(&mut app, 5);
     }
+    // a command handed over by Claude, as a card (`FLORM_SNAPSHOT_CARD="scripts/release.sh"`): the
+    // script counted as changed by Claude, for its warning
+    if let Ok(cmd) = std::env::var("FLORM_SNAPSHOT_CARD") {
+        let first = cmd.split_whitespace().next().unwrap_or("");
+        app.claude.changed.push(root.join(first));
+        app.claude.cards.push(super::claude_ui::Card::new(cmd, root.display().to_string()));
+        frame(&mut app, 5);
+    }
     frame(&mut app, 60);
     let (pw, ph) = ((w * ppp) as usize, (h * ppp) as usize);
     let img = rasterize(&last, &textures, ppp, pw, ph);

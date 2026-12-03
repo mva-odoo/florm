@@ -32,7 +32,7 @@ fn sandbox_chip(ui: &mut egui::Ui, on: bool) -> egui::Response {
     }
     ui.painter().galley(egui::pos2(rect.left() + 20.0, rect.center().y - galley.size().y / 2.0), galley, color);
     let tip = if on {
-        t!("Ses commandes tournent isolées : elles n'écrivent que dans le projet, le réseau est filtré, tes clés SSH et tes jetons restent hors de portée ; ce qui en a besoin, Florm le tape pour toi dans le terminal. Clic : le réglage.", "Its commands run isolated: they write only in the project, the network is filtered, your SSH keys and tokens stay out of reach; what needs them, Florm types it for you in the terminal. Click: the setting.")
+        t!("Ses commandes tournent isolées : elles n'écrivent que dans le projet, le réseau est filtré, tes clés SSH et tes jetons restent hors de portée ; ce qui en a besoin, Florm te le propose dans une carte sous la conversation, lancée seulement sur ton clic. Clic : le réglage.", "Its commands run isolated: they write only in the project, the network is filtered, your SSH keys and tokens stay out of reach; what needs them, Florm offers it to you in a card under the conversation, run only on your click. Click: the setting.")
     } else {
         t!("Ses commandes tournent avec tous tes accès (clés SSH, jetons, tout le disque). Clic : activer le bac à sable.", "Its commands run with all your access (SSH keys, tokens, the whole disk). Click: turn the sandbox on.")
     };
