@@ -412,13 +412,15 @@ mod tests {
     /// offered: the newest one that has it is.
     #[test]
     fn a_release_without_the_file_of_this_system_is_skipped() {
-        let releases = vec![
-            rel("v1.116.1", false, &["florm_1.116.1_amd64.deb", "Florm-1.116.1-x86_64.exe"]),
-            rel("v1.116.0", false, &["florm_1.116.0_amd64.deb", "Florm-1.116.0-macos-universal.dmg"]),
-        ];
-        assert_eq!(newest(releases.clone(), "1.115.0", ".dmg").map(|u| u.version), Some("1.116.0".into()));
-        assert_eq!(newest(releases.clone(), "1.116.0", ".dmg"), None);
-        assert_eq!(newest(releases, "1.116.0", ".deb").map(|u| u.version), Some("1.116.1".into()));
+        let releases = || {
+            vec![
+                rel("v1.116.1", false, &["florm_1.116.1_amd64.deb", "Florm-1.116.1-x86_64.exe"]),
+                rel("v1.116.0", false, &["florm_1.116.0_amd64.deb", "Florm-1.116.0-macos-universal.dmg"]),
+            ]
+        };
+        assert_eq!(newest(releases(), "1.115.0", ".dmg").map(|u| u.version), Some("1.116.0".into()));
+        assert_eq!(newest(releases(), "1.116.0", ".dmg"), None);
+        assert_eq!(newest(releases(), "1.116.0", ".deb").map(|u| u.version), Some("1.116.1".into()));
     }
 
     #[test]
