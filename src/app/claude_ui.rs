@@ -8,6 +8,7 @@ use crate::claude_account;
 
 mod bar;
 mod cards;
+#[cfg(test)]
 pub(super) use cards::Card;
 mod context;
 mod hub;
@@ -473,8 +474,9 @@ impl App {
         // the commands Claude hands over, under the conversation: nothing runs before a click
         let mut card_act = None;
         if !c.cards.is_empty() {
+            let keys = term.has_focus(ui.ctx()) || ui.ctx().memory(|m| m.focused().is_none());
             let frame = egui::Frame::NONE.fill(colors.bg).inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 2 });
-            card_act = egui::Panel::bottom(egui::Id::unique("claude_cards").with(c.id)).frame(frame).resizable(false).show_separator_line(true).show(ui, |ui| cards::show(ui, c)).inner;
+            card_act = egui::Panel::bottom(egui::Id::unique("claude_cards").with(c.id)).frame(frame).resizable(false).show_separator_line(true).show(ui, |ui| cards::show(ui, c, keys)).inner;
         }
         let mut paste_image = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(colors.bg)).show(ui, |ui| match c.term {

@@ -834,7 +834,7 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   `*_TOKEN`, `*_PASSWORD`…) lui sont retirées, et ton agent SSH ne lui est pas donné. Ce qui en a besoin
   (un `git push`, `ssh`, `gh pr create`…), Claude te le
   confie : **une carte sous la conversation** montre la commande et son dossier, sans la lancer.
-  **▶ Lancer** la lance dans le terminal du panneau du bas, **✏ Modifier** la change avant, **Annuler**
+  **▶ Lancer** (ou **Ctrl+Entrée**, pour la plus récente) la lance dans le terminal du panneau du bas, **✏ Modifier** la change avant, **Annuler**
   ne la lance pas (Claude en est prévenu). La carte t'avertit (**⚠**) quand la commande lance un
   fichier que Claude a modifié dans la conversation (un script), ou le code d'un projet qu'il a
   modifié (`cargo run`, `npm test`…) : **Voir les changements** montre le diff avant de lancer. Avec ou

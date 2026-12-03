@@ -105,9 +105,19 @@ pub(in crate::app) fn risks(cmd: &str, cwd: &Path, changed: &[PathBuf]) -> Vec<(
     out
 }
 
-/// The cards of conversation `c`, the newest last.
-pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi) -> Option<CardAct> {
+/// The shortcut that runs the newest card.
+fn run_key_name() -> &'static str {
+    if cfg!(target_os = "macos") { "⌘+Entrée" } else { t!("Ctrl+Entrée", "Ctrl+Enter") }
+}
+
+/// The cards of conversation `c`, the newest last. `keys`: Ctrl+Enter runs the newest (the
+/// conversation or nothing has the focus: taken before Claude's terminal sees it).
+pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, keys: bool) -> Option<CardAct> {
     let mut act = None;
+    if keys && !c.cards.is_empty() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
+        act = Some(CardAct::Run(c.cards.len() - 1));
+    }
+    let newest = c.cards.len().saturating_sub(1);
     let weak = ui.visuals().weak_text_color();
     let dir = c.dir.clone().unwrap_or_default();
     let changed = c.changed.clone();
@@ -143,6 +153,9 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi) -> Option<CardAct> {
                 let run = ui.add_enabled(!card.cmd.trim().is_empty(), egui::Button::new(RichText::new(t!("▶ Lancer", "▶ Run")).color(text_on(ok()))).fill(ok()));
                 if run.on_hover_text(t!("La lance dans le terminal du bas, avec tes accès ; Claude reçoit sa sortie", "Runs it in the bottom terminal, with your access; Claude gets its output")).clicked() {
                     act = Some(CardAct::Run(k));
+                }
+                if k == newest {
+                    ui.label(RichText::new(run_key_name()).small().color(weak));
                 }
                 if ui.button(if card.editing { t!("✏ Fini", "✏ Done") } else { t!("✏ Modifier", "✏ Edit") }).clicked() {
                     card.editing = !card.editing;
