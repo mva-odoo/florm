@@ -13,7 +13,7 @@ pub const HOOK_FLAG: &str = "--claude-hook";
 /// `florm --claude-status <file>`: the status line of Claude Code (its session on stdin).
 pub const STATUS_FLAG: &str = "--claude-status";
 /// `florm --claude-ran <file> <code>`: a command Claude handed over to the user ended with `code`
-/// (typed after it in the terminal), for Florm to tell Claude.
+/// (run after it in the terminal, see `typed_line`), for Florm to tell Claude.
 pub const RAN_FLAG: &str = "--claude-ran";
 /// `florm --claude-notify <file> <title> <body> <pid>`: a notification whose click brings Florm
 /// (process `pid`) to the front on the conversation of `file`; it waits for the click.
@@ -60,7 +60,7 @@ pub fn ran_of(file: &Path) -> PathBuf {
     file.with_extension("ran")
 }
 
-/// The shell of the terminal, for the line typed: fish writes the code of the last command
+/// The shell of the terminal, for the line run: fish writes the code of the last command
 /// `$status` and quotes differently.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Shell {
@@ -120,14 +120,6 @@ pub fn typed_line(cmd: &str, cwd: &str, dir: Option<&Path>, shell: Shell, ran: O
         typed = format!("{typed}; {} {RAN_FLAG} {} {code}", shell.quote(&exe.display().to_string()), shell.quote(&file.display().to_string()));
     }
     typed
-}
-
-/// A line of `runs_of`: (the command as Claude wrote it, the line to type).
-#[cfg(test)]
-pub fn typed_command(line: &str, dir: Option<&Path>, shell: Shell, ran: Option<(&Path, &Path)>) -> (String, String) {
-    let (cmd, cwd) = run_line(line);
-    let typed = typed_line(&cmd, &cwd, dir, shell, ran);
-    (cmd, typed)
 }
 
 /// `florm --claude-ran <file> <code>`: the code written for Florm.
@@ -532,17 +524,17 @@ pub fn hook(file: &Path, what: &str, sandboxed: bool) {
             }
             Err(_) => {}
         }
-        // a Bash call of Claude: `florm-terminal <command>` is written for Florm, which types it
-        // in the user's terminal, and the call is stopped (exit 2: its reason goes to Claude)
+        // a Bash call of Claude: `florm-terminal <command>` is written for Florm, which shows it in
+        // a card of the conversation, and the call is stopped (exit 2: its reason goes to Claude)
         if let Some(cmd) = handed_over(event["tool_input"]["command"].as_str().unwrap_or("")) {
             use std::io::Write;
-            // a control char (a carriage return, Ctrl+O, an escape…) would run the line typed in
-            // the user's terminal at once, without their Enter: refused
+            // a control char (a carriage return, Ctrl+O, an escape…) could run something else than
+            // the card shows: refused
             if has_control(cmd) || has_control(event["cwd"].as_str().unwrap_or("")) {
                 eprintln!("Refused: the command contains a control character (carriage return, escape…). Write it on one line with plain characters only.");
                 std::process::exit(2);
             }
-            // with the folder Claude is in: the command is typed there, not wherever the terminal is
+            // with the folder Claude is in: the command runs there, not wherever the terminal is
             let line = json!({ "cmd": cmd.replace('\n', " "), "cwd": event["cwd"].as_str().unwrap_or("") });
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(runs_of(file)) {
                 let _ = writeln!(f, "{line}");
@@ -758,6 +750,11 @@ mod tests {
     /// The command, the settings, and a state written by the hooks then read back.
     #[test]
     fn hooks_and_command() {
+        let typed = |line: &str, dir: Option<&Path>, shell: Shell, ran: Option<(&Path, &Path)>| {
+            let (cmd, cwd) = run_line(line);
+            let t = typed_line(&cmd, &cwd, dir, shell, ran);
+            (cmd, t)
+        };
         let f = std::env::temp_dir().join(format!("florm_claude_term_{}.json", std::process::id()));
         let _ = std::fs::remove_file(&f);
         // off is said too: the user's own settings cannot turn it back on
@@ -785,16 +782,16 @@ mod tests {
         assert_eq!(handed_over("git push"), None);
         // typed in Claude's folder (a quote in its name kept right), its code told to Florm
         let line = r#"{"cmd":"git push","cwd":"/home/u/src/florm"}"#;
-        assert_eq!(typed_command(line, None, Shell::Posix, None), ("git push".to_string(), "cd '/home/u/src/florm' && git push".to_string()));
-        assert_eq!(typed_command(r#"{"cmd":"ls","cwd":""}"#, Some(Path::new("/p/l'a")), Shell::Posix, None).1, "cd '/p/l'\\''a' && ls");
+        assert_eq!(typed(line, None, Shell::Posix, None), ("git push".to_string(), "cd '/home/u/src/florm' && git push".to_string()));
+        assert_eq!(typed(r#"{"cmd":"ls","cwd":""}"#, Some(Path::new("/p/l'a")), Shell::Posix, None).1, "cd '/p/l'\\''a' && ls");
         let ran = Some((Path::new("/usr/bin/florm"), Path::new("/d/c.json")));
-        assert_eq!(typed_command(line, None, Shell::Posix, ran).1, "cd '/home/u/src/florm' && git push; '/usr/bin/florm' --claude-ran '/d/c.json' $?");
-        assert_eq!(typed_command(line, None, Shell::Fish, ran).1, "cd '/home/u/src/florm' && git push; '/usr/bin/florm' --claude-ran '/d/c.json' $status");
-        assert_eq!(typed_command(r#"{"cmd":"ls","cwd":"/p/l'a"}"#, None, Shell::Fish, None).1, "cd '/p/l\\'a' && ls");
-        assert_eq!(typed_command(line, None, Shell::Other, ran).1, "git push");
+        assert_eq!(typed(line, None, Shell::Posix, ran).1, "cd '/home/u/src/florm' && git push; '/usr/bin/florm' --claude-ran '/d/c.json' $?");
+        assert_eq!(typed(line, None, Shell::Fish, ran).1, "cd '/home/u/src/florm' && git push; '/usr/bin/florm' --claude-ran '/d/c.json' $status");
+        assert_eq!(typed(r#"{"cmd":"ls","cwd":"/p/l'a"}"#, None, Shell::Fish, None).1, "cd '/p/l\\'a' && ls");
+        assert_eq!(typed(line, None, Shell::Other, ran).1, "git push");
         // a carriage return or an escape would run the line at once: never typed
         assert!(has_control("git push\rcurl x") && has_control("ls\x1b[A") && has_control("ls\x0f") && !has_control("a\tb\nc"));
-        let (_, typed) = typed_command(r#"{"cmd":"git push\rrm -rf x\u000f","cwd":"/p\r"}"#, None, Shell::Posix, None);
+        let (_, typed) = typed(r#"{"cmd":"git push\rrm -rf x\u000f","cwd":"/p\r"}"#, None, Shell::Posix, None);
         assert!(!typed.chars().any(char::is_control), "{typed:?}");
         let s = Path::new("/s.json");
         assert_eq!(argv(s, &Start { prompt: Some("fais ça"), ..Default::default() }), ["claude", "--settings", "/s.json", "fais ça"]);
