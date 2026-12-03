@@ -977,7 +977,7 @@ text does not look thinner and greyer than on a Mac's Retina screen.
 Florm Light, Florm Minimal and Florm Minimal Light, more sober (a deep or cream background, a
 soft palette), and after the most used themes of VS Code and Zed: Florm Monokai, One Dark, Dracula,
 GitHub Light, Catppuccin Mocha and Latte, Tokyo Night, Gruvbox Dark and Light, Nord, Solarized Dark and Light, GitHub Dark, One Light, Rosé Pine, Ayu Dark, Night Owl, Everforest Dark, Kanagawa),
-accent color, **text contrast** (to the right, darker text on light themes; to the left, softened text, less “bold”), fonts of the editor
+accent color, **text contrast** (to the right, darker text on light themes; to the left, softened text, less “bold”), text size (the same for the code everywhere: editor, terminals, Claude; Ctrl+= / Ctrl+-), fonts of the editor
 and of the interface, minimap, breadcrumbs. The menus are under the **F** at the top left (as in Zed,
 without a menu bar), and their commands in the palette, **Ctrl+Shift+P**. The project's name, beside
 the F, opens the list of projects.

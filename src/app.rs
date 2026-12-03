@@ -1305,7 +1305,7 @@ impl App {
             s.text_styles.insert(TextStyle::Button, FontId::proportional(15.0));
             s.text_styles.insert(TextStyle::Small, FontId::proportional(11.5));
             s.text_styles.insert(TextStyle::Heading, FontId::proportional(19.0));
-            s.text_styles.insert(TextStyle::Monospace, FontId::monospace(13.5));
+            s.text_styles.insert(TextStyle::Monospace, FontId::monospace(settings.font_size));
         });
         profile::startup_mark("préférences");
         let mut hl = Highlighting::new(&settings.theme, &config::config_dir().join("themes"));
@@ -1716,6 +1716,13 @@ impl eframe::App for App {
             ctx.set_fonts(crate::fonts::definitions(&self.settings.editor_font, &self.settings.ui_font));
         }
         crate::view_bar::set_font_size(self.settings.font_size);
+        // the code everywhere (terminals, Claude, diffs) at the editor's size, its zoom included
+        let mono = egui::FontId::monospace(self.settings.font_size);
+        if ctx.global_style().text_styles.get(&egui::TextStyle::Monospace) != Some(&mono) {
+            ctx.all_styles_mut(|s| {
+                s.text_styles.insert(egui::TextStyle::Monospace, mono.clone());
+            });
+        }
         if std::mem::take(&mut self.visuals_dirty) {
             apply_visuals(ctx, self.hl.visuals());
         }
