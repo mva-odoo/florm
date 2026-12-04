@@ -810,7 +810,9 @@ new in it work as they are. Claude's changes are reviewed in the **Git** view.
   command and its folder, without running it. **▶ Run** (or **Ctrl+Enter**, for the newest) runs it in the terminal of the bottom panel,
   **✏ Edit** changes it first, **Cancel** does not run it (Claude is told). The card warns you (**⚠**)
   when the command runs a file Claude changed in the conversation (a script), or the code of a project
-  it changed (`cargo run`, `npm test`…): **See the changes** shows the diff before running. With or
+  it changed (`cargo run`, `npm test`…): **See the changes** shows the diff before running.
+  Invisible characters (that reverse the text or take no room) are taken out of the command, so that
+  what you read is what will run; the card says so. With or
   without the sandbox, this is also how it offers you what is yours to run (publishing a release,
   starting the app to try it…), without asking first whether it may send it. When it ends, Florm tells
   Claude whether it succeeded, with the last lines of the terminal: it goes on without you having to

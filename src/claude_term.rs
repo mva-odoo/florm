@@ -106,10 +106,17 @@ pub fn run_line(line: &str) -> (String, String) {
     (plain(cmd), plain(cwd))
 }
 
+/// A character that shows nothing but changes what is shown: a direction mark (U+202E writes
+/// the rest backwards), a zero-width space or joiner, a soft hyphen. In a command, it can make the
+/// line read differently from what the shell runs.
+pub fn invisible(c: char) -> bool {
+    matches!(c, '\u{AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
 /// The line to type for `cmd`: in folder `cwd` (`cd '<cwd>' && …`, else `dir`) and, with `ran`
 /// (Florm's program and the file of the conversation), telling its code to Florm at its end.
 pub fn typed_line(cmd: &str, cwd: &str, dir: Option<&Path>, shell: Shell, ran: Option<(&Path, &Path)>) -> String {
-    let cmd: String = cmd.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let cmd: String = cmd.chars().filter(|c| !invisible(*c)).map(|c| if c.is_control() { ' ' } else { c }).collect();
     if shell == Shell::Other {
         return cmd;
     }

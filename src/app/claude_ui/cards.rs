@@ -16,11 +16,15 @@ pub(in crate::app) struct Card {
     pub(in crate::app) cwd: String,
     /// Its field open (✏ Modifier).
     pub(in crate::app) editing: bool,
+    /// Claude's command had invisible characters (`claude_term::invisible`), taken out.
+    pub(in crate::app) hidden: bool,
 }
 
 impl Card {
     pub(in crate::app) fn new(cmd: String, cwd: String) -> Card {
-        Card { asked: cmd.clone(), cmd, cwd, editing: false }
+        let hidden = cmd.chars().any(crate::claude_term::invisible);
+        let cmd: String = cmd.chars().filter(|c| !crate::claude_term::invisible(*c)).collect();
+        Card { asked: cmd.clone(), cmd, cwd, editing: false, hidden }
     }
 }
 
@@ -138,6 +142,9 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, keys: bool) -> Option<Ca
                 ui.label(RichText::new(tf!("modifiée — Claude avait proposé : {}", "changed — Claude had proposed: {}", card.asked)).small().color(weak));
             }
             ui.label(RichText::new(format!("📁 {}", cwd.display())).small().color(weak));
+            if card.hidden {
+                ui.label(RichText::new(t!("⚠ La commande de Claude contenait des caractères invisibles (qui peuvent changer ce qu'on lit) : ils ont été retirés, relis-la", "⚠ Claude's command had invisible characters (which can change what you read): they were taken out, read it again")).color(warn()));
+            }
             for (why, file) in risks(&card.cmd, &cwd, &changed) {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(why).color(warn()));
@@ -259,6 +266,16 @@ mod tests {
     }
 
     /// A command handed over becomes a card, typed nowhere; cancelled, Claude is told.
+    #[test]
+    fn invisible_characters_are_taken_out() {
+        // "ls #\u{202E}lmth.txt": reads "ls #txt.html", nothing hidden may run
+        let c = Card::new("echo ok\u{200B} && ls #\u{202E}txt".into(), String::new());
+        assert!(c.hidden);
+        assert_eq!(c.cmd, "echo ok && ls #txt");
+        assert!(!Card::new("git status".into(), String::new()).hidden);
+        assert_eq!(crate::claude_term::typed_line("a\u{2066}b", "", None, crate::claude_term::Shell::Other, None), "ab");
+    }
+
     #[test]
     fn a_command_handed_over_waits_for_a_click() {
         let dir = std::env::temp_dir().join(format!("florm_cards_app_{}", std::process::id()));

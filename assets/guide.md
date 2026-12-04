@@ -837,7 +837,9 @@ ses nouveautés marchent tels quels. Les changements de Claude se revoient dans 
   **▶ Lancer** (ou **Ctrl+Entrée**, pour la plus récente) la lance dans le terminal du panneau du bas, **✏ Modifier** la change avant, **Annuler**
   ne la lance pas (Claude en est prévenu). La carte t'avertit (**⚠**) quand la commande lance un
   fichier que Claude a modifié dans la conversation (un script), ou le code d'un projet qu'il a
-  modifié (`cargo run`, `npm test`…) : **Voir les changements** montre le diff avant de lancer. Avec ou
+  modifié (`cargo run`, `npm test`…) : **Voir les changements** montre le diff avant de lancer. Les
+  caractères invisibles (qui inversent le sens du texte ou ne prennent pas de place) sont retirés de la
+  commande, pour que ce que tu lis soit bien ce qui sera lancé ; la carte le signale. Avec ou
   sans bac à sable, c'est aussi ainsi qu'il te propose ce qui est à toi de lancer (publier une version,
   lancer l'application pour l'essayer…), sans te demander d'abord s'il peut te l'envoyer. Quand elle se
   termine, Florm dit à Claude si elle a réussi, avec les dernières lignes du terminal : il continue sans
