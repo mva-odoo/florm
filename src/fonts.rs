@@ -233,37 +233,54 @@ fn scan_nerd_font() -> Option<PathBuf> {
     files.iter().filter_map(|p| Some((rank(p)?, p))).min().map(|(_, p)| p.clone())
 }
 
+/// The font of file `path` (face `index`), read once per run: the fonts are set again when the
+/// density of the screen changes (a window moved to another screen, a resolution changed on a
+/// Mac), and reading again several MB of fonts (Apple Symbols, a Nerd Font) each time froze the
+/// window. None: the file cannot be read.
+fn loaded(path: &Path, index: u32) -> Option<std::sync::Arc<FontData>> {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    static LOADED: OnceLock<Mutex<HashMap<(PathBuf, u32), Arc<FontData>>>> = OnceLock::new();
+    let map = LOADED.get_or_init(Default::default);
+    let key = (path.to_path_buf(), index);
+    if let Some(d) = map.lock().ok()?.get(&key) {
+        return Some(d.clone());
+    }
+    let mut data = FontData::from_owned(std::fs::read(path).ok()?);
+    data.index = index;
+    let data = Arc::new(data);
+    map.lock().ok()?.insert(key, data.clone());
+    Some(data)
+}
+
 /// egui fonts with the chosen editor (monospace) and interface fonts first.
 pub fn definitions(editor: &str, ui: &str) -> FontDefinitions {
     let mut defs = crate::app::font_definitions();
     let load = |names: Vec<&str>| names.into_iter().filter(|n| !n.trim().is_empty()).find_map(|n| {
         let f = find(n.trim())?;
-        let bytes = std::fs::read(&f.path).ok()?;
-        let mut data = FontData::from_owned(bytes);
-        data.index = f.index;
-        Some(data)
+        loaded(&f.path, f.index)
     });
     let editor_names: Vec<&str> = if editor.trim().is_empty() { default_editor_font().to_vec() } else { vec![editor] };
     if let Some(d) = load(editor_names.clone()) {
-        defs.font_data.insert("user_mono".into(), std::sync::Arc::new(d));
+        defs.font_data.insert("user_mono".into(), d);
         defs.families.entry(FontFamily::Monospace).or_default().insert(0, "user_mono".into());
     }
     let ui_names: Vec<&str> = if !ui.trim().is_empty() { vec![ui] } else { default_ui_font().to_vec() };
     if let Some(d) = load(ui_names) {
-        defs.font_data.insert("user_ui".into(), std::sync::Arc::new(d));
+        defs.font_data.insert("user_ui".into(), d);
         defs.families.entry(FontFamily::Proportional).or_default().insert(0, "user_ui".into());
     }
-    if let Some(bytes) = nerd_font_file().and_then(|p| std::fs::read(p).ok()) {
-        defs.font_data.insert("nerd_symbols".into(), std::sync::Arc::new(FontData::from_owned(bytes)));
+    if let Some(d) = nerd_font_file().and_then(|p| loaded(&p, 0)) {
+        defs.font_data.insert("nerd_symbols".into(), d);
         for family in [FontFamily::Monospace, FontFamily::Proportional] {
             defs.families.entry(family).or_default().push("nerd_symbols".into());
         }
     }
     // last: only the glyphs no other font has come from them
     for (k, path) in symbol_font_files().into_iter().enumerate() {
-        let Ok(bytes) = std::fs::read(&path) else { continue };
+        let Some(d) = loaded(&path, 0) else { continue };
         let name = format!("system_symbols_{k}");
-        defs.font_data.insert(name.clone(), std::sync::Arc::new(FontData::from_owned(bytes)));
+        defs.font_data.insert(name.clone(), d);
         for family in [FontFamily::Monospace, FontFamily::Proportional] {
             defs.families.entry(family).or_default().push(name.clone());
         }
@@ -274,6 +291,15 @@ pub fn definitions(editor: &str, ui: &str) -> FontDefinitions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A font file is read once: set again (another screen density), its data is shared.
+    #[test]
+    fn a_font_file_is_read_once() {
+        let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/fonts/IBMPlexMono-Regular.ttf");
+        let (a, b) = (loaded(&f, 0).unwrap(), loaded(&f, 0).unwrap());
+        assert!(std::sync::Arc::ptr_eq(&a, &b));
+        assert!(loaded(std::path::Path::new("/nonexistent.ttf"), 0).is_none());
+    }
 
     #[test]
     fn finds_a_nerd_font_by_its_file_name() {

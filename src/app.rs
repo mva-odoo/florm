@@ -1010,6 +1010,12 @@ pub struct App {
     upd: UpdateState,
     /// Start of the last frame, when there is no vsync to pace the frames (Wayland).
     paced_frame: Option<Instant>,
+    /// The density of the screen crossed 1.5 pixels per point (low: true), since then: the fonts
+    /// follow once it stays so (a change of resolution on a Mac announces several densities).
+    density_change: Option<(bool, Instant)>,
+    /// The density of the screen was seen once: the first one applies at once (no flash of the
+    /// other weight at startup).
+    density_known: bool,
     /// Frame times in a corner, with `FLORM_PROFILE=1`.
     prof: profile::Profiler,
     pending: Vec<Cmd>,
@@ -1369,6 +1375,8 @@ impl App {
             paced_frame: std::env::var_os("WAYLAND_DISPLAY")
                 .is_some()
                 .then(|| Instant::now().checked_sub(BACKGROUND_FRAME).unwrap_or_else(Instant::now)),
+            density_change: None,
+            density_known: false,
             prof: profile::Profiler::new(),
             pending: Vec::new(),
             watch: WatchState { last_check: Instant::now(), busy: false, git_stamps: HashMap::new(), term_enter: None, was_focused: true },
@@ -1710,10 +1718,31 @@ impl eframe::App for App {
         }
         self.prof.begin();
         // the weight of the text follows the density of the screen (a window moved to another
-        // screen too): « Text » under 1.5 pixels per point, regular on a Retina screen
+        // screen too): « Text » under 1.5 pixels per point, regular on a Retina screen. Set again
+        // once the density stays for 300 ms: a change of resolution on a Mac goes through several,
+        // and the fonts set again at each one (all the glyphs drawn again) froze the window
         let low = ctx.pixels_per_point() < 1.5;
-        if low != LOW_DENSITY.swap(low, std::sync::atomic::Ordering::Relaxed) {
+        if !std::mem::replace(&mut self.density_known, true) && low != LOW_DENSITY.load(std::sync::atomic::Ordering::Relaxed) {
+            LOW_DENSITY.store(low, std::sync::atomic::Ordering::Relaxed);
             ctx.set_fonts(crate::fonts::definitions(&self.settings.editor_font, &self.settings.ui_font));
+        } else if low == LOW_DENSITY.load(std::sync::atomic::Ordering::Relaxed) {
+            self.density_change = None;
+        } else {
+            match self.density_change {
+                Some((l, since)) if l == low => {
+                    if since.elapsed() >= Duration::from_millis(300) {
+                        self.density_change = None;
+                        LOW_DENSITY.store(low, std::sync::atomic::Ordering::Relaxed);
+                        ctx.set_fonts(crate::fonts::definitions(&self.settings.editor_font, &self.settings.ui_font));
+                    } else {
+                        ctx.request_repaint_after(Duration::from_millis(320).saturating_sub(since.elapsed()));
+                    }
+                }
+                _ => {
+                    self.density_change = Some((low, Instant::now()));
+                    ctx.request_repaint_after(Duration::from_millis(320));
+                }
+            }
         }
         crate::view_bar::set_font_size(self.settings.font_size);
         // the code everywhere (terminals, Claude, diffs) at the editor's size, its zoom included
