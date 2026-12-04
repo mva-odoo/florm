@@ -387,7 +387,7 @@ impl App {
         // Files changed outside the editor (checked at once when coming back to the window).
         let focused = ctx.input(|i| i.focused);
         if focused && !self.watch.was_focused {
-            self.watch.last_check = Instant::now() - Duration::from_secs(10);
+            self.watch.check_soon();
             // files may have been changed by another program: the Git view shows them at once
             if self.has_tab(document::View::Git) {
                 self.git_refresh();
@@ -405,31 +405,7 @@ impl App {
             (false, true) => Duration::from_secs(2),
             (false, false) => Duration::from_secs(5),
         };
-        if self.watch.last_check.elapsed() > every && !self.watch.busy {
-            self.watch.last_check = Instant::now();
-            // the dates of the files open, of the repositories and of the folders shown in the tree
-            // read on a thread: a slow disk (a network folder) does not freeze the window
-            let watched = self.tree.as_ref().map(|t| t.watched()).unwrap_or_default();
-            let repos = self.repos.clone();
-            let files: Vec<(u64, std::time::SystemTime, PathBuf)> = self.docs.iter().filter_map(|d| Some((d.uid, d.mtime?, d.path.clone()?))).collect();
-            let known = self.watch.git_stamps.clone();
-            self.watch.busy = true;
-            // nothing changed (most of the time): no new image just for that
-            self.jobs.spawn_quiet(move || {
-                // folders added or removed by another program show up in the tree
-                let dirs = crate::sidebar::scan(watched);
-                let stamps: Vec<_> = repos.into_iter().map(|r| {
-                    let st = git::stamp(&r);
-                    (r, st)
-                }).collect();
-                let files: Vec<_> = files.into_iter().map(|(uid, seen, p)| (uid, seen, std::fs::metadata(&p).and_then(|m| m.modified()).map_err(|e| e.kind()))).collect();
-                let changed = !dirs.is_empty()
-                    || stamps.iter().any(|(r, st)| known.get(r) != Some(st))
-                    || files.iter().any(|(_, seen, now)| now.as_ref().ok() != Some(seen));
-                (JobResult::DiskCheck { dirs, stamps, files }, changed)
-            });
-        }
-        ctx.request_repaint_after(every);
+        self.disk_watch(every);
         let mut title = String::from("Florm");
         if let Some(d) = self.docs.get(self.active) {
             title = format!("{}{} — Florm", d.title(), if d.is_dirty() { " •" } else { "" });

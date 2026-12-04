@@ -155,6 +155,8 @@ pub enum JobResult {
     /// `status`: the repository read again right after, in the same job (shown at once).
     GitOp { label: String, result: Result<String, String>, status: Option<(PathBuf, Result<git::Status, String>)> },
     NewTab { title: String, text: String, syntax: String },
+    /// A big file given at startup, read on a thread (the window shows up without waiting for it).
+    FileRead(PathBuf, Result<crate::document::Loaded, String>),
     Search(u64, search::Outcome),
     /// Native file dialog closed: what it was for (0 folder, 1 file, 2 save as) and the choice.
     #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
@@ -223,20 +225,6 @@ impl Jobs {
             let _ = tx.send(r);
             ctx.request_repaint();
         }
-    }
-
-    /// A job whose result asks for a new image only when it says so (true): one that finds
-    /// nothing new is taken at the next image, whenever it comes.
-    pub fn spawn_quiet(&self, f: impl FnOnce() -> (JobResult, bool) + Send + 'static) {
-        let tx = self.tx.clone();
-        let ctx = self.ctx.clone();
-        std::thread::spawn(move || {
-            let (r, repaint) = f();
-            let _ = tx.send(r);
-            if repaint {
-                ctx.request_repaint();
-            }
-        });
     }
 
     pub fn spawn(&self, f: impl FnOnce() -> JobResult + Send + 'static) {

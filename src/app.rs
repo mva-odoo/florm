@@ -69,6 +69,7 @@ mod input;
 mod find;
 mod overlay;
 mod panels;
+mod disk_watch;
 mod prefs;
 mod title_bar;
 
@@ -1154,9 +1155,9 @@ struct UpdateState {
 
 /// What changes on the disk without Florm: files open, repositories (checked every 2 s).
 struct WatchState {
-    last_check: Instant,
-    /// A `DiskCheck` is running: not another one meanwhile.
-    busy: bool,
+    /// What the disk thread checks (`disk_watch.rs`), and that thread started.
+    input: disk_watch::SharedWatch,
+    started: bool,
     /// Last `git::stamp` of each repository: a change made outside Florm (commit in a terminal…)
     /// refreshes the git panel and the gutter marks.
     git_stamps: HashMap<PathBuf, Vec<Option<std::time::SystemTime>>>,
@@ -1379,7 +1380,7 @@ impl App {
             density_known: false,
             prof: profile::Profiler::new(),
             pending: Vec::new(),
-            watch: WatchState { last_check: Instant::now(), busy: false, git_stamps: HashMap::new(), term_enter: None, was_focused: true },
+            watch: WatchState { input: Default::default(), started: false, git_stamps: HashMap::new(), term_enter: None, was_focused: true },
             trust_later: HashSet::new(),
             packs: packs_ui::PacksUi::default(),
             blame_pop: None,
@@ -1461,7 +1462,7 @@ impl App {
                     app.rebuild_keymap();
                 }
                 let p = if p.is_absolute() { p } else { std::env::current_dir().unwrap_or_default().join(p) };
-                app.open_path(p);
+                app.open_path_soon(p);
             }
             // Without arguments: reopen the last project, like Sublime.
             None => match last_project {
@@ -1595,21 +1596,58 @@ impl App {
         let lang = self.settings.lang_of(Some(&path));
         match Document::open(uid, &path, lang.tab_size, lang.translate_tabs_to_spaces, &self.hl) {
             Ok(d) => {
-                // an empty document, or the welcome page, gives its place to the file
-                if self.docs.len() == 1 && (self.docs[0].is_pristine_empty() || self.docs[0].view == document::View::Welcome) {
-                    self.docs.clear();
-                }
-                self.docs.push(d);
-                // linted and compared with git once shown (`analyze_shown`): the tabs of a
-                // session do not each start a linter and git at startup
-                self.activate_tab(self.docs.len() - 1);
-                self.ext_event("open", self.docs.len() - 1);
+                self.add_opened(d);
                 true
             }
             Err(e) => {
                 self.set_error(tf!("Ouverture impossible : {e}", "Cannot open: {e}"));
                 false
             }
+        }
+    }
+
+    /// A document just opened becomes the tab shown.
+    fn add_opened(&mut self, d: Document) {
+        // an empty document, or the welcome page, gives its place to the file
+        if self.docs.len() == 1 && (self.docs[0].is_pristine_empty() || self.docs[0].view == document::View::Welcome) {
+            self.docs.clear();
+        }
+        self.docs.push(d);
+        // linted and compared with git once shown (`analyze_shown`): the tabs of a
+        // session do not each start a linter and git at startup
+        self.activate_tab(self.docs.len() - 1);
+        self.ext_event("open", self.docs.len() - 1);
+    }
+
+    /// `open_path` for the file given at startup: a big one (a log of tens of MB) is read on a
+    /// thread, so that the window shows up at once instead of after the reading.
+    fn open_path_soon(&mut self, path: PathBuf) {
+        const BIG: u64 = 4 << 20;
+        let path = crate::os::canon(&path);
+        if !path.is_file() || document::is_image(&path) || std::fs::metadata(&path).map_or(true, |m| m.len() < BIG) {
+            self.open_path(path);
+            return;
+        }
+        self.jobs.spawn(move || {
+            let r = Document::read(&path);
+            JobResult::FileRead(path, r)
+        });
+    }
+
+    /// A big file given at startup, read (`open_path_soon`).
+    fn file_read(&mut self, path: PathBuf, r: Result<document::Loaded, String>) {
+        if let Some(i) = self.docs.iter().position(|d| d.path.as_ref() == Some(&path)) {
+            self.activate_tab(i);
+            return;
+        }
+        match r {
+            Ok(l) => {
+                let uid = self.next_uid();
+                let lang = self.settings.lang_of(Some(&path));
+                let d = Document::opened(uid, &path, l, lang.tab_size, lang.translate_tabs_to_spaces, &self.hl);
+                self.add_opened(d);
+            }
+            Err(e) => self.set_error(tf!("Ouverture impossible : {e}", "Cannot open: {e}")),
         }
     }
 
@@ -3081,6 +3119,38 @@ mod font_tests {
         app.output = (0..5000).map(|k| format!("ligne de sortie numéro {k} : quelque chose s'est passé dans un outil")).collect();
         app.bottom = Some(BottomTab::Output);
         run(&mut app, "sortie, 5000 lignes", 60, &hover);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod open_tests {
+    use super::*;
+
+    /// A big file given at startup is read on a thread: the app is ready before it is read.
+    #[test]
+    fn a_big_file_at_startup_is_read_on_a_thread() {
+        let dir = std::env::temp_dir().join(format!("florm_open_big_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+        let big = dir.join("big.log");
+        std::fs::write(&big, "a line of a log\r\n".repeat(300_000)).unwrap();
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &dir);
+        let ctx = egui::Context::default();
+        let mut app = App::with_ctx(&ctx, Some(big.clone()));
+        let canon = crate::os::canon(&big);
+        let t = Instant::now();
+        while !app.docs.iter().any(|d| d.path.as_ref() == Some(&canon)) {
+            assert!(t.elapsed() < Duration::from_secs(10));
+            app.process_jobs();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let d = &app.docs[app.active];
+        assert_eq!(d.path.as_ref(), Some(&canon));
+        assert!(d.crlf);
+        assert_eq!(d.rope.len_lines(), 300_001);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

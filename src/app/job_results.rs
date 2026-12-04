@@ -18,7 +18,6 @@ impl App {
                     }
                 }
                 JobResult::DiskCheck { dirs, stamps, files } => {
-                    self.watch.busy = false;
                     if self.tree.as_mut().is_some_and(|t| t.apply_scan(dirs)) {
                         self.index.files_at = None;
                     }
@@ -121,6 +120,7 @@ impl App {
                 JobResult::NewTab { title, text, syntax } => {
                     self.new_scratch(title, text, &syntax, true);
                 }
+                JobResult::FileRead(path, r) => self.file_read(path, r),
                 JobResult::Picked(kind, paths) => self.on_picked(kind, paths),
                 JobResult::ClaudeImage { label, png } => match png {
                     Ok(png) => self.claude_attach_image(png, label),

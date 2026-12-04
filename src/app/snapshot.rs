@@ -249,3 +249,53 @@ fn bench_tabs() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Idle, with a project and a file open, the window asks for no new frame: the disk is checked
+/// by a thread of its own, which wakes it only when a file changed.
+#[test]
+fn idle_window_sleeps() {
+    let dir = std::env::temp_dir().join(format!("florm_idle_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let proj = dir.join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+    std::fs::write(proj.join("a.txt"), "one\n").unwrap();
+    let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("FLORM_CONFIG", &dir);
+    super::claude_ui::NO_START.store(true, std::sync::atomic::Ordering::Relaxed);
+    let ctx = egui::Context::default();
+    let mut app = App::with_ctx(&ctx, Some(proj.clone()));
+    app.open_path(proj.join("a.txt"));
+    let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0)));
+    let frame = |app: &mut App| {
+        app.process_jobs();
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: screen, focused: true, ..Default::default() }, |ui| {
+            let c = ui.ctx().clone();
+            app.handle_keys(&c);
+            app.editor_input(&c);
+            app.periodic(&c);
+            app.status_bar(ui);
+            app.sidebar(ui);
+            app.central(ui);
+        });
+        out.textures_delta.clear();
+        out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(Duration::MAX)
+    };
+    // the background work of the opening done (repositories, highlighting…)
+    let mut delay = Duration::ZERO;
+    for _ in 0..100 {
+        delay = frame(&mut app);
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    assert!(delay > Duration::from_secs(60), "idle, a new frame is asked in {delay:?}: {:?}", ctx.repaint_causes());
+    // a file changed by another program: the window is woken and reads it again
+    std::thread::sleep(Duration::from_millis(1100));
+    std::fs::write(proj.join("a.txt"), "two\n").unwrap();
+    let t = Instant::now();
+    while app.docs[app.active].rope.to_string() != "two\n" {
+        assert!(t.elapsed() < Duration::from_secs(10), "the change on disk was not seen");
+        frame(&mut app);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

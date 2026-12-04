@@ -257,6 +257,7 @@ impl Node {
 }
 
 /// A shown folder as last read: its date, and its names when that date cannot tell a change.
+#[derive(Clone)]
 pub struct Watched {
     path: PathBuf,
     mtime: Option<std::time::SystemTime>,

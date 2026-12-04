@@ -966,16 +966,38 @@ impl Document {
             return Ok(d);
         }
         if path.exists() {
-            let (text, encoding) = read_text(path)?;
-            d.encoding = encoding;
-            d.crlf = text.contains("\r\n");
-            d.rope = Rope::from_str(&text.replace("\r\n", "\n"));
-            d.mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
-            d.detect_indent();
+            d.fill(Self::read(path)?);
         }
         let first: String = d.rope.line(0).chars().take(200).collect();
         d.syntax = hl.detect(Some(path), &first);
         Ok(d)
+    }
+
+    /// The text of the file `path`, read (can run on a thread: a big file read there does not hold
+    /// up the window, see `Document::opened`).
+    pub fn read(path: &Path) -> Result<Loaded, String> {
+        let (text, encoding) = read_text(path)?;
+        let crlf = text.contains("\r\n");
+        let rope = if crlf { Rope::from_str(&text.replace("\r\n", "\n")) } else { Rope::from_str(&text) };
+        Ok(Loaded { rope, encoding, crlf, mtime: std::fs::metadata(path).and_then(|m| m.modified()).ok() })
+    }
+
+    /// The document of `path`, from its text read by `Document::read`.
+    pub fn opened(uid: u64, path: &Path, loaded: Loaded, tab_size: usize, use_spaces: bool, hl: &Highlighting) -> Self {
+        let mut d = Self::new(uid, tab_size, use_spaces);
+        d.path = Some(path.to_path_buf());
+        d.fill(loaded);
+        let first: String = d.rope.line(0).chars().take(200).collect();
+        d.syntax = hl.detect(Some(path), &first);
+        d
+    }
+
+    fn fill(&mut self, l: Loaded) {
+        self.encoding = l.encoding;
+        self.crlf = l.crlf;
+        self.rope = l.rope;
+        self.mtime = l.mtime;
+        self.detect_indent();
     }
 
     /// Follow the file's own indentation style when it is obvious.
@@ -3456,6 +3478,14 @@ impl Encoding {
                 .collect(),
         }
     }
+}
+
+/// A file's text read by `Document::read`.
+pub struct Loaded {
+    rope: Rope,
+    encoding: Encoding,
+    crlf: bool,
+    mtime: Option<std::time::SystemTime>,
 }
 
 fn read_text(path: &Path) -> Result<(String, Encoding), String> {

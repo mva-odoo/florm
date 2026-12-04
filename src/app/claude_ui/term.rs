@@ -345,7 +345,7 @@ impl App {
             self.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
         if !touched.is_empty() {
-            self.watch.last_check = Instant::now() - Duration::from_secs(10);
+            self.watch.check_soon();
             // only their repositories: `git status` in every repository of the project at each
             // change of Claude (several a second) kept the machine busy
             let repos: HashSet<PathBuf> = touched.iter().filter_map(|p| self.repo_for(p)).collect();
