@@ -121,6 +121,19 @@ fn soften(c: Color32, bg: Color32, soft: f32, light: bool) -> Color32 {
 
 static LIGHT_UI: AtomicBool = AtomicBool::new(false);
 
+/// The lines of a file parsed (their colors thrown away): syntect compiles the expressions of a
+/// language the first time they are used, here on a thread rather than in a frame. The lines
+/// past 5000 rarely use one the others did not.
+fn warm_lines(ss: &SyntaxSet, syn: &syntect::parsing::SyntaxReference, rope: &Rope) {
+    let mut ps = ParseState::new(syn);
+    for line in rope.lines().take(5000) {
+        let line = line.to_string();
+        if line.len() <= 10_000 {
+            let _ = ps.parse_line(&line, ss);
+        }
+    }
+}
+
 /// Status colors (errors, warnings, additions), darker on light themes to stay readable.
 pub fn red() -> Color32 {
     if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0xc9, 0x35, 0x45) } else { Color32::from_rgb(0xe0, 0x6c, 0x75) }
@@ -239,13 +252,25 @@ impl Highlighting {
         let (ss, rope) = (self.ss.clone(), rope.clone());
         std::thread::spawn(move || {
             let syn = ss.find_syntax_by_name(&done.1).unwrap_or_else(|| ss.find_syntax_plain_text());
-            let mut ps = ParseState::new(syn);
-            for line in rope.lines().take(200) {
-                let _ = ps.parse_line(&line.to_string(), &ss);
-            }
+            warm_lines(&ss, syn, &rope);
             drop(done);
         });
         false
+    }
+
+    /// Another file of a language already prepared: parsed on a thread too, without waiting for
+    /// it, for the expressions this one needs and the first file did not (a table, a link in
+    /// Markdown: up to 30 ms each, compiled on the UI thread in the middle of a frame).
+    fn warm_file(&self, syntax: &str, rope: &Rope) {
+        if self.repaint.is_none() || syntax == "Plain Text" {
+            return;
+        }
+        let (ss, rope, syntax) = (self.ss.clone(), rope.clone(), syntax.to_string());
+        std::thread::spawn(move || {
+            if let Some(syn) = ss.find_syntax_by_name(&syntax) {
+                warm_lines(&ss, syn, &rope);
+            }
+        });
     }
 
     /// Adds (or replaces) theme `name` from the text of a .tmTheme.
@@ -623,8 +648,12 @@ impl Highlighting {
 /// of 7000 lines.
 const CHECKPOINT: usize = 16;
 
-/// Time given to highlighting in a frame: the rest comes in the next frames.
-pub const FRAME_BUDGET: Duration = Duration::from_millis(6);
+/// Time given to highlighting the lines shown in a frame: the rest comes in the next frames. A
+/// frame of a 120 Hz screen (a Mac) has 8 ms in all.
+pub const FRAME_BUDGET: Duration = Duration::from_millis(4);
+
+/// Time given to the minimap's lines in a frame, on top of `FRAME_BUDGET`.
+pub const MINIMAP_BUDGET: Duration = Duration::from_millis(2);
 
 type State = (ParseState, HighlightState);
 type Spans = Vec<(Color32, Range<usize>)>;
@@ -693,6 +722,8 @@ pub struct HlCache {
     ts_colors: std::collections::HashMap<&'static str, Color32>,
     /// The first line shown (set by the editor): the tree's colors are read from there.
     pub view_from: usize,
+    /// Its file was parsed once on a thread (`Highlighting::warm_file`).
+    warmed: bool,
     /// The regexes even when the language has a grammar (the tests of the regex highlighting).
     pub regex_only: bool,
     /// The extension of the file (set by the editor): it chooses the grammar (TypeScript and
@@ -866,6 +897,9 @@ impl HlCache {
         if rope.len_bytes() > 30_000_000 || !hl.ready(syntax, rope) {
             return true;
         }
+        if !std::mem::replace(&mut self.warmed, true) {
+            hl.warm_file(syntax, rope);
+        }
         let nlines = rope.len_lines();
         let upto = upto.min(nlines.saturating_sub(1));
         if self.lines.len() > upto {
@@ -892,8 +926,9 @@ impl HlCache {
         let deadline = Instant::now().checked_add(budget);
         let mut done = 0usize;
         while self.lines.len() <= upto {
-            // the clock read every few lines only
-            if done.is_multiple_of(32) && done > 0 && deadline.is_some_and(|d| Instant::now() >= d) {
+            // the clock read at each line: a line of Markdown or a long one (a table) takes
+            // milliseconds, and 32 of them between two readings made frames of 70 ms
+            if done > 0 && deadline.is_some_and(|d| Instant::now() >= d) {
                 break;
             }
             let i = self.lines.len();

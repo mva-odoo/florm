@@ -1743,7 +1743,7 @@ fn minimap_ui(ui: &mut Ui, doc: &mut Document, hl: &Highlighting, rh: f32) {
     // a syntax tree colors from the first line asked: the minimap's, then the editor's again
     let editor_from = doc.highlight.view_from;
     doc.highlight.view_from = first;
-    let done = last == 0 || doc.highlight.ensure(hl, &doc.syntax, &doc.rope, last - 1, crate::highlight::FRAME_BUDGET);
+    let done = last == 0 || doc.highlight.ensure(hl, &doc.syntax, &doc.rope, last - 1, crate::highlight::MINIMAP_BUDGET);
     doc.highlight.view_from = editor_from;
     if !done {
         ui.ctx().request_repaint();
