@@ -91,9 +91,16 @@ gh workflow run release.yml -f version="$version"
 sleep 5
 run=$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')
 say "→ Compilation sur GitHub (Linux, Windows, macOS, Arch) : https://github.com/$(gh repo view --json nameWithOwner -q .nameWithOwner)/actions/runs/$run"
-if gh run watch "$run" --exit-status --compact; then
-    say "✓ Florm $version est publiée."
-else
-    echo "✗ La release $version a échoué : gh run view $run --log-failed" >&2
-    exit 1
-fi
+# une erreur passagère de GitHub (502…) coupe le suivi, pas la compilation : on le reprend
+until gh run watch "$run" --exit-status --compact; do
+    state=$(gh run view "$run" --json status,conclusion -q '.status + " " + .conclusion' 2>/dev/null || echo "?")
+    case "$state" in
+        "completed success") break ;;
+        completed*)
+            echo "✗ La release $version a échoué : gh run view $run --log-failed" >&2
+            exit 1 ;;
+    esac
+    say "… suivi interrompu ($state), reprise dans 10 s"
+    sleep 10
+done
+say "✓ Florm $version est publiée."
