@@ -157,7 +157,8 @@ fn col(c: Option<Color>, d: Color32) -> Color32 {
 
 impl Highlighting {
     pub fn new(theme_name: &str, extra_themes: &Path) -> Self {
-        let ss = SyntaxSet::load_defaults_newlines();
+        // syntect's syntaxes and Florm's Markdown, linked when Florm is built (build.rs)
+        let ss: SyntaxSet = syntect::dumps::from_binary(include_bytes!(concat!(env!("OUT_DIR"), "/syntaxes.packdump")));
         // only the themes of Florm: its own ones, and others after the usual ones of VS Code and Zed
         let mut ts = ThemeSet::new();
         for (name, src) in [

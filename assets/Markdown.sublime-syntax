@@ -1,0 +1,260 @@
+%YAML 1.2
+---
+# Florm's Markdown: a light syntax in place of the one of syntect (Sublime Text's former one), whose
+# expressions took up to 25 ms on a long line of text with bold, code and links, at each key typed
+# on it. Simple expressions, no backtracking over the line. Each element has the usual Markdown
+# scope (for the themes that color it) and one the themes of Florm color (string, keyword…).
+# Linked with syntect's syntaxes when Florm is built (build.rs): the blocks of code are colored in
+# their language.
+name: Markdown
+file_extensions: [md, mdown, markdown, markdn]
+scope: text.html.markdown
+
+contexts:
+  main:
+    - include: fences
+    - include: blocks
+    - include: inline
+
+  blocks:
+    # # Title
+    - match: '^(\s{0,3})(#{1,6})(\s+.*?)?(\s+#+)?\s*$\n?'
+      scope: markup.heading.markdown
+      captures:
+        2: punctuation.definition.heading.markdown entity.name.section.markdown
+        3: entity.name.section.markdown
+        4: punctuation.definition.heading.markdown entity.name.section.markdown
+    # ---, ***, ___
+    - match: '^\s{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$\n?'
+      scope: meta.separator.markdown comment.line.markdown
+    # > quote
+    - match: '^\s*(>)'
+      captures:
+        1: punctuation.definition.blockquote.markdown keyword.operator.markdown
+    # - item, * item, 1. item, - [ ] task
+    - match: '^\s*([-*+]|\d{1,9}[.)])(\s+\[[ xX]\])?(?=\s)'
+      captures:
+        1: punctuation.definition.list_item.markdown keyword.operator.markdown
+        2: constant.language.checkbox.markdown
+    # | --- | :---: | (the line under the head of a table)
+    - match: '^\s*\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?\s*)?$\n?'
+      scope: punctuation.separator.table.markdown comment.line.markdown
+    # <!-- comment -->
+    - match: '<!--'
+      scope: punctuation.definition.comment.begin.html
+      push:
+        - meta_scope: comment.block.html
+        - match: '-->'
+          scope: punctuation.definition.comment.end.html
+          pop: true
+
+  inline:
+    # \* an escaped char
+    - match: '\\[\\`*_{}\[\]()#+\-.!|<>~]'
+      scope: constant.character.escape.markdown
+    # `code`, ``code with ` inside``
+    - match: '(``)([^\n]*?)(``)'
+      scope: markup.raw.inline.markdown string.other.raw.markdown
+    - match: '`[^`\n]*`'
+      scope: markup.raw.inline.markdown string.other.raw.markdown
+    # **bold**, __bold__
+    - match: '(\*\*|__)(?=\S)([^\n]*?\S)(\1)'
+      captures:
+        1: punctuation.definition.bold.markdown keyword.operator.markdown
+        2: markup.bold.markdown entity.name.tag.markdown
+        3: punctuation.definition.bold.markdown keyword.operator.markdown
+    # *italic*, _italic_ (not in a word: snake_case, 2*3)
+    - match: '(?<![\w*])(\*)(?=[^\s*])([^*\n]*?[^\s*])(\*)(?![\w*])'
+      captures:
+        1: punctuation.definition.italic.markdown keyword.operator.markdown
+        2: markup.italic.markdown variable.parameter.markdown
+        3: punctuation.definition.italic.markdown keyword.operator.markdown
+    - match: '(?<![\w_])(_)(?=[^\s_])([^_\n]*?[^\s_])(_)(?![\w_])'
+      captures:
+        1: punctuation.definition.italic.markdown keyword.operator.markdown
+        2: markup.italic.markdown variable.parameter.markdown
+        3: punctuation.definition.italic.markdown keyword.operator.markdown
+    # ~~struck~~
+    - match: '(~~)([^~\n]+)(~~)'
+      captures:
+        1: punctuation.definition.strikethrough.markdown keyword.operator.markdown
+        2: markup.strikethrough.markdown comment.line.markdown
+        3: punctuation.definition.strikethrough.markdown keyword.operator.markdown
+    # [text](address), ![image](address), [text][ref]
+    - match: '(!?\[)([^\]\n]*)(\])(\()([^)\s\n]*)([^)\n]*)(\))'
+      captures:
+        1: punctuation.definition.link.begin.markdown keyword.operator.markdown
+        2: meta.link.inline.description.markdown entity.name.function.markdown
+        3: punctuation.definition.link.end.markdown keyword.operator.markdown
+        4: punctuation.definition.metadata.markdown keyword.operator.markdown
+        5: markup.underline.link.markdown constant.other.markdown
+        6: string.other.link.title.markdown
+        7: punctuation.definition.metadata.markdown keyword.operator.markdown
+    - match: '(!?\[)([^\]\n]*)(\])(\[)([^\]\n]*)(\])'
+      captures:
+        1: punctuation.definition.link.begin.markdown keyword.operator.markdown
+        2: meta.link.reference.description.markdown entity.name.function.markdown
+        3: punctuation.definition.link.end.markdown keyword.operator.markdown
+        4: punctuation.definition.constant.begin.markdown keyword.operator.markdown
+        5: constant.other.reference.link.markdown
+        6: punctuation.definition.constant.end.markdown keyword.operator.markdown
+    # [ref]: address
+    - match: '^\s{0,3}(\[)([^\]\n]+)(\])(:)\s*(\S+)'
+      captures:
+        1: punctuation.definition.constant.begin.markdown keyword.operator.markdown
+        2: constant.other.reference.link.markdown
+        3: punctuation.definition.constant.end.markdown keyword.operator.markdown
+        4: punctuation.separator.key-value.markdown keyword.operator.markdown
+        5: markup.underline.link.markdown constant.other.markdown
+    # <https://…>, https://…
+    - match: '<(?:https?|mailto|ftp):[^>\s]+>'
+      scope: markup.underline.link.markdown constant.other.markdown
+    - match: '\bhttps?://[^\s<>()\[\]`]*[^\s<>()\[\]`.,;:!?''"]'
+      scope: markup.underline.link.markdown constant.other.markdown
+    # <tag attr="…">, </tag>
+    - match: '</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>\n]*)?/?>'
+      scope: meta.tag.inline.html entity.name.tag.html
+    # | cells of a table |
+    - match: '\|'
+      scope: punctuation.separator.table.markdown keyword.operator.markdown
+
+  # ```python … ```: the code in its language; another language, or none: as code
+  fences:
+    - match: '^(\s*)(```|~~~)\s*(?i:(python|py|python3))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.python
+      embed_scope: markup.raw.code-fence.python.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(javascript|js|jsx|mjs|ts|typescript|tsx))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.js
+      embed_scope: markup.raw.code-fence.javascript.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(json))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.json
+      embed_scope: markup.raw.code-fence.json.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(rust|rs))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.rust
+      embed_scope: markup.raw.code-fence.rust.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(bash|sh|shell|zsh|fish|console|terminal|toml|ini|env))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.shell.bash
+      embed_scope: markup.raw.code-fence.shell.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(xml|qweb|svg))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:text.xml
+      embed_scope: markup.raw.code-fence.xml.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(html|htm|vue|svelte|jinja2?|j2))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:text.html.basic
+      embed_scope: markup.raw.code-fence.html.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(css|scss))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.css
+      embed_scope: markup.raw.code-fence.css.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(sql|postgres|psql))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.sql
+      embed_scope: markup.raw.code-fence.sql.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(go|golang))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.go
+      embed_scope: markup.raw.code-fence.go.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(c|h))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.c
+      embed_scope: markup.raw.code-fence.c.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(cpp|c\+\+|cc|hpp))(?=\s|$).*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.c++
+      embed_scope: markup.raw.code-fence.c++.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(java))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.java
+      embed_scope: markup.raw.code-fence.java.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    - match: '^(\s*)(```|~~~)\s*(?i:(diff|patch))\b.*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      embed: scope:source.diff
+      embed_scope: markup.raw.code-fence.diff.markdown
+      escape: '^\s*(```|~~~)\s*$\n?'
+      escape_captures:
+        1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+    # any other language, or none
+    - match: '^(\s*)(```|~~~)\s*([\w+#.-]*).*$\n?'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown comment.line.markdown
+        3: constant.other.language-name.markdown comment.line.markdown
+      push:
+        - meta_scope: markup.raw.code-fence.markdown
+        - meta_content_scope: string.other.raw.markdown
+        - match: '^\s*(```|~~~)\s*$\n?'
+          captures:
+            1: punctuation.definition.raw.code-fence.end.markdown comment.line.markdown
+          pop: true
