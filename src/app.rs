@@ -979,6 +979,8 @@ pub struct App {
     /// Claude takes the whole room of the editor (⇱), and the uid of the tab of the editor then:
     /// another one shown (a file opened from the conversation) puts it back at the right.
     claude_wide: Option<u64>,
+    /// ⇲ chosen: Claude opens at the right of the files rather than on the whole screen.
+    claude_right: bool,
     /// Distraction-free mode: full screen, only the text, centered (Ctrl+K Z).
     zen: bool,
     /// Keyboard macros: the one being recorded, the last one.
@@ -1354,6 +1356,7 @@ impl App {
             show_sidebar: true,
             claude_side: None,
             claude_wide: None,
+            claude_right: false,
             zen: false,
             macros: MacroState { rec: None, last: Vec::new() },
             auto_save_seen: (true, 0),

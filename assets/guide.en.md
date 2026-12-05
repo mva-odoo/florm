@@ -771,9 +771,10 @@ new in it work as they are.
 
 - **The panel**: its conversations as tabs, **+** for a new one, **⋯** for the whole list (the
   history, the usage, rename, fork…), **×** hides it (Claude keeps working; **Claude** in the title
-  bar opens it again). Drag its left edge to change its width. **⇱** gives Claude the whole screen
-  instead of the files; **⇲**, **Files** in the title bar or a file opened from the conversation put
-  it back at the right.
+  bar opens it again). Drag its left edge to change its width. Claude opens on the **whole
+  screen**, instead of the files (**Ctrl+B** hides the tree too); **⇲** puts it at the right of the
+  files, and it opens there from then on (**⇱**: the whole screen again). **Files** in the title bar
+  or a file opened from the conversation show the files, Claude at the right.
 - **What Claude changed, in the editor**: a file it modified opens with its changes in the text,
   the added lines on green, the removed lines faint and struck through on red; **↺ Revert** on
   hovering a block undoes it. At the top right of the tabs: “changed by Claude · ‹ 2 / 3 › · ↺ undo”:

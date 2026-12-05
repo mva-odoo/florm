@@ -14,7 +14,8 @@ enum SideAct {
 
 impl App {
     /// The tab of a conversation became the active one: shown in the panel instead, the tab
-    /// shown before it comes back in the editor.
+    /// shown before it comes back in the editor. The panel takes the whole screen, unless ⇲ put
+    /// it at the right.
     pub(in crate::app) fn claude_side_funnel(&mut self) {
         let Some(d) = self.docs.get(self.active).filter(|d| d.view == document::View::Claude) else { return };
         self.claude_side = Some(d.uid);
@@ -22,6 +23,9 @@ impl App {
         // nothing else open: the welcome page in the editor
         if self.docs.get(self.active).is_some_and(|d| d.view == document::View::Claude) {
             self.open_view_tab(document::View::Welcome, t!("Accueil", "Welcome").into());
+        }
+        if !self.claude_right {
+            self.claude_wide = self.docs.get(self.active).map(|d| d.uid);
         }
     }
 
@@ -122,7 +126,10 @@ impl App {
         match act {
             Some(SideAct::List(a)) => self.claude_list_act(a, hub),
             Some(SideAct::Hide) => self.claude_side = None,
-            Some(SideAct::Wide(on)) => self.claude_wide = if on { Some(shown.unwrap_or(0)) } else { None },
+            Some(SideAct::Wide(on)) => {
+                self.claude_wide = if on { Some(shown.unwrap_or(0)) } else { None };
+                self.claude_right = !on;
+            }
             None => {}
         }
         wide

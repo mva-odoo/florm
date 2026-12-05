@@ -799,8 +799,10 @@ ses nouveautés marchent tels quels.
 - **Le panneau** : ses conversations en onglets, **+** pour une nouvelle, **⋯** pour la liste
   complète (l'historique, l'utilisation, renommer, dupliquer…), **×** le masque (Claude continue de
   travailler ; **Claude** dans la barre de titre le rouvre). Son bord gauche se glisse pour changer
-  sa largeur. **⇱** donne à Claude tout l'écran à la place des fichiers ; **⇲**, **Fichiers** dans la
-  barre de titre ou un fichier ouvert depuis la conversation le remettent à droite.
+  sa largeur. Claude s'ouvre sur **tout l'écran**, à la place des fichiers (**Ctrl+B** masque aussi
+  l'arborescence) ; **⇲** le met à droite des fichiers, et il s'y ouvre ensuite (**⇱** : de nouveau
+  tout l'écran). **Fichiers** dans la barre de titre ou un fichier ouvert depuis la conversation
+  montrent les fichiers, Claude à droite.
 - **Ce que Claude a changé, dans l'éditeur** : un fichier qu'il a modifié s'ouvre avec ses
   changements dans le texte, les lignes ajoutées sur fond vert, les lignes retirées pâles et
   barrées sur fond rouge ; **↺ Revenir** au survol d'un bloc l'annule. En haut à droite des onglets :
