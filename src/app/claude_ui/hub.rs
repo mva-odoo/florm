@@ -199,7 +199,7 @@ fn short_duration(d: Duration) -> String {
 
 impl App {
     /// All the conversations: the current one, then the others.
-    fn all_convs(&self) -> impl Iterator<Item = &ClaudeUi> {
+    pub(in crate::app) fn all_convs(&self) -> impl Iterator<Item = &ClaudeUi> {
         std::iter::once(&self.claude).chain(self.claude_others.iter())
     }
 
@@ -330,37 +330,69 @@ impl App {
         rows.sort_by_key(|r| std::cmp::Reverse(r.id));
         let dark = ui.visuals().dark_mode;
         let mut act = None;
-        // its header as high as the bar of the conversation, a line under both
+        // its header, as the « ~/src » of the tree: small and faint, as high as the bar of the
+        // conversation (a line under both)
         let size = egui::vec2(ui.available_width(), crate::app::TAB_STRIP_H);
         let header = ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.set_min_size(size);
-            ui.label(RichText::new(tf!("CONVERSATIONS ({})", "CONVERSATIONS ({})", rows.len())).small().strong().color(weak));
+            ui.add_space(10.0);
+            ui.label(RichText::new(t!("Conversations", "Conversations")).size(12.0).color(weak));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("+").on_hover_text(t!("Nouvelle conversation : celle-ci continue dans la liste", "New conversation: this one goes on in the list")).clicked() {
+                ui.add_space(6.0);
+                let b = |s: &str| egui::Button::new(RichText::new(s).color(weak)).frame(false).min_size(egui::vec2(26.0, 24.0));
+                if ui.add(b("+")).on_hover_text(t!("Nouvelle conversation : celle-ci continue dans la liste", "New conversation: this one goes on in the list")).clicked() {
                     act = Some(ListAct::New);
                 }
-                if ui.button("🌿").on_hover_text(t!("Nouvelle conversation dans un worktree : une copie du dépôt sur une nouvelle branche (claude/1, claude/2…), dans .claude/worktrees/. Plusieurs conversations sur le même dépôt ne se marchent plus dessus ; tu fusionnes la branche ensuite.", "New conversation in a worktree: a copy of the repository on a new branch (claude/1, claude/2…), in .claude/worktrees/. Several conversations on the same repository no longer get in each other's way; you merge the branch afterwards.")).clicked() {
+                if ui.add(b("🌿")).on_hover_text(t!("Nouvelle conversation dans un worktree : une copie du dépôt sur une nouvelle branche (claude/1, claude/2…), dans .claude/worktrees/. Plusieurs conversations sur le même dépôt ne se marchent plus dessus ; tu fusionnes la branche ensuite.", "New conversation in a worktree: a copy of the repository on a new branch (claude/1, claude/2…), in .claude/worktrees/. Several conversations on the same repository no longer get in each other's way; you merge the branch afterwards.")).clicked() {
                     act = Some(ListAct::NewInWorktree);
                 }
             });
         });
-        // on the bottom edge of the header (not after the spacing), as the line of the panel under
-        // the conversation's bar: it goes on there
         let line = ui.visuals().widgets.noninteractive.bg_stroke;
         ui.painter().hline(ui.clip_rect().x_range(), header.response.rect.bottom(), line);
-        ui.add_space(6.0);
         // the quotas of the plan at the bottom: the account's, for every conversation
         let no_limits = Vec::new();
         let limits = self.claude_limits.get(&self.claude_limits_key(&self.claude.account)).unwrap_or(&no_limits);
-        egui::Panel::bottom(egui::Id::unique("claude_quotas").with(hub)).frame(egui::Frame::NONE).resizable(false).show_separator_line(true).show(ui, |ui| {
+        egui::Panel::bottom(egui::Id::unique("claude_quotas").with(hub)).frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 6 })).resizable(false).show_separator_line(true).show(ui, |ui| {
             session::quotas_ui(ui, limits, accent);
         });
         egui::ScrollArea::vertical().id_salt(("claude_list", hub)).auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let surf = self.hl.surfaces();
+            let name_col = {
+                let v = ui.visuals();
+                if self.hl.is_light() { crate::icons::mix(v.text_color(), Color32::BLACK, 0.12) } else { v.text_color() }
+            };
+            // as the tree: each project a row (its branch at the right), its conversations under
+            // it, the project of the newest first
+            let mut groups: Vec<(String, String, Vec<&Row>)> = Vec::new();
             for r in &rows {
+                match groups.iter_mut().find(|g| g.0 == r.project) {
+                    Some(g) => g.2.push(r),
+                    None => groups.push((r.project.clone(), r.branch.clone(), vec![r])),
+                }
+            }
+            const ROW_H: f32 = 26.0;
+            for (project, branch, convs) in &groups {
+                let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), ROW_H));
+                let p = ui.painter().with_clip_rect(rect);
+                let cy = rect.center().y;
+                crate::icons::paint_chevron(&p, egui::pos2(rect.left() + 12.0, cy), true, weak);
+                let name = if project.is_empty() { t!("(sans dossier)", "(no folder)").to_string() } else { project.clone() };
+                let g = p.layout_no_wrap(name, egui::FontId::proportional(14.0), name_col);
+                let name_w = g.size().x;
+                p.galley(egui::pos2(rect.left() + 22.0, cy - g.size().y / 2.0), g, name_col);
+                if !branch.is_empty() {
+                    let room = rect.right() - 8.0 - (rect.left() + 22.0 + name_w + 12.0);
+                    let mut job = egui::text::LayoutJob::simple_singleline(branch.clone(), egui::FontId::monospace(11.5), weak);
+                    job.wrap = egui::text::TextWrapping { max_width: room.max(10.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+                    let g = p.layout_job(job);
+                    p.galley(egui::pos2(rect.right() - 8.0 - g.size().x, cy - g.size().y / 2.0), g, weak);
+                }
+            for r in convs.iter().copied() {
                 let shown = r.tab == Some(hub);
-                // in the row: its title, its state, its project and branch; the rest (account,
-                // cost, where it is shown) in its tooltip
+                // in the row: its title and its state; the rest (account, cost, where it is shown)
+                // in its tooltip
                 let mut more: Vec<String> = Vec::new();
                 if !r.account.is_empty() {
                     more.push(format!("👤 {}", r.account));
@@ -374,47 +406,36 @@ impl App {
                     Some(_) => more.push(t!("dans son onglet", "in its tab").into()),
                     None => more.push(t!("dans le panneau du bas", "in the bottom panel").into()),
                 }
-                let project_name = if r.project.is_empty() { t!("(sans dossier)", "(no folder)").to_string() } else { r.project.clone() };
                 // its background, drawn once its height is known (the one shown has its details under it)
                 let bg = ui.painter().add(egui::Shape::Noop);
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 48.0), Sense::click());
-                let v = ui.visuals();
-                let p = ui.painter().with_clip_rect(rect.shrink2(egui::vec2(4.0, 2.0)));
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), Sense::click());
+                let p = ui.painter().with_clip_rect(rect);
+                let cy = rect.center().y;
                 // the pointer anywhere on the row, × included: the row is no longer « hovered » once
                 // the × under the pointer is, and × went away at once (it blinked and could not be clicked)
                 let close_zone = ui.rect_contains_pointer(rect);
-                // its state on the right of the title, where × shows on hover: working (and since
-                // when), waiting for you, finished and not seen yet; nothing at rest
+                // its state at the right, in words as in the tree; × there on hover
                 let state = match r.state {
-                    ConvState::Working => Some((r.since.map(|d| format!("⟳ {}", short_duration(d))).unwrap_or_else(|| "⟳".into()), accent)),
-                    ConvState::Waiting => Some(("❓".to_string(), warn())),
-                    ConvState::Done => Some(("●".to_string(), ok())),
-                    ConvState::Idle if r.asleep => Some(("💤".to_string(), weak)),
+                    ConvState::Working => Some((r.since.map(|d| tf!("écrit… {}", "writing… {}", short_duration(d))).unwrap_or_else(|| t!("écrit…", "writing…").into()), weak)),
+                    ConvState::Waiting => Some((t!("attend", "waiting").to_string(), accent)),
+                    ConvState::Done => Some((t!("✓ fini", "✓ done").to_string(), weak)),
+                    ConvState::Idle if r.asleep => Some((t!("en pause", "paused").to_string(), weak)),
                     ConvState::Idle => None,
                 };
-                let title_y = rect.top() + 7.0;
                 let state_w = match state.as_ref().filter(|_| !close_zone) {
-                    Some((s, c)) => p.text(egui::pos2(rect.right() - 10.0, title_y + 1.0), Align2::RIGHT_TOP, s, egui::FontId::proportional(12.0), *c).width() + 8.0,
+                    Some((s, c)) => p.text(egui::pos2(rect.right() - 8.0, cy), Align2::RIGHT_CENTER, s, egui::FontId::proportional(11.5), *c).width() + 14.0,
                     None => 0.0,
                 };
-                let strong = r.state != ConvState::Idle || shown;
-                let title_color = if strong { v.strong_text_color() } else { v.text_color() };
-                let font = egui::FontId::proportional(13.5);
-                let room = rect.width() - 12.0 - 10.0 - if close_zone { 24.0 } else { state_w };
-                let mut title = r.title.clone();
-                if ui.fonts_mut(|f| f.layout_no_wrap(title.clone(), font.clone(), title_color).size().x) > room {
-                    while !title.is_empty() && ui.fonts_mut(|f| f.layout_no_wrap(format!("{title}…"), font.clone(), title_color).size().x) > room {
-                        title.pop();
-                    }
-                    title = format!("{}…", title.trim_end());
-                }
+                let x = rect.left() + 36.0;
+                let font = egui::FontId::proportional(14.0);
+                let room = (rect.right() - 8.0 - x - if close_zone { 24.0 } else { state_w }).max(20.0);
                 // ✏ Renommer: its name edited in place of its title (Enter keeps it, Échap leaves it)
                 let rename_id = egui::Id::unique("claude_rename");
                 if ui.data(|d| d.get_temp::<u64>(rename_id)) == Some(r.id) {
                     let buf_id = rename_id.with("text");
                     let mut text = ui.data(|d| d.get_temp::<String>(buf_id)).unwrap_or_default();
-                    let field = egui::Rect::from_min_size(egui::pos2(rect.left() + 8.0, title_y - 3.0), egui::vec2(rect.width() - 16.0, 22.0));
-                    let te = ui.put(field, egui::TextEdit::singleline(&mut text).font(egui::FontId::proportional(13.5)).id(buf_id.with("field")));
+                    let field = egui::Rect::from_min_size(egui::pos2(x - 4.0, cy - 11.0), egui::vec2(rect.right() - x - 4.0, 22.0));
+                    let te = ui.put(field, egui::TextEdit::singleline(&mut text).font(font.clone()).id(buf_id.with("field")));
                     if !te.has_focus() && !te.lost_focus() {
                         te.request_focus();
                     }
@@ -431,20 +452,18 @@ impl App {
                         ui.data_mut(|d| d.insert_temp(buf_id, text));
                     }
                 } else {
-                    p.text(egui::pos2(rect.left() + 12.0, title_y), Align2::LEFT_TOP, title, font, title_color);
+                    let mut job = egui::text::LayoutJob::simple_singleline(r.title.clone(), font, name_col);
+                    job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+                    let g = p.layout_job(job);
+                    p.galley(egui::pos2(x, cy - g.size().y / 2.0), g, name_col);
                 }
-                // its project: a dot in its color, the name and the branch faint
-                let below = egui::pos2(rect.left() + 12.0, rect.top() + 27.0);
-                p.circle_filled(below + egui::vec2(3.5, 7.5), 3.5, project_color(&r.project, dark));
-                let line = if r.branch.is_empty() { project_name } else { format!("{project_name}  ·  {}", r.branch) };
-                p.text(below + egui::vec2(12.0, 0.0), Align2::LEFT_TOP, line, egui::FontId::proportional(12.0), weak);
                 // × on the hovered row: close it
                 let mut on_close = false;
                 if close_zone {
-                    let x = egui::Rect::from_center_size(egui::pos2(rect.right() - 16.0, title_y + 8.0), egui::vec2(18.0, 18.0));
-                    let xr = ui.interact(x, ui.scope_id().with(("conv_close", r.id)), Sense::click());
+                    let xr = egui::Rect::from_center_size(egui::pos2(rect.right() - 16.0, cy), egui::vec2(18.0, 18.0));
+                    let xr = ui.interact(xr, ui.scope_id().with(("conv_close", r.id)), Sense::click());
                     on_close = xr.hovered();
-                    p.text(x.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(14.0), if xr.hovered() { err() } else { weak });
+                    p.text(xr.rect.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(14.0), if xr.hovered() { err() } else { weak });
                     if xr.on_hover_text(t!("Fermer cette conversation (son processus claude s'arrête ; elle reste dans l'historique)", "Close this conversation (its claude process stops; it stays in the history)")).clicked() {
                         act = Some(ListAct::Close(r.id));
                     }
@@ -469,22 +488,23 @@ impl App {
                 if resp.clicked() && !on_close {
                     act = Some(ListAct::Show(r.id));
                 }
-                // the one shown: its details under it (what the panel on the right of Claude showed)
-                let mut full = rect;
+                // the one shown: its details under it, at the indent of its title
                 if shown {
                     if let Some(c) = self.all_convs().find(|c| c.id == r.id) {
-                        session::details_ui(ui, c, &r.account, accent);
-                        if let Some(a) = changed_ui(ui, c, weak) {
-                            act = Some(a);
-                        }
-                        full.max.y = ui.min_rect().bottom();
+                        egui::Frame::NONE.inner_margin(egui::Margin { left: 24, right: 0, top: 0, bottom: 4 }).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            session::details_ui(ui, c, &r.account, accent);
+                            if let Some(a) = changed_ui(ui, c, weak) {
+                                act = Some(a);
+                            }
+                        });
                     }
                 }
-                let v = ui.visuals();
+                // as the rows of the tree: flat, the one shown on the selected color
                 if shown {
-                    ui.painter().set(bg, egui::Shape::rect_filled(full, 6.0, crate::icons::mix(v.extreme_bg_color, accent, 0.12)));
+                    ui.painter().set(bg, egui::Shape::rect_filled(rect, 0.0, surf.selected));
                 } else if close_zone {
-                    ui.painter().set(bg, egui::Shape::rect_filled(rect, 6.0, v.widgets.hovered.weak_bg_fill));
+                    ui.painter().set(bg, egui::Shape::rect_filled(rect, 0.0, surf.hover));
                 }
                 resp.context_menu(|ui| {
                     if ui.add_enabled(r.can_fork, egui::Button::new(t!("⇉ Dupliquer", "⇉ Duplicate"))).on_hover_text(t!("Une copie qui repart de la dernière réponse : pour essayer autre chose sans perdre celle-ci", "A copy that starts again from the last answer: to try something else without losing this one")).on_disabled_hover_text(t!("Après une première réponse de Claude", "After a first answer of Claude")).clicked() {
@@ -514,6 +534,7 @@ impl App {
                         ui.close();
                     }
                 });
+            }
             }
             // the conversations of before (not open), under the others: one list for all of them
             let open: HashSet<u64> = self.all_convs().map(|c| c.saved_key).filter(|k| *k != 0).collect();

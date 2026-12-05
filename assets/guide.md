@@ -799,9 +799,13 @@ Florm lance la commande `claude` avec ta connexion : pas de clé à configurer. 
 (`/model`, `/usage`, `/mcp`, `/memory`, `/agents`…), ses modes (**Maj+Tab**), ses permissions et
 ses nouveautés marchent tels quels.
 
-- **Les conversations**, à gauche : **+** pour une nouvelle, un clic pour passer de l'une à l'autre
-  (Claude continue de travailler dans les autres), clic droit pour la renommer ou la dupliquer ;
-  en bas, l'utilisation. Son bord se glisse pour changer sa largeur.
+- **Les conversations**, à gauche, comme l'arborescence des fichiers : chaque projet, sa branche à
+  droite, et ses conversations dessous, avec ce qu'elles font (**attend**, **écrit…**, **✓ fini**,
+  **en pause**). **+** pour une nouvelle, un clic pour passer de l'une à l'autre (Claude continue de
+  travailler dans les autres), clic droit pour la renommer ou la dupliquer ; en bas, l'utilisation.
+- **Les fichiers modifiés**, à droite, quand la conversation travaille dans un dépôt Git : comme
+  dans la vue Git, leur lettre, leur nom et leurs lignes **+ −**. Un clic ouvre le fichier (avec
+  ses changements dans le texte), clic droit : ses changements (git diff).
 - **Ce que Claude a changé, dans l'éditeur** : un fichier qu'il a modifié s'ouvre avec ses
   changements dans le texte, les lignes ajoutées sur fond vert, les lignes retirées pâles et
   barrées sur fond rouge ; **↺ Revenir** au survol d'un bloc l'annule. En haut à droite des onglets :

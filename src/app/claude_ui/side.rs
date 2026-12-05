@@ -2,6 +2,7 @@
 //! changed, and its conversations as rows of their project in the tree.
 
 use super::*;
+use hub::ListAct;
 
 /// What the words « changé par Claude » above a file ask for.
 pub(in crate::app) enum FileAct {
@@ -110,5 +111,64 @@ impl App {
             v.push((dir, row, rank, label));
         }
         v
+    }
+}
+
+impl App {
+    /// The repository of the conversation `uid` and its last `git status` (None: not in a Git
+    /// repository).
+    pub(in crate::app) fn claude_repo_status(&self, uid: u64) -> Option<(PathBuf, &git::Status)> {
+        let c = self.all_convs().find(|c| c.tab == Some(uid))?;
+        let repo = self.repo_for(c.dir.as_deref()?)?;
+        let st = self.git.scan.statuses.get(&repo)?.as_ref().ok()?;
+        Some((repo, st))
+    }
+
+    /// At the right of the conversation `uid`, when it works in a Git repository: the files changed
+    /// there, as in the Git view (its letter, its name, its lines + / −). A click opens one, right
+    /// click shows its changes.
+    pub(in crate::app) fn claude_changes_ui(&self, ui: &mut egui::Ui, uid: u64) -> Option<ListAct> {
+        let (repo, st) = self.claude_repo_status(uid)?;
+        let weak = ui.visuals().weak_text_color();
+        let mut act = None;
+        // its header as the one of the conversations: as high as the bar of the conversation
+        let size = egui::vec2(ui.available_width(), TAB_STRIP_H);
+        let header = ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_size(size);
+            ui.add_space(10.0);
+            let n = st.entries.len();
+            let label = if n == 0 { t!("Aucun fichier modifié", "No file changed").to_string() } else if n == 1 { t!("1 fichier modifié", "1 file changed").to_string() } else { tf!("{n} fichiers modifiés", "{n} files changed") };
+            ui.label(RichText::new(label).size(12.0).color(weak));
+        });
+        let line = ui.visuals().widgets.noninteractive.bg_stroke;
+        ui.painter().hline(ui.clip_rect().x_range(), header.response.rect.bottom(), line);
+        egui::ScrollArea::vertical().id_salt(("claude_changes", uid)).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            egui::Frame::NONE.inner_margin(egui::Margin { left: 6, right: 8, top: 4, bottom: 4 }).show(ui, |ui| {
+                for e in &st.entries {
+                    let letter = if e.y != ' ' && e.y != '?' { e.y } else if e.x == '?' { '?' } else { e.x };
+                    let (a1, d1) = st.unstaged_stats.get(&e.path).copied().unwrap_or((Some(0), Some(0)));
+                    let (a2, d2) = st.staged_stats.get(&e.path).copied().unwrap_or((Some(0), Some(0)));
+                    let add = |a: Option<u32>, b: Option<u32>| Some(a? + b?);
+                    let stats = (st.unstaged_stats.contains_key(&e.path) || st.staged_stats.contains_key(&e.path)).then(|| (add(a1, a2), add(d1, d2)));
+                    let path = repo.join(&e.path);
+                    let r = crate::app::git_view::file_row(ui, letter, &e.path, stats);
+                    if r.clicked() {
+                        act = Some(ListAct::OpenFile(path.clone()));
+                    }
+                    r.context_menu(|ui| {
+                        if ui.button(t!("Ouvrir", "Open")).clicked() {
+                            act = Some(ListAct::OpenFile(path.clone()));
+                            ui.close();
+                        }
+                        if ui.button(t!("± Voir ses changements (git diff)", "± See its changes (git diff)")).clicked() {
+                            act = Some(ListAct::DiffFile(path.clone()));
+                            ui.close();
+                        }
+                    });
+                }
+            });
+        });
+        act
     }
 }

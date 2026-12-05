@@ -158,14 +158,37 @@ impl App {
                 // one tab for every conversation: their list on the left, always there, even with
                 // a single conversation: its « + » starts the next one
                 let mut act = None;
-                // on the editor's background: the conversations are part of the work, as a file
-                let fill = ui.visuals().extreme_bg_color;
+                // as the tree of the files: on the panels' surface, a line at its edge
+                let fill = self.hl.surfaces().surface;
+                let edge = self.hl.edge();
                 egui::Panel::left(egui::Id::unique("claude_list").with(uid))
                     .resizable(true)
-                    .default_size(200.0)
-                    .size_range(160.0..=420.0)
-                    .frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin { left: 8, right: 6, top: 0, bottom: 6 }))
-                    .show(ui, |ui| act = self.claude_list_ui(ui, uid));
+                    .default_size(260.0)
+                    .size_range(180.0..=480.0)
+                    .show_separator_line(false)
+                    .frame(egui::Frame::NONE.fill(fill))
+                    .show(ui, |ui| {
+                        let r = ui.max_rect();
+                        ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
+                        act = self.claude_list_ui(ui, uid);
+                    });
+                // the files changed in its repository, at the right (not in a Git repository: none)
+                let changes = self.claude_repo_status(uid).is_some();
+                if changes {
+                    egui::Panel::right(egui::Id::unique("claude_changes").with(uid))
+                        .resizable(true)
+                        .default_size(300.0)
+                        .size_range(200.0..=600.0)
+                        .show_separator_line(false)
+                        .frame(egui::Frame::NONE.fill(fill))
+                        .show(ui, |ui| {
+                            let r = ui.max_rect();
+                            ui.painter().vline(r.left() + 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
+                            if let Some(a) = self.claude_changes_ui(ui, uid) {
+                                act = Some(a);
+                            }
+                        });
+                }
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.claude_show(ui, uid));
                 if let Some(a) = act {
                     self.claude_list_act(a, uid);

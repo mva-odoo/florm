@@ -772,9 +772,13 @@ Florm runs the `claude` command with your login: no key to set up. Its commands 
 `/usage`, `/mcp`, `/memory`, `/agents`…), its modes (**Shift+Tab**), its permissions and what is
 new in it work as they are.
 
-- **The conversations**, on the left: **+** for a new one, a click to go from one to another (Claude
-  keeps working in the others), right click to rename or duplicate it; at the bottom, the usage. Drag
-  its edge to change its width.
+- **The conversations**, on the left, as the tree of the files: each project, its branch at the
+  right, and its conversations under it, with what they do (**waiting**, **writing…**, **✓ done**,
+  **paused**). **+** for a new one, a click to go from one to another (Claude keeps working in the
+  others), right click to rename or duplicate it; at the bottom, the usage.
+- **The changed files**, on the right, when the conversation works in a Git repository: as in the
+  Git view, their letter, their name and their lines **+ −**. A click opens the file (with its
+  changes in the text), right click: its changes (git diff).
 - **What Claude changed, in the editor**: a file it modified opens with its changes in the text,
   the added lines on green, the removed lines faint and struck through on red; **↺ Revert** on
   hovering a block undoes it. At the top right of the tabs: “changed by Claude · ‹ 2 / 3 › · ↺ undo”:
