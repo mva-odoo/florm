@@ -56,7 +56,13 @@ fn faces(data: &[u8]) -> Vec<(String, u32, bool, bool)> {
             let names = face.names();
             let name = |id: u16| names.into_iter().filter(|n| n.name_id == id && n.is_unicode()).find_map(|n| n.to_string());
             let family = name(ttf_parser::name_id::TYPOGRAPHIC_FAMILY).or_else(|| name(ttf_parser::name_id::FAMILY))?;
-            Some((family, i, face.is_monospaced(), face.is_regular()))
+            // many fonts set neither flag (JetBrains Mono Nerd Font, iA Writer): the bold file was
+            // taken for the family, and a monospaced font was not offered for the code
+            let advance = |c: char| face.glyph_index(c).and_then(|g| face.glyph_hor_advance(g));
+            let mono = face.is_monospaced() || (advance('i').is_some() && advance('i') == advance('M') && advance('i') == advance('.'));
+            // `is_regular` only says « not italic »: true for the bold file too
+            let regular = !face.is_italic() && !face.is_oblique() && face.weight().to_number() == 400;
+            Some((family, i, mono, regular))
         })
         .collect()
 }
@@ -93,6 +99,10 @@ fn cache_path() -> PathBuf {
 
 #[derive(Serialize, Deserialize, Default)]
 struct Cache {
+    /// Below `CACHE_VERSION`, `fonts` was found by an older Florm (the bold file of a family was
+    /// taken for it): found again.
+    #[serde(default)]
+    version: u32,
     #[serde(default)]
     fonts: Vec<FontInfo>,
     /// The Nerd Font found at the last start (finding it walks all the font folders).
@@ -103,8 +113,15 @@ struct Cache {
     symbols: Vec<PathBuf>,
 }
 
+const CACHE_VERSION: u32 = 2;
+
 fn read_cache() -> Cache {
-    std::fs::read_to_string(cache_path()).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default()
+    let mut c: Cache = std::fs::read_to_string(cache_path()).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default();
+    if c.version < CACHE_VERSION {
+        c.fonts.clear();
+        c.version = CACHE_VERSION;
+    }
+    c
 }
 
 fn write_cache(cache: &Cache) {
