@@ -18,15 +18,14 @@ impl App {
         if std::mem::take(&mut self.pending_focus) {
             ctx.memory_mut(|m| m.request_focus(editor_id()));
         }
-        // a tab of Claude shown: in its panel at the right instead
-        self.claude_side_funnel();
         let mut welcome = false;
         let mut editor_resp = None;
         // nothing open: the welcome page, in a tab (the tab strip and its window buttons stay)
         if self.docs.is_empty() {
             self.open_view_tab(document::View::Welcome, t!("Accueil", "Welcome").into());
         }
-        let two = self.is_split() && !self.zen;
+        let files = self.files_shown();
+        let two = self.is_split() && !self.zen && files;
         // the editor flat on its own background, from edge to edge
         let outer = egui::Frame::NONE.fill(self.hl.colors.bg);
         // distraction-free: the text alone, on the editor's background, about 100 columns wide
@@ -46,10 +45,12 @@ impl App {
             }
             return;
         }
-        if self.claude_side_panel(ui) {
-            return;
-        }
         egui::CentralPanel::default().frame(outer).show(ui, |ui| {
+            // a view (Claude, Git…): alone, without the tabs of the files
+            if !files {
+                editor_resp = self.doc_body(ui, self.active, editor_id(), true);
+                return;
+            }
             if two {
                 let frame = egui::Frame::NONE;
                 match self.panes.split_dir {

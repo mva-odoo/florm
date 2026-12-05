@@ -129,7 +129,9 @@ fn snapshot() {
                 app.periodic(&c);
                 app.title_row(ui);
                 app.status_bar(ui);
-                app.sidebar(ui);
+                if app.files_shown() {
+                    app.sidebar(ui);
+                }
                 if app.bottom.is_some() {
                     app.bottom_panel(ui);
                 }
@@ -186,10 +188,6 @@ fn snapshot() {
         app.claude.cards.push(super::claude_ui::Card::new(cmd, root.display().to_string()));
         frame(&mut app, 5);
     }
-    // Claude on the whole screen (`FLORM_SNAPSHOT_CLAUDE_WIDE=1`)
-    if std::env::var("FLORM_SNAPSHOT_CLAUDE_WIDE").is_ok() {
-        app.claude_wide = app.docs.get(app.active).map(|d| d.uid);
-    }
     frame(&mut app, 60);
     let (pw, ph) = ((w * ppp) as usize, (h * ppp) as usize);
     let img = rasterize(&last, &textures, ppp, pw, ph);
@@ -228,7 +226,9 @@ fn bench_tabs() {
             app.periodic(&c);
             app.title_row(ui);
             app.status_bar(ui);
-            app.sidebar(ui);
+            if app.files_shown() {
+                app.sidebar(ui);
+            }
             app.central(ui);
             let pending = std::mem::take(&mut app.pending);
             for p in pending {
@@ -296,7 +296,9 @@ fn idle_window_sleeps() {
             app.periodic(&c);
             app.title_row(ui);
             app.status_bar(ui);
-            app.sidebar(ui);
+            if app.files_shown() {
+                app.sidebar(ui);
+            }
             app.central(ui);
         });
         out.textures_delta.clear();

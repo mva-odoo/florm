@@ -616,7 +616,7 @@ mod tests {
         let before = frame(&mut app, Vec::new());
         let before = frame(&mut app, Vec::new()).into_iter().chain(before).collect::<Vec<_>>();
         let version = |texts: &[String]| texts.iter().any(|t| t.contains(crate::update::current()));
-        assert!(!version(&before), "the version is in the menu only: {before:?}");
+        assert!(version(&before), "the version, at the left of the preferences: {before:?}");
         assert!(!before.iter().any(|t| t == "Édition"));
         for want in ["Fichiers", "Recherche"] {
             assert!(before.iter().any(|t| t == want), "{want}: {before:?}");

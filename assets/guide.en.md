@@ -126,8 +126,10 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   new file, new folder, refresh, fold everything…) and its branch. Then **the views, by their name**:
   **Files** (the editor), **Claude** (a dot of its color while it works or just finished), **Git**
   (the number of changed files), **Pull requests** and **Search** in files. A click shows the view in
-  place, without one more tab; another one, or **Files**, goes back to the tab before. On the right,
-  the **Preferences** (right click: Languages, Extensions); when there is an update, its icon (an
+  place. **Each view has the window to itself**: the tree and the tabs of the files only show in
+  **Files**; Claude, Git, the pull requests and the search take all the room. A click on a view shows
+  it; another one, or **Files**, goes back to the files. On the right, Florm's **version number**,
+  then the **Preferences** (right click: Languages, Extensions); when there is an update, its icon (an
   arrow into a tray) is at their left (**⟳** once installed: restart). At its end, the window's
   buttons (minimize, maximize, close) on Windows and Linux, round ones on the left on macOS, none
   under a tiling window manager (Hyprland, Sway…). The title bar and the status bar, a shade darker,
@@ -764,17 +766,15 @@ palette).
 ## Claude
 
 **Ctrl+Alt+C** (or **Claude** in the title bar, Tools → ✳ Claude, the palette): **Claude Code
-itself**, in a panel **at the right of the editor**: you see the code and Claude side by side.
+itself**, in its own view, over the whole window: its conversations on the left, the chosen one on
+the right. **Files** in the title bar goes back to the files.
 Florm runs the `claude` command with your login: no key to set up. Its commands (`/model`,
 `/usage`, `/mcp`, `/memory`, `/agents`…), its modes (**Shift+Tab**), its permissions and what is
 new in it work as they are.
 
-- **The panel**: its conversations as tabs, **+** for a new one, **⋯** for the whole list (the
-  history, the usage, rename, fork…), **×** hides it (Claude keeps working; **Claude** in the title
-  bar opens it again). Drag its left edge to change its width. Claude opens on the **whole
-  screen**, instead of the files (**Ctrl+B** hides the tree too); **⇲** puts it at the right of the
-  files, and it opens there from then on (**⇱**: the whole screen again). **Files** in the title bar
-  or a file opened from the conversation show the files, Claude at the right.
+- **The conversations**, on the left: **+** for a new one, a click to go from one to another (Claude
+  keeps working in the others), right click to rename or duplicate it; at the bottom, the usage. Drag
+  its edge to change its width.
 - **What Claude changed, in the editor**: a file it modified opens with its changes in the text,
   the added lines on green, the removed lines faint and struck through on red; **↺ Revert** on
   hovering a block undoes it. At the top right of the tabs: “changed by Claude · ‹ 2 / 3 › · ↺ undo”:

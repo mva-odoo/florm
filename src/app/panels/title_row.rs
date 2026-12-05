@@ -26,8 +26,6 @@ enum TitleAct {
     Files,
     Leave(View),
     Cmd(Cmd),
-    /// Claude's panel at the right of the editor: hidden.
-    HideClaude,
     /// A screen of an extension (its index among the views).
     Ext(usize),
     Tree(TreeAction),
@@ -87,14 +85,11 @@ impl App {
                     }
                     ui.add_space(24.0);
                     for (k, it) in items.iter().enumerate() {
-                        // Claude: its panel beside the editor, open or not
-                        let wide = self.claude_side.is_some() && self.claude_wide.is_some();
-                        let on = if it.view == Some(View::Claude) { self.claude_side.is_some() } else { it.view == shown_view && !(it.view.is_none() && wide) };
+                        let on = it.view == shown_view;
                         let r = view_button(ui, it, on, &tc).on_hover_text(&it.tip);
                         if r.clicked() {
                             act = Some(match (it.view, on) {
                                 (None, _) => TitleAct::Files,
-                                (Some(View::Claude), true) => TitleAct::HideClaude,
                                 (Some(v), true) => TitleAct::Leave(v),
                                 (Some(_), false) if it.ext.is_some() => TitleAct::Ext(k),
                                 (Some(_), false) => TitleAct::Cmd(it.cmd),
@@ -126,6 +121,9 @@ impl App {
                                 }
                             }
                         });
+                        // the version of Florm, at the left of the preferences
+                        ui.add_space(4.0);
+                        ui.add(egui::Label::new(RichText::new(crate::update::current()).size(12.0).color(tc.text_inactive)).selectable(false));
                         if self.upd.found.is_some() {
                             self.update_badge(ui);
                         }
@@ -135,13 +133,11 @@ impl App {
         });
         match act {
             Some(TitleAct::Files) => {
-                self.claude_wide = None;
                 if let Some(v) = shown_view {
                     self.leave_tab(v);
                 }
             }
             Some(TitleAct::Leave(v)) => self.leave_tab(v),
-            Some(TitleAct::HideClaude) => self.claude_side = None,
             Some(TitleAct::Cmd(c)) => self.pending.push(c),
             Some(TitleAct::Ext(k)) => {
                 if let Some(e) = items.into_iter().nth(k).and_then(|it| it.ext) {

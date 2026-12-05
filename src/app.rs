@@ -974,13 +974,6 @@ pub struct App {
     last_active_path: Option<PathBuf>,
     tree: Option<Node>,
     show_sidebar: bool,
-    /// Claude in its panel at the right of the editor: the uid of its tab (None: hidden).
-    claude_side: Option<u64>,
-    /// Claude takes the whole room of the editor (⇱), and the uid of the tab of the editor then:
-    /// another one shown (a file opened from the conversation) puts it back at the right.
-    claude_wide: Option<u64>,
-    /// ⇲ chosen: Claude opens at the right of the files rather than on the whole screen.
-    claude_right: bool,
     /// Distraction-free mode: full screen, only the text, centered (Ctrl+K Z).
     zen: bool,
     /// Keyboard macros: the one being recorded, the last one.
@@ -1354,9 +1347,6 @@ impl App {
             last_active_path: None,
             tree: None,
             show_sidebar: true,
-            claude_side: None,
-            claude_wide: None,
-            claude_right: false,
             zen: false,
             macros: MacroState { rec: None, last: Vec::new() },
             auto_save_seen: (true, 0),
@@ -1874,7 +1864,9 @@ impl eframe::App for App {
             self.title_row(ui);
             self.status_bar(ui);
             self.prof.mark("barres");
-            if self.show_sidebar {
+            // the tree belongs to the files: not beside Claude, Git, the pull requests…
+            if !self.files_shown() {
+            } else if self.show_sidebar {
                 self.sidebar(ui);
             } else {
                 self.sidebar_strip(ui);
@@ -2021,6 +2013,13 @@ impl App {
             document::View::Ext(key) => self.ext.views.get(&key).is_some_and(|e| e.place == extensions::Place::Top),
             _ => icon_view(v),
         }
+    }
+
+    /// The files are shown (« Fichiers » in the title bar): not a view of its own (Claude, Git, the
+    /// pull requests, the search, the preferences…), which takes the window alone, without the
+    /// tree nor the tabs of the files.
+    fn files_shown(&self) -> bool {
+        !self.docs.get(self.active).is_some_and(|d| self.is_icon_view(d.view))
     }
 }
 

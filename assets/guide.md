@@ -129,8 +129,10 @@ l'éditeur.
   droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…) et sa branche. Puis **les vues,
   avec leur nom** : **Fichiers** (l'éditeur), **Claude** (un point de sa couleur quand il travaille ou
   vient de finir), **Git** (le nombre de fichiers changés), **Pull requests** et **Recherche** dans
-  les fichiers. Un clic montre la vue à sa place, sans onglet de plus ; un autre, ou **Fichiers**,
-  revient à l'onglet d'avant. À droite, les **Préférences** (clic droit : Langages, Extensions) ;
+  les fichiers. **Chaque vue a la fenêtre pour elle** : l'arborescence et les onglets des fichiers ne
+  se voient que dans **Fichiers** ; Claude, Git, les pull requests et la recherche prennent toute la
+  place. Un clic sur une vue la montre ; un autre, ou **Fichiers**, revient aux fichiers. À droite, le
+  **numéro de version** de Florm, puis les **Préférences** (clic droit : Langages, Extensions) ;
   quand une mise à jour existe, son icône (une flèche vers un plateau) est à leur gauche (**⟳** une
   fois installée : redémarrer). Au bout, les boutons de la fenêtre (réduire, agrandir, fermer) sous
   Windows et Linux, ronds à gauche sous macOS, aucun sous un gestionnaire de fenêtres en mosaïque
@@ -791,18 +793,15 @@ avec `gh auth login` (connexion par le navigateur). Sans `gh`, la vue explique c
 ## Claude
 
 **Ctrl+Alt+C** (ou **Claude** dans la barre de titre, Outils → ✳ Claude, la palette) : **Claude Code
-lui-même**, dans un panneau **à droite de l'éditeur** : tu vois le code et Claude côte à côte.
+lui-même**, dans sa propre vue, sur toute la fenêtre : ses conversations à gauche, la conversation
+choisie à droite. **Fichiers** dans la barre de titre ramène aux fichiers.
 Florm lance la commande `claude` avec ta connexion : pas de clé à configurer. Ses commandes
 (`/model`, `/usage`, `/mcp`, `/memory`, `/agents`…), ses modes (**Maj+Tab**), ses permissions et
 ses nouveautés marchent tels quels.
 
-- **Le panneau** : ses conversations en onglets, **+** pour une nouvelle, **⋯** pour la liste
-  complète (l'historique, l'utilisation, renommer, dupliquer…), **×** le masque (Claude continue de
-  travailler ; **Claude** dans la barre de titre le rouvre). Son bord gauche se glisse pour changer
-  sa largeur. Claude s'ouvre sur **tout l'écran**, à la place des fichiers (**Ctrl+B** masque aussi
-  l'arborescence) ; **⇲** le met à droite des fichiers, et il s'y ouvre ensuite (**⇱** : de nouveau
-  tout l'écran). **Fichiers** dans la barre de titre ou un fichier ouvert depuis la conversation
-  montrent les fichiers, Claude à droite.
+- **Les conversations**, à gauche : **+** pour une nouvelle, un clic pour passer de l'une à l'autre
+  (Claude continue de travailler dans les autres), clic droit pour la renommer ou la dupliquer ;
+  en bas, l'utilisation. Son bord se glisse pour changer sa largeur.
 - **Ce que Claude a changé, dans l'éditeur** : un fichier qu'il a modifié s'ouvre avec ses
   changements dans le texte, les lignes ajoutées sur fond vert, les lignes retirées pâles et
   barrées sur fond rouge ; **↺ Revenir** au survol d'un bloc l'annule. En haut à droite des onglets :
