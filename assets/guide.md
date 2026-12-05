@@ -244,9 +244,9 @@ d'habitude.
   **−** le retire de l'index. Sous le message, la longueur de sa première ligne (orange après 50,
   rouge après 72).
   Un clic sur un fichier ouvre ses changements dans la vue des commits.
-- Dans la même vue (**Ctrl+Alt+G** l'ouvre ou la ferme), les commits. En haut la liste (avec les modifications non indexées
-  et indexées), en dessous **tous les fichiers du commit et leurs changements, l'un sous l'autre**,
-  comme une pull request GitHub.
+- Dans la même vue (**Ctrl+Alt+G** l'ouvre ou la ferme), les commits. À gauche la liste (avec les modifications non indexées
+  et indexées ; **Ctrl+B** la masque), à droite **tous les fichiers du commit choisi et leurs
+  changements, l'un sous l'autre**, comme une pull request GitHub.
   - **↑ ↓** : commit précédent / suivant · **← →** : fichier précédent / suivant ·
     **Page ↑ / Page ↓** : faire défiler les changements
   - clic sur l'en-tête d'un fichier : le replier ; les puces au-dessus emmènent à un fichier
@@ -805,8 +805,10 @@ ses nouveautés marchent tels quels.
   **en pause**). **+** pour une nouvelle, un clic pour passer de l'une à l'autre (Claude continue de
   travailler dans les autres), clic droit pour la renommer ou la dupliquer ; en bas, l'utilisation.
 - **Les fichiers modifiés**, à droite, quand la conversation travaille dans un dépôt Git : comme
-  dans la vue Git, leur lettre, leur nom et leurs lignes **+ −**. Un clic ouvre le fichier (avec
-  ses changements dans le texte), clic droit : ses changements (git diff).
+  dans la vue Git, leur lettre, leur nom et leurs lignes **+ −**. Un clic montre son **diff** à la
+  même place, suivi en direct pendant que Claude écrit (**‹** : la liste ; son nom ou un double-clic
+  sur une ligne : l'ouvrir dans l'éditeur) ; clic droit : l'ouvrir. Le bord du panneau se glisse
+  pour l'élargir.
 - **Ce que Claude a changé, dans l'éditeur** : un fichier qu'il a modifié s'ouvre avec ses
   changements dans le texte, les lignes ajoutées sur fond vert, les lignes retirées pâles et
   barrées sur fond rouge ; **↺ Revenir** au survol d'un bloc l'annule. En haut à droite des onglets :

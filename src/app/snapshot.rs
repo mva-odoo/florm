@@ -188,6 +188,15 @@ fn snapshot() {
         app.claude.cards.push(super::claude_ui::Card::new(cmd, root.display().to_string()));
         frame(&mut app, 5);
     }
+    // a commit of the Git view selected (`FLORM_SNAPSHOT_COMMIT=0`: the last one)
+    if let Some(i) = std::env::var("FLORM_SNAPSHOT_COMMIT").ok().and_then(|v| v.parse().ok()) {
+        frame(&mut app, 30);
+        app.select_commit(i);
+    }
+    // the diff of a changed file at the right of Claude (`FLORM_SNAPSHOT_CLAUDE_DIFF=src/app.rs`)
+    if let Ok(f) = std::env::var("FLORM_SNAPSHOT_CLAUDE_DIFF") {
+        app.claude_diff_load(&root, root.join(f), None);
+    }
     frame(&mut app, 60);
     let (pw, ph) = ((w * ppp) as usize, (h * ppp) as usize);
     let img = rasterize(&last, &textures, ppp, pw, ph);

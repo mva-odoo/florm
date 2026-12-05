@@ -615,6 +615,8 @@ impl App {
         let (mut ai_start, mut ai_fix, mut ai_act, mut explain_start) = (false, false, None, false);
         let ai = &mut self.git.ai;
         let cache = &mut self.md_cache;
+        let side = self.show_sidebar;
+        let (fill, edge) = (self.hl.surfaces().surface, self.hl.edge());
         let h = &mut self.history;
         // messages and operations in progress, above the list (nothing when there are none)
         let mut banner = h.notice.is_some() || op_banner.is_some() || bisecting || h.graph.as_ref().is_some_and(|g| g.rebasing);
@@ -896,20 +898,24 @@ impl App {
                 }
             });
         } else {
-            if maxed != Some("detail") {
-                let avail = ui.available_height();
-                egui::Panel::top("history_list_panel")
-                    .frame(crate::app::work_side(ui))
+            // the commits at the left, as the tree of the files (Ctrl+B hides them), the detail at the right
+            if maxed != Some("detail") && side {
+                let avail = ui.available_width();
+                egui::Panel::left("history_list_panel")
+                    .frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin { left: 6, right: 6, top: 4, bottom: 0 }))
+                    .show_separator_line(false)
                     .resizable(true)
-                    .default_size((avail * 0.36).max(140.0))
-                    .size_range(100.0..=(avail - 160.0).max(120.0))
+                    .default_size((avail * 0.42).max(320.0))
+                    .size_range(260.0..=(avail - 360.0).max(300.0))
                     .show(ui, |ui| {
+                        let r = ui.max_rect().expand2(egui::vec2(6.0, 0.0));
+                        ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
                         list(ui);
                         maximize::corner(ui, view, "list");
                     });
             }
 
-            // ------------------------------------------------ below: what is selected, then its changes (like a pull request)
+            // ------------------------------------------------ at the right: what is selected, then its changes (like a pull request)
             crate::app::work_panel(ui).show(ui, |ui| {
                 ui.add_space(4.0);
                 let r = ui.max_rect();
@@ -1069,7 +1075,7 @@ impl App {
                         Some(d) => {
                             let (subject, body) = d.message.split_once('\n').unwrap_or((&d.message, ""));
                             ui.horizontal(|ui| {
-                                ui.add(egui::Label::new(RichText::new(subject).size(16.0).strong()).truncate());
+                                // the buttons first, at the right: the title cut before them
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.add_space(52.0); // the × closing the detail, the button taking all the room
                                     ui.menu_button("Actions ▾", |ui| {
@@ -1079,6 +1085,9 @@ impl App {
                                     if ui.button(t!("Diff dans un onglet", "Diff in a tab")).on_hover_text(t!("Tout le diff du commit dans un onglet de l'éditeur (double-clic sur le commit)", "The whole diff of the commit in an editor tab (double-click on the commit)")).clicked() {
                                         diff_to_tab = true;
                                     }
+                                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                        ui.add(egui::Label::new(RichText::new(subject).size(16.0).strong()).truncate());
+                                    });
                                 });
                             });
                             // hash, author, date in a small table (as in the git clients), then the

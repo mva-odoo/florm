@@ -235,9 +235,9 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   the +/− lines; on hover, **+** stages the file, **−** unstages it. Under the message, the length of
   its first line (orange past 50, red past 72).
   A click on a file opens its changes in the commits view.
-- In the same view (**Ctrl+Alt+G** opens or closes it), the commits. At the top the list (with the unstaged and staged
-  changes), below it **all the files of the commit and their changes, one under the other**,
-  like a GitHub pull request.
+- In the same view (**Ctrl+Alt+G** opens or closes it), the commits. On the left the list (with the unstaged and staged
+  changes; **Ctrl+B** hides it), on the right **all the files of the chosen commit and their
+  changes, one under the other**, like a GitHub pull request.
   - **↑ ↓**: previous / next commit · **← →**: previous / next file ·
     **Page ↑ / Page ↓**: scroll the changes
   - click the header of a file: fold it; the chips above take you to a file
@@ -778,8 +778,9 @@ new in it work as they are.
   **paused**). **+** for a new one, a click to go from one to another (Claude keeps working in the
   others), right click to rename or duplicate it; at the bottom, the usage.
 - **The changed files**, on the right, when the conversation works in a Git repository: as in the
-  Git view, their letter, their name and their lines **+ −**. A click opens the file (with its
-  changes in the text), right click: its changes (git diff).
+  Git view, their letter, their name and their lines **+ −**. A click shows its **diff** in the same
+  place, followed live while Claude writes (**‹**: the list; its name or a double click on a line:
+  open it in the editor); right click: open it. Drag the edge of the panel to widen it.
 - **What Claude changed, in the editor**: a file it modified opens with its changes in the text,
   the added lines on green, the removed lines faint and struck through on red; **↺ Revert** on
   hovering a block undoes it. At the top right of the tabs: “changed by Claude · ‹ 2 / 3 › · ↺ undo”:

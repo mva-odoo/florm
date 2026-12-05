@@ -841,7 +841,7 @@ pub fn stacked_diff_view(
                     if l.kind == DiffKind::Hunk && !hunk_buttons.is_empty() {
                         let right = rect.right().min(visible.right()) - 6.0;
                         let area = Rect::from_min_max(Pos2::new(rect.left().max(right - 420.0), rect.top() + 2.0), Pos2::new(right, rect.bottom() - 2.0));
-                        if let (Some(act), _) = right_buttons(ui, area, hunk_buttons) {
+                        if let (Some(act), _) = right_buttons_on(ui, area, hunk_buttons, &[Some(ui.visuals().extreme_bg_color), bg].into_iter().flatten().collect::<Vec<_>>()) {
                             click = Some(DiffClick::Hunk(i, act));
                         }
                     } else if l.kind != DiffKind::Hunk && resp.on_hover_text_at_pointer(t!("Double-clic : ouvrir le fichier à cette ligne", "Double-click: open the file at this line")).double_clicked() {
@@ -1032,8 +1032,15 @@ fn side_toggle(ui: &mut Ui, area: Rect) {
 /// Buttons in a row at the right of `area`, each its own width (laid out by egui: they never
 /// overlap): the one clicked, and whether the pointer is on one of them.
 fn right_buttons(ui: &mut Ui, area: Rect, buttons: &[DiffButton]) -> (Option<DiffAct>, bool) {
+    right_buttons_on(ui, area, buttons, &[])
+}
+
+/// `right_buttons`, on a band of `under` hiding the text they cover (the « @@ » line of a hunk
+/// runs under them).
+fn right_buttons_on(ui: &mut Ui, area: Rect, buttons: &[DiffButton], under: &[Color32]) -> (Option<DiffAct>, bool) {
     let (mut clicked, mut hovered) = (None, false);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+    let bands: Vec<_> = under.iter().map(|_| ui.painter().add(egui::Shape::Noop)).collect();
+    let used = ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for (label, tip, act) in buttons.iter().rev() {
             let r = ui.add(egui::Button::new(egui::RichText::new(*label).size(12.5))).on_hover_text(*tip);
@@ -1043,6 +1050,11 @@ fn right_buttons(ui: &mut Ui, area: Rect, buttons: &[DiffButton]) -> (Option<Dif
             }
         }
     });
+    let r = used.response.rect;
+    let band = Rect::from_min_max(Pos2::new(r.left() - 8.0, area.top() - 2.0), Pos2::new(area.right() + 6.0, area.bottom() + 2.0));
+    for (slot, c) in bands.into_iter().zip(under) {
+        ui.painter().set(slot, egui::Shape::rect_filled(band, 0.0, *c));
+    }
     (clicked, hovered)
 }
 
@@ -1133,7 +1145,8 @@ pub fn diff_view(ui: &mut Ui, lines: &[DiffLine], id: &str, hunk_buttons: &[Diff
                 // buttons on the right of the visible area
                 let right = rect.right().min(visible_right) - 6.0;
                 let area = Rect::from_min_max(Pos2::new(rect.left().max(right - 420.0), rect.top() + 1.0), Pos2::new(right, rect.bottom() - 1.0));
-                if let (Some(act), _) = right_buttons(ui, area, hunk_buttons) {
+                let under: Vec<Color32> = [Some(ui.visuals().extreme_bg_color), line_colors(l.kind, light, weak, fg).0].into_iter().flatten().collect();
+                if let (Some(act), _) = right_buttons_on(ui, area, hunk_buttons, &under) {
                     click = Some(DiffClick::Hunk(i, act));
                 }
             } else if resp.on_hover_text_at_pointer(t!("Double-clic : ouvrir le fichier à cette ligne", "Double-click: open the file at this line")).double_clicked() {
