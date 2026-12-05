@@ -102,6 +102,7 @@ impl App {
                 }
                 JobResult::LineHistory(result) => self.on_line_history(result),
                 JobResult::LineHistoryDiff(hash, result) => self.on_line_history_diff(hash, result),
+                JobResult::ClaudeFileDiff(path, result) => self.claude_diff_loaded(path, result),
                 JobResult::HistoryDiff { hash, path, result } => self.on_history_diff(hash, path, result),
                 JobResult::HistoryDetails(hash, r) => self.on_history_details(hash, r),
                 JobResult::GitBranches(list, pick, target) => self.branches_ready(list, pick, target),

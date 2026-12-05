@@ -125,50 +125,150 @@ impl App {
     }
 
     /// At the right of the conversation `uid`, when it works in a Git repository: the files changed
-    /// there, as in the Git view (its letter, its name, its lines + / −). A click opens one, right
-    /// click shows its changes.
-    pub(in crate::app) fn claude_changes_ui(&self, ui: &mut egui::Ui, uid: u64) -> Option<ListAct> {
+    /// there, as in the Git view (its letter, its name, its lines + / −). A click shows its diff
+    /// here (‹ back to the list), right click: open it.
+    pub(in crate::app) fn claude_changes_ui(&mut self, ui: &mut egui::Ui, uid: u64) -> Option<ListAct> {
         let (repo, st) = self.claude_repo_status(uid)?;
+        let st = st.clone();
         let weak = ui.visuals().weak_text_color();
         let mut act = None;
+        // the stats of a file: what tells that its diff changed
+        let stats_of = |rel: &str| {
+            let (a1, d1) = st.unstaged_stats.get(rel).copied().unwrap_or((Some(0), Some(0)));
+            let (a2, d2) = st.staged_stats.get(rel).copied().unwrap_or((Some(0), Some(0)));
+            let add = |a: Option<u32>, b: Option<u32>| Some(a? + b?);
+            (st.unstaged_stats.contains_key(rel) || st.staged_stats.contains_key(rel)).then(|| (add(a1, a2), add(d1, d2)))
+        };
+        // the diff of a file shown: read again when its lines changed, gone with the file
+        if let Some(d) = &self.claude_diff {
+            let rel = d.path.strip_prefix(&repo).ok().map(|r| r.to_string_lossy().into_owned());
+            match rel.filter(|r| st.entries.iter().any(|e| e.path == *r)) {
+                None => self.claude_diff = None,
+                Some(rel) => {
+                    let stamp = stats_of(&rel);
+                    if d.stamp != stamp {
+                        let path = d.path.clone();
+                        self.claude_diff_load(&repo, path, stamp);
+                    }
+                }
+            }
+        }
         // its header as the one of the conversations: as high as the bar of the conversation
         let size = egui::vec2(ui.available_width(), TAB_STRIP_H);
+        let mut back = false;
         let header = ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.set_min_size(size);
-            ui.add_space(10.0);
-            let n = st.entries.len();
-            let label = if n == 0 { t!("Aucun fichier modifié", "No file changed").to_string() } else if n == 1 { t!("1 fichier modifié", "1 file changed").to_string() } else { tf!("{n} fichiers modifiés", "{n} files changed") };
-            ui.label(RichText::new(label).size(12.0).color(weak));
+            ui.add_space(6.0);
+            match &self.claude_diff {
+                Some(d) => {
+                    let b = ui.add(egui::Button::new(RichText::new("‹").size(16.0).color(weak)).frame(false).min_size(egui::vec2(22.0, 24.0)));
+                    if b.on_hover_text(t!("Les fichiers modifiés", "The changed files")).clicked() {
+                        back = true;
+                    }
+                    let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let r = ui.add(egui::Label::new(RichText::new(name).size(13.0)).sense(Sense::click()).truncate());
+                    if r.on_hover_text(t!("Clic : ouvrir le fichier", "Click: open the file")).clicked() {
+                        act = Some(ListAct::OpenFile(d.path.clone()));
+                    }
+                }
+                None => {
+                    ui.add_space(4.0);
+                    let n = st.entries.len();
+                    let label = if n == 0 { t!("Aucun fichier modifié", "No file changed").to_string() } else if n == 1 { t!("1 fichier modifié", "1 file changed").to_string() } else { tf!("{n} fichiers modifiés", "{n} files changed") };
+                    ui.label(RichText::new(label).size(12.0).color(weak));
+                }
+            }
         });
+        if back {
+            self.claude_diff = None;
+        }
         let line = ui.visuals().widgets.noninteractive.bg_stroke;
         ui.painter().hline(ui.clip_rect().x_range(), header.response.rect.bottom(), line);
+        // the diff of the file chosen, in place of the list
+        if let Some(d) = &self.claude_diff {
+            match &d.lines {
+                None => {
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        ui.add_space(10.0);
+                        spinner(ui);
+                    });
+                }
+                Some(Err(e)) => {
+                    ui.add_space(10.0);
+                    ui.label(RichText::new(e).color(crate::highlight::red()));
+                }
+                Some(Ok(lines)) => {
+                    let id = format!("claude_diff_{uid}");
+                    if let Some(crate::history::DiffClick::Line(i)) = crate::history::diff_view(ui, lines, &id, &[]) {
+                        let line = crate::history::target_line(lines, i);
+                        act = Some(ListAct::OpenFileAt(d.path.clone(), line));
+                    }
+                }
+            }
+            return act;
+        }
+        let mut show = None;
         egui::ScrollArea::vertical().id_salt(("claude_changes", uid)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             egui::Frame::NONE.inner_margin(egui::Margin { left: 6, right: 8, top: 4, bottom: 4 }).show(ui, |ui| {
                 for e in &st.entries {
                     let letter = if e.y != ' ' && e.y != '?' { e.y } else if e.x == '?' { '?' } else { e.x };
-                    let (a1, d1) = st.unstaged_stats.get(&e.path).copied().unwrap_or((Some(0), Some(0)));
-                    let (a2, d2) = st.staged_stats.get(&e.path).copied().unwrap_or((Some(0), Some(0)));
-                    let add = |a: Option<u32>, b: Option<u32>| Some(a? + b?);
-                    let stats = (st.unstaged_stats.contains_key(&e.path) || st.staged_stats.contains_key(&e.path)).then(|| (add(a1, a2), add(d1, d2)));
+                    let stats = stats_of(&e.path);
                     let path = repo.join(&e.path);
                     let r = crate::app::git_view::file_row(ui, letter, &e.path, stats);
                     if r.clicked() {
-                        act = Some(ListAct::OpenFile(path.clone()));
+                        show = Some((path.clone(), stats));
                     }
                     r.context_menu(|ui| {
                         if ui.button(t!("Ouvrir", "Open")).clicked() {
                             act = Some(ListAct::OpenFile(path.clone()));
                             ui.close();
                         }
-                        if ui.button(t!("± Voir ses changements (git diff)", "± See its changes (git diff)")).clicked() {
-                            act = Some(ListAct::DiffFile(path.clone()));
-                            ui.close();
-                        }
                     });
                 }
             });
         });
+        if let Some((path, stamp)) = show {
+            self.claude_diff_load(&repo, path, stamp);
+        }
         act
     }
+
+    /// `git diff HEAD` of `path` (a new file: compared with nothing), on a thread.
+    pub(in crate::app) fn claude_diff_load(&mut self, repo: &Path, path: PathBuf, stamp: Option<(Option<u32>, Option<u32>)>) {
+        let keep = self.claude_diff.as_ref().filter(|d| d.path == path).and_then(|d| d.lines.clone());
+        self.claude_diff = Some(FileDiff { path: path.clone(), stamp, lines: keep });
+        let repo = repo.to_path_buf();
+        let rel = path.strip_prefix(&repo).unwrap_or(&path).to_string_lossy().into_owned();
+        self.jobs.spawn(move || {
+            let tracked = git::run(&repo, &["diff", "HEAD", "--", &rel]);
+            let text = match tracked {
+                Ok(t) if t.trim().is_empty() => match git::run(&repo, &["diff", "--no-index", "--", "/dev/null", &rel]) {
+                    // `diff --no-index` exits with 1 when the files differ: its diff comes as the error
+                    Err(e) if e.starts_with("diff --git") => Ok(e),
+                    Ok(o) => Ok(o),
+                    Err(_) => Ok(String::new()),
+                },
+                other => other,
+            };
+            JobResult::ClaudeFileDiff(path, text)
+        });
+    }
+
+    pub(in crate::app) fn claude_diff_loaded(&mut self, path: PathBuf, result: Result<String, String>) {
+        if let Some(d) = self.claude_diff.as_mut().filter(|d| d.path == path) {
+            // the lines of the file only: its header (diff --git, index, --- / +++) says nothing here
+            let lines = |t: String| crate::history::parse_diff(&t).into_iter().filter(|l| l.kind != crate::history::DiffKind::Meta).collect::<Vec<_>>();
+            d.lines = Some(result.map(|t| std::sync::Arc::new(lines(t))));
+        }
+    }
+}
+
+/// The diff of a changed file at the right of Claude: its file, the lines + / − it was read for
+/// (read again when they change), its lines (None: being read).
+pub(in crate::app) struct FileDiff {
+    path: PathBuf,
+    stamp: Option<(Option<u32>, Option<u32>)>,
+    lines: Option<Result<std::sync::Arc<Vec<crate::history::DiffLine>>, String>>,
 }

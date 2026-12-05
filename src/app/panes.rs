@@ -180,8 +180,8 @@ impl App {
                 if changes {
                     egui::Panel::right(egui::Id::unique("claude_changes").with(uid))
                         .resizable(true)
-                        .default_size(300.0)
-                        .size_range(200.0..=600.0)
+                        .default_size(420.0)
+                        .size_range(220.0..=1000.0)
                         .show_separator_line(false)
                         .frame(egui::Frame::NONE.fill(fill))
                         .show(ui, |ui| {

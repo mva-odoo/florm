@@ -31,6 +31,8 @@ pub(in crate::app) enum ListAct {
     Restart(u64),
     /// A file Claude changed: opened, or its changes (git diff) shown.
     OpenFile(PathBuf),
+    /// Opened at a line (from 1).
+    OpenFileAt(PathBuf, usize),
     DiffFile(PathBuf),
     /// Its new name (empty: its first message again).
     Rename(u64, String),
@@ -677,6 +679,14 @@ impl App {
             }
             ListAct::OpenFile(p) => {
                 self.open_path(p);
+            }
+            ListAct::OpenFileAt(p, line) => {
+                if self.open_path(p) {
+                    if let Some(d) = self.docs.get_mut(self.active) {
+                        d.goto_line(line.saturating_sub(1), 0);
+                    }
+                    self.pending_focus = true;
+                }
             }
             ListAct::DiffFile(p) => self.claude_file_diff(p),
             ListAct::Rename(id, name) => {

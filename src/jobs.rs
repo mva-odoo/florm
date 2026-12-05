@@ -143,6 +143,8 @@ pub enum JobResult {
     LineHistory(Result<Vec<git::LineCommit>, String>),
     /// Diff of a commit of the history window (its hash), read when it is chosen.
     LineHistoryDiff(String, Result<String, String>),
+    /// Diff of a changed file, shown at the right of Claude.
+    ClaudeFileDiff(PathBuf, Result<String, String>),
     /// Message of the last commit, to amend it.
     LastCommitMessage(Result<String, String>),
     /// `git clean -n -d`: what would be deleted.

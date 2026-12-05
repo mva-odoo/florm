@@ -974,6 +974,8 @@ pub struct App {
     last_active_path: Option<PathBuf>,
     tree: Option<Node>,
     show_sidebar: bool,
+    /// The diff of a changed file shown at the right of Claude, in place of their list.
+    claude_diff: Option<claude_ui::FileDiff>,
     /// The last tab of the editor shown (not a view): where « Fichiers » goes back.
     last_file_tab: Option<u64>,
     /// Distraction-free mode: full screen, only the text, centered (Ctrl+K Z).
@@ -1350,6 +1352,7 @@ impl App {
             tree: None,
             show_sidebar: true,
             last_file_tab: None,
+            claude_diff: None,
             zen: false,
             macros: MacroState { rec: None, last: Vec::new() },
             auto_save_seen: (true, 0),
