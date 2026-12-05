@@ -136,19 +136,19 @@ fn warm_lines(ss: &SyntaxSet, syn: &syntect::parsing::SyntaxReference, rope: &Ro
 
 /// Status colors (errors, warnings, additions), darker on light themes to stay readable.
 pub fn red() -> Color32 {
-    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0xc9, 0x35, 0x45) } else { Color32::from_rgb(0xe0, 0x6c, 0x75) }
+    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0xcf, 0x22, 0x2e) } else { Color32::from_rgb(0xe0, 0x6c, 0x75) }
 }
 
 pub fn yellow() -> Color32 {
-    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0xa3, 0x68, 0x0a) } else { Color32::from_rgb(0xe5, 0xc0, 0x7b) }
+    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x9a, 0x67, 0x00) } else { Color32::from_rgb(0xe5, 0xc0, 0x7b) }
 }
 
 pub fn green() -> Color32 {
-    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x2e, 0x85, 0x40) } else { Color32::from_rgb(0x98, 0xc3, 0x79) }
+    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x1a, 0x7f, 0x37) } else { Color32::from_rgb(0x98, 0xc3, 0x79) }
 }
 
 pub fn blue() -> Color32 {
-    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x3b, 0x5b, 0xdb) } else { Color32::from_rgb(0x7a, 0xa2, 0xff) }
+    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x09, 0x69, 0xda) } else { Color32::from_rgb(0x7a, 0xa2, 0xff) }
 }
 
 fn col(c: Option<Color>, d: Color32) -> Color32 {
@@ -425,15 +425,24 @@ impl Highlighting {
         };
         Surfaces {
             editor: c.bg,
-            // Zed One Light: #ebebec beside a white editor
-            surface: step(7, 20),
-            bar: step(19, 30),
-            border: step(30, 49),
-            border_variant: step(14, 27),
-            hover: step(14, 27),
-            selected: step(29, 48),
+            // light: #f3f3f3 panels and #e6e6e6 bars beside a white editor, as GitHub's frames
+            surface: step(7, 12),
+            bar: step(19, 25),
+            border: step(30, 30),
+            border_variant: step(14, 20),
+            hover: step(14, 16),
+            selected: step(29, 27),
             focused: mix(c.accent, c.bg, if light { 0.15 } else { 0.35 }),
         }
+    }
+
+    /// The line between two screens of the window (the tree, the editor, Claude, the bars): a step
+    /// beyond the other borders, so that each part stands apart at a glance.
+    pub fn edge(&self) -> Color32 {
+        let c = self.colors.bg;
+        let d: i16 = if self.is_light() { -48 } else { 42 };
+        let f = |x: u8| (x as i16 + d).clamp(0, 255) as u8;
+        Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
     }
 
     /// The background of the bottom panel (terminal, debugger, problems, output): the editor's,

@@ -126,6 +126,8 @@ fn snapshot() {
             let mut out = ctx.run_ui(input, |ui| {
                 let c = ui.ctx().clone();
                 app.handle_keys(&c);
+                app.periodic(&c);
+                app.title_row(ui);
                 app.status_bar(ui);
                 app.sidebar(ui);
                 if app.bottom.is_some() {
@@ -163,6 +165,19 @@ fn snapshot() {
         app.exec(&ctx, cmd);
         frame(&mut app, 5);
     }
+    // a conversation in the Claude tab: the text of a file printed by `cat` in its terminal
+    // (`FLORM_SNAPSHOT_CLAUDE_TEXT`), the files it changed (`FLORM_SNAPSHOT_CLAUDE_CHANGED`, from the root)
+    if let Ok(text) = std::env::var("FLORM_SNAPSHOT_CLAUDE_TEXT") {
+        let argv: Vec<String> = ["sh", "-c", &format!("cat '{text}'; sleep 30")].iter().map(|s| s.to_string()).collect();
+        let id = app.term.open_embedded(&ctx, &argv, root.clone(), &[]).unwrap();
+        app.claude.term = Some(id);
+        app.claude.dir = Some(root.clone());
+    }
+    if let Ok(files) = std::env::var("FLORM_SNAPSHOT_CLAUDE_CHANGED") {
+        app.claude.dir = Some(root.clone());
+        app.claude.changed = files.split(',').map(|f| root.join(f)).collect();
+        frame(&mut app, 30);
+    }
     // a command handed over by Claude, as a card (`FLORM_SNAPSHOT_CARD="scripts/release.sh"`): the
     // script counted as changed by Claude, for its warning
     if let Ok(cmd) = std::env::var("FLORM_SNAPSHOT_CARD") {
@@ -170,6 +185,10 @@ fn snapshot() {
         app.claude.changed.push(root.join(first));
         app.claude.cards.push(super::claude_ui::Card::new(cmd, root.display().to_string()));
         frame(&mut app, 5);
+    }
+    // Claude on the whole screen (`FLORM_SNAPSHOT_CLAUDE_WIDE=1`)
+    if std::env::var("FLORM_SNAPSHOT_CLAUDE_WIDE").is_ok() {
+        app.claude_wide = app.docs.get(app.active).map(|d| d.uid);
     }
     frame(&mut app, 60);
     let (pw, ph) = ((w * ppp) as usize, (h * ppp) as usize);
@@ -207,6 +226,7 @@ fn bench_tabs() {
             app.handle_keys(&c);
             app.editor_input(&c);
             app.periodic(&c);
+            app.title_row(ui);
             app.status_bar(ui);
             app.sidebar(ui);
             app.central(ui);
@@ -274,6 +294,7 @@ fn idle_window_sleeps() {
             app.handle_keys(&c);
             app.editor_input(&c);
             app.periodic(&c);
+            app.title_row(ui);
             app.status_bar(ui);
             app.sidebar(ui);
             app.central(ui);

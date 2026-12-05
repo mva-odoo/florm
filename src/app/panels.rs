@@ -8,6 +8,7 @@ mod menus;
 mod side_bar;
 mod status;
 mod tabs;
+mod title_row;
 
 impl App {
     pub(super) fn central(&mut self, ui: &mut egui::Ui) {
@@ -17,6 +18,8 @@ impl App {
         if std::mem::take(&mut self.pending_focus) {
             ctx.memory_mut(|m| m.request_focus(editor_id()));
         }
+        // a tab of Claude shown: in its panel at the right instead
+        self.claude_side_funnel();
         let mut welcome = false;
         let mut editor_resp = None;
         // nothing open: the welcome page, in a tab (the tab strip and its window buttons stay)
@@ -41,6 +44,9 @@ impl App {
             if let Some(r) = editor_resp {
                 r.context_menu(|ui| self.editor_context_menu(ui));
             }
+            return;
+        }
+        if self.claude_side_panel(ui) {
             return;
         }
         egui::CentralPanel::default().frame(outer).show(ui, |ui| {

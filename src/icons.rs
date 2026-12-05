@@ -331,34 +331,6 @@ fn icon_texture(ctx: &egui::Context, name: &'static str, px: u32) -> Option<egui
     tex
 }
 
-/// Folder (closed or open) in `color`.
-pub fn paint_folder(painter: &Painter, rect: Rect, open: bool, color: Color32, bg: Color32) {
-    let s = rect.height().min(rect.width());
-    let r = Rect::from_center_size(rect.center(), Vec2::new(s, s * 0.8));
-    let back = mix(bg, color, 0.75);
-    // tab
-    let tab = Rect::from_min_size(r.left_top(), Vec2::new(r.width() * 0.45, r.height() * 0.3));
-    painter.rect_filled(tab, 1.5, back);
-    // body
-    let body = Rect::from_min_max(Pos2::new(r.left(), r.top() + r.height() * 0.18), r.right_bottom());
-    painter.rect_filled(body, 2.0, back);
-    if open {
-        // front flap leaning forward
-        let front = mix(bg, color, 1.0);
-        let y0 = body.top() + body.height() * 0.38;
-        let pts = vec![
-            Pos2::new(body.left() + s * 0.12, y0),
-            Pos2::new(body.right() + s * 0.06, y0),
-            Pos2::new(body.right() - s * 0.06, body.bottom()),
-            Pos2::new(body.left(), body.bottom()),
-        ];
-        painter.add(Shape::convex_polygon(pts, front, Stroke::NONE));
-    } else {
-        let line = Rect::from_min_max(Pos2::new(body.left(), body.top() + 2.0), Pos2::new(body.right(), body.top() + 3.0));
-        painter.rect_filled(line, 0.0, mix(bg, color, 1.0));
-    }
-}
-
 /// The update of Florm: a round badge of a bright green with a white arrow going up over a line
 /// (to install), or a circular arrow (installed: restart).
 /// The update: available (an arrow into a tray, in thin lines) or installed (`ready`: restart).
@@ -488,6 +460,8 @@ pub enum ViewIcon {
     Messages,
     /// The symbol of a screen of an extension.
     Glyph(char),
+    /// The files: a page, its corner folded.
+    Files,
 }
 
 /// Claude's color (its asterisk), whatever the theme.
@@ -501,6 +475,19 @@ pub fn paint_view(painter: &Painter, center: Pos2, icon: ViewIcon, color: Color3
             painter.text(center, Align2::CENTER_CENTER, c, FontId::proportional(15.0), color);
         }
         ViewIcon::Search => paint_search(painter, center, color),
+        ViewIcon::Files => {
+            let r = Rect::from_center_size(center, Vec2::new(11.0, 14.0));
+            let fold = 3.5;
+            let pts = vec![
+                r.left_top(),
+                Pos2::new(r.right() - fold, r.top()),
+                Pos2::new(r.right(), r.top() + fold),
+                r.right_bottom(),
+                r.left_bottom(),
+            ];
+            painter.add(Shape::closed_line(pts, st));
+            painter.add(Shape::line(vec![Pos2::new(r.right() - fold, r.top()), Pos2::new(r.right() - fold, r.top() + fold), Pos2::new(r.right(), r.top() + fold)], Stroke::new(1.1_f32, color)));
+        }
         ViewIcon::Terminal => paint_terminal(painter, center, color),
         ViewIcon::Claude => {
             // asterisk of 8 rounded rays

@@ -99,6 +99,36 @@ impl App {
         Vec::new()
     }
 
+    /// The open pull request of the branch checked out in `repo`, for the tree: asked to GitHub
+    /// once per branch (a few at a time), None while unknown, not on GitHub or none.
+    pub(super) fn tree_pr(&mut self, repo: &Path) -> Option<github::PrSummary> {
+        if !crate::features::on(crate::features::Feature::GitHub) {
+            return None;
+        }
+        let branch = crate::stat_cache::head_branch(repo)?;
+        // the usual trunk has no pull request of its own
+        if branch.is_empty() || branch.starts_with("HEAD") || matches!(branch.as_str(), "main" | "master") {
+            return None;
+        }
+        let key = (repo.to_path_buf(), branch.clone());
+        if let Some(v) = self.gh.branch_prs.get(&key) {
+            return v.iter().find(|p| p.state == "OPEN").cloned();
+        }
+        let pending = format!("branch:{}:{branch}", repo.display());
+        let asking = self.gh.pending.iter().filter(|p| p.starts_with("branch:")).count();
+        if asking < 3 && !self.gh.pending.contains(&pending) {
+            if github::on_github(repo) {
+                self.gh.pending.insert(pending);
+                let r = repo.to_path_buf();
+                self.jobs.spawn(move || JobResult::GhBranchPrs(r.clone(), branch.clone(), github::for_branch(&r, &branch)));
+            } else {
+                // not on GitHub: not asked, not read again
+                self.gh.branch_prs.insert(key, Vec::new());
+            }
+        }
+        None
+    }
+
     pub(super) fn gh_branch_prs_loaded(&mut self, repo: PathBuf, branch: String, r: Result<Vec<github::PrSummary>, String>) {
         self.gh.pending.remove(&format!("branch:{}:{branch}", repo.display()));
         // no answer (no gh, no GitHub remote): nothing shown, not asked again

@@ -59,23 +59,6 @@ impl App {
         os::draws_title_bar()
     }
 
-    /// The window buttons in the tab strip of `pane` (None: the only one): at the right end of the
-    /// last one (Windows, Linux), at the left of the first one (macOS) when the sidebar is hidden.
-    pub(super) fn strip_controls(&self, pane: Option<u8>) -> Option<Controls> {
-        let c = os::window_controls();
-        let here = match (c, pane) {
-            (Controls::Side, None | Some(1)) => true,
-            (Controls::Mac, None | Some(0)) => !self.show_sidebar,
-            _ => false,
-        };
-        here.then_some(c)
-    }
-
-    /// The window buttons at the top of the sidebar: macOS (the top left corner of the window).
-    pub(super) fn top_controls(&self, _sidebar: bool) -> Option<Controls> {
-        (os::window_controls() == Controls::Mac).then_some(Controls::Mac)
-    }
-
     /// The window's edge drawn by Florm: a thin line in a grey touched by the accent, a lighter one
     /// just inside, so the window stands out from what is behind (a light theme on a light desktop,
     /// a tiling window manager without title bars). None in full screen.

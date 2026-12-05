@@ -20,7 +20,7 @@ Tous les raccourcis se changent dans **Préférences → Raccourcis** (Ctrl+,).
 | **Alt+Z** | Retour à la ligne automatique des lignes trop longues (l'affichage seulement ; ↑ ↓ suivent les rangées) |
 | **Maj+F12** | Les usages du symbole (serveur de langage, sinon le mot entier dans le dossier) |
 | **Alt+-** / **Alt++** | Revenir à la position précédente du curseur / aller à la suivante (aussi d'un fichier à l'autre, et vers Git, Claude, les Préférences…) |
-| **Ctrl+Tab** / **Ctrl+Maj+Tab** | L'onglet suivant / précédent, dans l'ordre de la barre (les vues en icônes, Git, Claude…, et l'autre côté d'un éditeur divisé n'en font pas partie) |
+| **Ctrl+Tab** / **Ctrl+Maj+Tab** | L'onglet suivant / précédent, dans l'ordre de la barre (les vues de la barre de titre, Git, Claude…, et l'autre côté d'un éditeur divisé n'en font pas partie) |
 | **Ctrl+Alt+P** | Changer de projet (chaque dossier ouvert en est un, retrouvé comme tu l'as laissé ; × le retire de la liste) |
 | **Ctrl+\** | Diviser l'éditeur : le fichier courant à droite ; **Ctrl+1** passe d'un côté à l'autre |
 
@@ -31,7 +31,7 @@ terminal…) n'en ont pas : elles gardent toute la hauteur.
 
 Deux fichiers ouverts du même nom : leur dossier s'affiche en gris après le titre (`input.rs …/app`). Un fichier avec des erreurs montre leur nombre en rouge (`9+` au-delà de neuf).
 
-À gauche de la barre d'onglets : **+** ouvre un onglet texte vide (Ctrl+N) ; à droite, **▾** ouvre une vue dans un onglet, chacune avec son icône : Recherche, Claude, Git, Pull requests (GitHub), puis Terminal, Préférences et Accueil. Un titre trop long (une conversation, une pull request) est coupé par « … », entier au survol. Quand les onglets ne tiennent plus dans la barre, ‹ › les font défiler et le même **▾** liste en haut tous les onglets ouverts.
+Un double-clic dans la partie vide de la barre d'onglets ouvre un onglet texte vide (Ctrl+N) ; à droite, **▾** ouvre une vue dans un onglet, chacune avec son icône : Recherche, Claude, Git, Pull requests (GitHub), puis Terminal, Préférences et Accueil. Un titre trop long (une conversation, une pull request) est coupé par « … », entier au survol. Quand les onglets ne tiennent plus dans la barre, ‹ › les font défiler et le même **▾** liste en haut tous les onglets ouverts.
 
 Au redémarrage (ou en revenant sur un projet), tout revient comme tu l'as laissé : les onglets et
 les vues, la position du curseur, l'éditeur divisé avec ses onglets de chaque côté, le panneau du
@@ -87,9 +87,9 @@ bas ouvert et la barre latérale affichée ou non.
 
 ## Barre latérale
 
-- En haut à gauche, à côté du **F** : le nom du projet **▾** (un clic pour changer de projet, **×** au
-  survol pour en retirer un de la liste ; clic droit :
-  nouveau fichier, nouveau dossier, **tout replier** et ⟳ rafraîchir).
+- Le nom du projet **▾** est dans la barre de titre, à côté du **F** (un clic pour changer de projet,
+  **×** au survol pour en retirer un de la liste ; clic droit : nouveau fichier, nouveau dossier,
+  **tout replier** et ⟳ rafraîchir).
 - **Ctrl+Shift+E** (ou un clic sur un fichier) : le clavier va dans l'arborescence. **↑ ↓** pour se
   déplacer, **→** ouvre un dossier, **←** le referme (ou remonte au dossier parent), **Espace**
   affiche le fichier en gardant le clavier dans l'arborescence, **Entrée** l'ouvre et passe à
@@ -123,24 +123,38 @@ l'éditeur.
   **Problèmes** (leur nombre) et **Sortie** ; un clic montre la vue, un autre la masque. En haut du
   panneau, le nom de la vue ; pour le terminal, un onglet par terminal (**×** au survol le ferme) et
   **+** pour en ouvrir un autre. **Ctrl+Shift+J** affiche ou masque le panneau.
-- **La barre du haut**, comme dans Zed : la barre des onglets continue au-dessus de la barre latérale.
-  À gauche, le **F** (les menus Fichier, Édition, Git…, comme le ☰ de Zed ; en bas du menu, le
-  numéro de version : un clic cherche une mise à jour), puis le **nom du projet ▾** (un clic : changer
-  de projet, **×** au survol d'un projet le retire de la liste ; clic droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…). Au-dessus
-  de l'éditeur : **+** pour un nouveau fichier (et ‹ › quand les onglets ne tiennent plus), les
-  onglets des fichiers, puis à droite **les vues en onglets d'icône** : **Préférences** (clic droit :
-  Langages, Extensions), **Claude**, **Git**, **Pull requests** et **Recherche** dans les fichiers
-  (un clic montre la vue à sa place, sans onglet de plus ; un autre revient à l'onglet d'avant).
-  Quand une mise à jour existe, son icône (une flèche vers un plateau) est à gauche des Préférences
-  (**⟳** une fois installée : redémarrer). Les fichiers ont l'icône de leur type (Material Icon Theme). Au bout, les boutons de
-  la fenêtre (réduire, agrandir, fermer) sous Windows et Linux, ronds à gauche sous macOS, aucun sous
-  un gestionnaire de fenêtres en mosaïque (Hyprland, Sway…). Glisser la barre déplace la fenêtre.
-- **La barre d'état** : à gauche la position du curseur, le message du moment, la **syntaxe** du
-  fichier (un clic en choisit une autre) et son **indentation** (un clic passe des espaces aux
-  tabulations), « CRLF » pour des fins de ligne Windows, et seulement quand c'est le cas : Claude
-  (**au travail**, ou **✔** quand il a fini : un clic montre la réponse), le serveur de langage qui
-  manque. À droite, les vues du panneau du bas et, tout au bout, la bulle des **derniers messages**
-  (rouge pendant une erreur).
+- **La barre de titre**, sur toute la largeur de la fenêtre. À gauche, le **F** (les menus Fichier,
+  Édition, Git… ; en bas du menu, le numéro de version : un clic cherche une mise à jour), le **nom du
+  projet ▾** (un clic : changer de projet, **×** au survol d'un projet le retire de la liste ; clic
+  droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…) et sa branche. Puis **les vues,
+  avec leur nom** : **Fichiers** (l'éditeur), **Claude** (un point de sa couleur quand il travaille ou
+  vient de finir), **Git** (le nombre de fichiers changés), **Pull requests** et **Recherche** dans
+  les fichiers. Un clic montre la vue à sa place, sans onglet de plus ; un autre, ou **Fichiers**,
+  revient à l'onglet d'avant. À droite, les **Préférences** (clic droit : Langages, Extensions) ;
+  quand une mise à jour existe, son icône (une flèche vers un plateau) est à leur gauche (**⟳** une
+  fois installée : redémarrer). Au bout, les boutons de la fenêtre (réduire, agrandir, fermer) sous
+  Windows et Linux, ronds à gauche sous macOS, aucun sous un gestionnaire de fenêtres en mosaïque
+  (Hyprland, Sway…). Glisser la barre déplace la fenêtre. La barre de titre et la barre d'état, un cran
+  plus foncées, dessinent le cadre de la fenêtre.
+- **La barre des onglets**, au-dessus de l'éditeur : le nom des fichiers seul, sans icône ; **×** pour
+  fermer au survol. Un double-clic dans sa partie vide ouvre un nouveau fichier ; ‹ › quand les
+  onglets ne tiennent plus.
+- **L'arborescence** : les noms seuls, sans icône, un chevron pour les dossiers. Un fichier changé
+  depuis le dernier commit est en ocre (en rouge s'il est supprimé), avec à droite ses lignes
+  ajoutées (**+**, en vert) et retirées (**−**, en rouge). Ouvrir un dossier qui contient plusieurs
+  projets (`~/src`) les montre tous : sous un projet ouvert, ses **conversations Claude** et sa
+  **pull request** (un clic y va), avant ses fichiers ; sur un projet fermé, un mot dit ce qui s'y
+  passe (**attend**, **✳ écrit…**, **✓ fini**, **PR #12**).
+- Une **ligne** sépare chaque partie de la fenêtre : barre de titre, arborescence, éditeur, Claude,
+  panneau du bas et barre d'état.
+- **La barre d'état** : à gauche, où tu en es : le **projet · branche** (↑ à pousser, ↓ à récupérer),
+  le nombre de **fichiers changés** avec leurs lignes **+ −** (un clic : la vue Git), puis Claude
+  quand il y a quelque chose à dire (**au travail**, **attend ta réponse**, **a fini** : un clic y
+  va), le problème de la ligne et le message du moment. À droite, le fichier : sa **syntaxe** (un
+  clic en choisit une autre), son **indentation** (un clic passe des espaces aux tabulations), la
+  position **ligne:colonne**, « CRLF » pour des fins de ligne Windows, le serveur de langage qui
+  manque ; au bout, les vues du panneau du bas et la bulle des **derniers messages** (rouge pendant
+  une erreur).
 - Les Préférences : **Ctrl+,**, le menu ou la palette.
 
 ## Rechercher dans le dossier (Ctrl+Shift+F)
@@ -218,7 +232,7 @@ d'habitude.
   l'affichant ; **Ctrl+K Ctrl+Z** annule celui de la ligne. **Ctrl+Alt+D** (ou la préférence
   « Diff dans l'éditeur ») les affiche tous en permanence.
 - **Pas encore de dépôt** : « Créer un dépôt git… » (vue Git, ou clic droit sur un dossier de l'arborescence) choisit la branche, fait le premier commit et ajoute le dépôt distant.
-- **Ctrl+Shift+G** (ou l'icône Git en haut à droite) : vue Git. En haut le dépôt (en grand : le
+- **Ctrl+Shift+G** (ou **Git** dans la barre de titre) : vue Git. En haut le dépôt (en grand : le
   nom est cliquable quand le projet en a plusieurs), la branche (**🔀 nom ▾** : changer de branche ou en créer une),
   pull / push / fetch et le message du commit (Ctrl+Entrée) ; en dessous le graphe, dont les
   premières lignes sont les modifications à indexer / indexées, avec leurs fichiers un par ligne
@@ -390,7 +404,7 @@ Les opérations lancées depuis Florm mettent la version d'origine entre les deu
 
 ## Langages : installer les outils
 
-**Préférences → Langages** (clic droit sur la roue dentée en haut à droite, menu Outils, ou
+**Préférences → Langages** (clic droit sur la roue dentée de la barre de titre, menu Outils, ou
 « Langages : installer les outils d'un langage » dans la palette)
 liste chaque langage avec ses outils : serveur de langage (LSP), linter, formateur, débogueur.
 ✓ : installé ; ✖ : il manque.
@@ -608,7 +622,7 @@ quel langage, dans un dossier de `~/.config/florm/extensions/` avec son `extensi
 avec tes droits : n'en installe que de sources sûres. Sans Python sur l'ordinateur, Florm télécharge
 le sien à la première commande d'une extension Python (une seule fois, ~30 Mo).
 
-- **Préférences → Extensions** (clic droit sur la roue dentée en haut à droite, ou menu Outils) : la liste (une case les coupe), **+ Nouvelle extension…** crée un
+- **Préférences → Extensions** (clic droit sur la roue dentée de la barre de titre, ou menu Outils) : la liste (une case les coupe), **+ Nouvelle extension…** crée un
   exemple en Python et l'ouvre, **⟳ Recharger** après un changement, **📁** le dossier.
 - Leurs commandes sont dans la palette, précédées de ✚. Ce qu'elles écrivent (`print`) et leurs
   erreurs vont dans **Sortie**.
@@ -776,17 +790,29 @@ avec `gh auth login` (connexion par le navigateur). Sans `gh`, la vue explique c
 
 ## Claude
 
-**Ctrl+Alt+C** (ou Outils → ✳ Claude, la palette) : **Claude Code lui-même**, dans un terminal au
-centre de l'onglet Claude.
+**Ctrl+Alt+C** (ou **Claude** dans la barre de titre, Outils → ✳ Claude, la palette) : **Claude Code
+lui-même**, dans un panneau **à droite de l'éditeur** : tu vois le code et Claude côte à côte.
 Florm lance la commande `claude` avec ta connexion : pas de clé à configurer. Ses commandes
 (`/model`, `/usage`, `/mcp`, `/memory`, `/agents`…), ses modes (**Maj+Tab**), ses permissions et
-ses nouveautés marchent tels quels. Les changements de Claude se revoient dans la vue **Git**.
+ses nouveautés marchent tels quels.
+
+- **Le panneau** : ses conversations en onglets, **+** pour une nouvelle, **⋯** pour la liste
+  complète (l'historique, l'utilisation, renommer, dupliquer…), **×** le masque (Claude continue de
+  travailler ; **Claude** dans la barre de titre le rouvre). Son bord gauche se glisse pour changer
+  sa largeur. **⇱** donne à Claude tout l'écran à la place des fichiers ; **⇲**, **Fichiers** dans la
+  barre de titre ou un fichier ouvert depuis la conversation le remettent à droite.
+- **Ce que Claude a changé, dans l'éditeur** : un fichier qu'il a modifié s'ouvre avec ses
+  changements dans le texte, les lignes ajoutées sur fond vert, les lignes retirées pâles et
+  barrées sur fond rouge ; **↺ Revenir** au survol d'un bloc l'annule. En haut à droite des onglets :
+  « changé par Claude · ‹ 2 / 3 › · ↺ annuler » : **‹ ›** passent d'un fichier changé au suivant,
+  **↺ annuler** remet le fichier comme au dernier commit (demande d'abord). Tout se revoit aussi dans
+  la vue **Git**.
 
 - **En haut** : le dossier (choisi avant le premier message : un dépôt du projet, un projet
   récent, ou **📁 Un autre dossier…**), **+ Contexte** et le compte 👤.
 - **Largeur** : la conversation prend toute la largeur ; sur un grand écran, Préférences → Claude →
   **Largeur de la conversation** la limite à un nombre de colonnes (ex. 120), centrée.
-- **La conversation affichée** a, sous son nom dans la liste de gauche, une fine barre : son
+- **La conversation affichée** a, sous son nom dans la liste (⋯), une fine barre : son
   **contexte** (orange au-delà de 70 %, rouge au-delà de 90 %). Au survol : le contexte en %, le
   **coût**, le **modèle** (et le compte s'il y en a plusieurs), lus dans la barre d'état de
   Claude Code. Florm recharge les fichiers et rafraîchit Git dès que Claude les change.
@@ -1013,7 +1039,7 @@ peu dense (un portable 1080p à 100 %), Florm prend sa graisse « Text », un pe
 le texte ne paraisse pas plus fin et plus gris que sur l'écran Retina d'un Mac.
 
 **Préférences → Apparence** : langue (Français / English), thème (aperçus cliquables : Florm et
-Florm Light, Florm Minimal et Florm Minimal Light, plus sobres (un fond profond ou crème, une
+Florm Light (fond blanc, cadre gris clair, couleurs de code à la GitHub), Florm Minimal et Florm Minimal Light, plus sobres (un fond profond ou crème, une
 palette douce), et d'après les thèmes les plus utilisés de VS Code et Zed : Florm Monokai, One Dark,
 Dracula, GitHub Light, Catppuccin Mocha et Latte, Tokyo Night, Gruvbox Dark et Light, Nord, Solarized Dark et Light, GitHub Dark, One Light, Rosé Pine, Ayu Dark, Night Owl, Everforest Dark, Kanagawa), couleur d'accentuation,
 **contraste du texte** (vers la droite, un texte plus foncé sur les thèmes clairs ; vers la gauche, un texte adouci, moins « gras »), polices de l'éditeur et

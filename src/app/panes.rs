@@ -93,6 +93,8 @@ impl App {
                 let (debug, exec_line) = self.debug_marks(i);
                 let matches: &[(usize, usize)] = if focused && self.find.open { &self.find.matches } else { &[] };
                 let vim_block = self.settings.vim_mode && self.vim.mode != crate::vim::Mode::Insert;
+                // a file Claude changed: its changes in green and red in the text, as in a diff
+                let by_claude = self.docs.get(i).and_then(|d| d.path.as_deref()).is_some_and(|p| self.claude_changed_files().iter().any(|c| c == p));
                 let doc = self.docs.get_mut(i)?;
                 let s = &self.settings;
                 // the settings of the file's language over the general ones
@@ -101,7 +103,7 @@ impl App {
                     font_size: s.font_size,
                     minimap: s.show_minimap,
                     wrap: lang.word_wrap,
-                    inline_diff: s.inline_diff,
+                    inline_diff: s.inline_diff || by_claude,
                     sticky: s.sticky_scroll,
                     rulers: &lang.rulers,
                     notes: doc.path.as_ref().and_then(|p| self.pr.notes.get(p)).map_or(&[], |v| &v[..]),

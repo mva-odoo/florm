@@ -53,6 +53,7 @@ impl App {
         // as in Zed: a grey strip at the top (the terminals' tabs, or the name of the view), the
         // content on an off-white (the tab of the view at the right of the status bar too)
         let tc = self.hl.tab_colors();
+        let edge = self.hl.edge();
         let paper = self.hl.bottom_paper();
         egui::Panel::bottom("bottom").resizable(true).default_size(230.0).size_range(min_h..=900.0).frame(egui::Frame::NONE.fill(paper)).show(
             ui,
@@ -64,7 +65,7 @@ impl App {
                 let (strip, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), Sense::hover());
                 let p = ui.painter();
                 p.rect_filled(strip, 0.0, tc.bar);
-                p.hline(strip.x_range(), strip.top() + 0.5, egui::Stroke::new(1.0_f32, tc.border));
+                p.hline(strip.x_range(), strip.top() + 0.5, egui::Stroke::new(1.0_f32, edge));
                 p.hline(strip.x_range(), strip.bottom() - 0.5, egui::Stroke::new(1.0_f32, tc.border));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(strip), |ui| {
                     ui.horizontal(|ui| {

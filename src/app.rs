@@ -891,6 +891,8 @@ struct GitUi {
     remotes: Vec<(String, String)>,
     /// absolute path -> status letter (directories inherit from their files)
     map: HashMap<PathBuf, char>,
+    /// absolute path of a changed file -> lines added, removed (staged and not)
+    lines: HashMap<PathBuf, (u32, u32)>,
 }
 
 /// Cursor history (back / forward between places).
@@ -972,6 +974,11 @@ pub struct App {
     last_active_path: Option<PathBuf>,
     tree: Option<Node>,
     show_sidebar: bool,
+    /// Claude in its panel at the right of the editor: the uid of its tab (None: hidden).
+    claude_side: Option<u64>,
+    /// Claude takes the whole room of the editor (⇱), and the uid of the tab of the editor then:
+    /// another one shown (a file opened from the conversation) puts it back at the right.
+    claude_wide: Option<u64>,
     /// Distraction-free mode: full screen, only the text, centered (Ctrl+K Z).
     zen: bool,
     /// Keyboard macros: the one being recorded, the last one.
@@ -1345,6 +1352,8 @@ impl App {
             last_active_path: None,
             tree: None,
             show_sidebar: true,
+            claude_side: None,
+            claude_wide: None,
             zen: false,
             macros: MacroState { rec: None, last: Vec::new() },
             auto_save_seen: (true, 0),
@@ -1859,6 +1868,7 @@ impl eframe::App for App {
         // tab strip only span the editor area.
         // distraction-free: only the text
         if !self.zen {
+            self.title_row(ui);
             self.status_bar(ui);
             self.prof.mark("barres");
             if self.show_sidebar {
@@ -1955,15 +1965,15 @@ impl eframe::App for App {
 
 /// What is drawn before the title of a tab.
 #[derive(Clone, Copy)]
-enum TabIcon<'a> {
-    /// The badge of this file name.
-    File(&'a str),
+enum TabIcon {
+    /// A file: its name alone.
+    File,
     View(icons::ViewIcon),
 }
 
 /// The icon of a document tab, and its title without the symbol older sessions put in front
 /// of the views ("🔍 Recherche", ">_ bash").
-fn doc_tab(d: &Document) -> (TabIcon<'_>, String) {
+fn doc_tab(d: &Document) -> (TabIcon, String) {
     use document::View;
     use icons::ViewIcon;
     let view = match d.view {
@@ -1983,15 +1993,7 @@ fn doc_tab(d: &Document) -> (TabIcon<'_>, String) {
             let bare = ["🔍 ", ">_ ", "✳ ", "⇄ ", "❓ "].iter().find_map(|s| title.strip_prefix(s)).map(str::to_string);
             (TabIcon::View(v), bare.unwrap_or(title))
         }
-        None => {
-            let name = match (&d.path, d.view) {
-                (_, View::Preview(_)) => "x.md",
-                (Some(p), _) => p.file_name().and_then(|n| n.to_str()).unwrap_or(""),
-                (None, _) if d.syntax == "Diff" => "x.diff",
-                (None, _) => "",
-            };
-            (TabIcon::File(name), title)
-        }
+        None => (TabIcon::File, title),
     }
 }
 
@@ -2003,37 +2005,6 @@ fn doc_tab(d: &Document) -> (TabIcon<'_>, String) {
 /// accent). Positions are rounded to whole pixels so the text stays sharp.
 /// Widest title of a tab, in points (the full one shows on hover).
 const TAB_TITLE_MAX_W: f32 = 200.0;
-
-/// A view as a tab of its icon alone (Claude, Git, the pull requests, the terminal…), at the start
-/// of the strip: the tab of the view when it is shown, drawn as the other tabs.
-fn icon_tab(ui: &mut egui::Ui, icon: icons::ViewIcon, active: bool, first: bool, color: Color32, tc: &crate::highlight::TabColors) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(38.0, TAB_STRIP_H), Sense::click());
-    let tab = egui::Rect::from_min_max(rect.min.round(), rect.max.round());
-    let p = ui.painter();
-    let fill = if active {
-        tc.active
-    } else if resp.hovered() {
-        tc.close_hover
-    } else {
-        tc.bar
-    };
-    p.rect_filled(tab, 0.0, fill);
-    let line = egui::Stroke::new(1.0_f32, tc.border);
-    p.vline(tab.right() - 0.5, tab.y_range(), line);
-    // a line on its left: the first one (the preferences) is a tab as the others, the active
-    // one stands out (the one before it has its own on its right)
-    if first || active {
-        p.vline(tab.left() + 0.5, tab.y_range(), line);
-    }
-    if !active {
-        p.hline(tab.x_range(), tab.bottom() - 0.5, line);
-    }
-    icons::paint_view(p, tab.center(), icon, color);
-    if resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    resp
-}
 
 /// The views shown as icon tabs: no tab of their own with a title in the strip.
 fn icon_view(v: document::View) -> bool {
@@ -2077,7 +2048,9 @@ fn tab_widget(
     let count = (errors > 0).then(|| if errors > 9 { "9+".to_string() } else { errors.to_string() });
     let count_g = count.map(|c| ui.painter().layout_no_wrap(c, small, err()));
     let extra = hint_g.as_ref().map_or(0.0, |g| g.size().x + 8.0) + count_g.as_ref().map_or(0.0, |g| g.size().x + 6.0);
-    let w = (galley.size().x + extra + 64.0).round();
+    // a file: its name alone, no icon (a view keeps its icon)
+    let icon_w = if matches!(icon, TabIcon::View(_)) { 14.0 } else { 0.0 };
+    let w = (galley.size().x + extra + icon_w + 50.0).round();
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, TAB_STRIP_H), Sense::click_and_drag());
     let tab = egui::Rect::from_min_max(rect.min.round(), rect.max.round());
     let close_rect = egui::Rect::from_center_size(egui::pos2(tab.right() - 16.0, tab.center().y), egui::vec2(18.0, 18.0));
@@ -2103,15 +2076,10 @@ fn tab_widget(
         p.hline(tab.x_range(), tab.bottom() - 0.5, line);
     }
     let y = tab.center().y.round();
-    let icon_at = egui::pos2(tab.left() + 15.0, y);
-    match icon {
-        TabIcon::File(name) => {
-            let light = fill.r() as u32 + fill.g() as u32 + fill.b() as u32 > 384;
-            icons::paint_file(p, egui::Rect::from_center_size(icon_at, egui::vec2(14.0, 14.0)), name, fill, light);
-        }
-        TabIcon::View(v) => icons::paint_view(p, icon_at, v, text_color),
+    if let TabIcon::View(v) = icon {
+        icons::paint_view(p, egui::pos2(tab.left() + 15.0, y), v, text_color);
     }
-    let mut x = tab.left() + 29.0;
+    let mut x = tab.left() + 15.0 + icon_w;
     let gw = galley.size().x;
     p.galley(egui::pos2(x, (y - galley.size().y / 2.0).round()), galley, text_color);
     x += gw;
@@ -2130,7 +2098,7 @@ fn tab_widget(
     }
     if dirty && !hovered {
         p.circle_filled(close_rect.center(), 3.5, tc.accent);
-    } else if active || hovered {
+    } else if hovered {
         p.text(close_rect.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(15.0), text_color);
     }
     let closed = close.on_hover_text(t!("Fermer (Ctrl+W)", "Close (Ctrl+W)")).clicked();

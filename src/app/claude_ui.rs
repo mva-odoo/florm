@@ -13,6 +13,7 @@ pub(super) use cards::Card;
 mod context;
 mod hub;
 mod session;
+mod side;
 mod store;
 mod term;
 pub(in crate::app) use context::*;

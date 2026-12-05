@@ -7,10 +7,12 @@ impl App {
     /// Tab strip: every tab (`pane == None`, with the history / split / settings tabs) or those of one panel.
     /// Returns the rectangle of the tab shown, where the editor's card leaves its top border open.
     pub(in crate::app) fn tabs_strip(&mut self, ui: &mut egui::Ui, pane: Option<u8>) -> Option<egui::Rect> {
-        let tc = self.hl.tab_colors();
+        // on the panels' surface, as the tree beside it: the darker bars frame the window
+        let mut tc = self.hl.tab_colors();
+        tc.bar = self.hl.surfaces().surface;
         let (mut activate, mut close) = (None, None);
         let (mut drag_start, mut menu_act) = (None, None);
-        // « + » (a new text tab) at the left of the strip
+        // a new text tab (a double click on the empty part of the strip)
         let mut new_text = false;
         let is_split = self.is_split();
         let mut counts = [0usize; 2];
@@ -18,15 +20,10 @@ impl App {
             counts[(d.pane as usize).min(1)] += 1;
         }
         let mut scrolled = None;
+        let mut claude_act = None;
         let mut shown_rect = None;
         let mut strip = (egui::Rect::NOTHING, Vec::new());
         let panel_id = egui::Id::unique("tabs").with(pane);
-        // the views as tabs of their icon, at the end of the first strip: a click shows the view
-        // (its tab), a click on the one shown goes back to the tab before it
-        let first = pane.is_none_or(|p| p == 0);
-        let icon_tabs = if first { self.icon_tabs() } else { Vec::new() };
-        let mut icon_act: Option<IconAct> = None;
-        let logo_here = first && !self.show_sidebar;
         // on the window's background, above the editor's card (its border runs under the tabs)
         egui::Panel::top(panel_id).exact_size(TAB_STRIP_H).show_separator_line(false).frame(egui::Frame::NONE.fill(tc.bar)).show(ui, |ui| {
             let bar = ui.max_rect();
@@ -34,112 +31,31 @@ impl App {
             // as in Zed: a line under the strip but not under the active tab, which opens onto
             // the path and the text (the other tabs draw it again over their fill)
             ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, tc.border));
-            let controls = self.strip_controls(pane);
-            let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
             let mut scroll = bar;
-            if let Some(c) = controls {
-                // the empty part of the strip moves the window, as the title bar does
-                let drag = ui.interact(bar, panel_id.with("drag"), egui::Sense::click_and_drag());
-                crate::app::title_bar::drag_window(ui.ctx(), &drag, maximized);
-                match c {
-                    crate::os::Controls::Side => scroll.max.x -= crate::app::title_bar::WINDOW_BUTTONS_W,
-                    _ => scroll.min.x += crate::app::title_bar::MAC_BUTTONS_W,
+            // a file Claude changed: said at the right, ‹ › to the others, ↺ to undo
+            if pane.is_none_or(|p| p == 0) {
+                if let Some(a) = self.claude_file_bar(ui, &mut scroll, &tc) {
+                    claude_act = Some(a);
                 }
-            }
-            // the F of the menus at the left (the sidebar hidden: it is on top of it otherwise)
-            if logo_here {
-                let logo_w = 34.0;
-                let r = egui::Rect::from_min_max(scroll.min, egui::pos2(scroll.min.x + logo_w, scroll.max.y));
-                scroll.min.x += logo_w;
-                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.horizontal_centered(|ui| {
-                        ui.add_space(6.0);
-                        self.menu_logo(ui);
-                    });
-                });
-            }
-            // the views as tabs of their icon, at the right of the strip (the update at their left, below)
-            if !icon_tabs.is_empty() {
-                let w = icon_tabs.len() as f32 * 38.0;
-                let r = egui::Rect::from_min_max(egui::pos2(scroll.max.x - w, scroll.min.y), scroll.max);
-                scroll.max.x -= w;
-                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        for (k, t) in icon_tabs.iter().enumerate() {
-                            let r = crate::app::icon_tab(ui, t.icon, t.shown, k == 0, t.color, &tc).on_hover_text(&t.tip);
-                            // Claude in the sandbox: a small green shield on its icon
-                            if t.view == Some(crate::document::View::Claude) && self.settings.claude_sandbox {
-                                let at = r.rect.center() + egui::vec2(8.0, 6.0);
-                                ui.painter().circle_filled(at, 5.5, if t.shown { tc.active } else { tc.bar });
-                                crate::icons::paint_shield(ui.painter(), at, 9.0, crate::highlight::green(), Color32::WHITE);
-                            }
-                            if t.shown && t.view.is_some() {
-                                shown_rect = Some(r.rect);
-                            }
-                            if r.clicked() {
-                                icon_act = Some(match (t.view, t.shown) {
-                                    (Some(v), true) => IconAct::Leave(v),
-                                    (None, true) => IconAct::HideBottom,
-                                    _ if t.ext.is_some() => IconAct::Ext(k),
-                                    _ => IconAct::Cmd(t.cmd),
-                                });
-                            }
-                            if t.view == Some(crate::document::View::Settings) {
-                                // its right click: straight to the languages and the extensions
-                                r.context_menu(|ui| {
-                                    for (label, cmd) in [
-                                        (t!("Préférences", "Preferences"), Cmd::OpenSettings),
-                                        (t!("Langages : outils et tree-sitter…", "Languages: tools and tree-sitter…"), Cmd::ShowLanguages),
-                                        (t!("Extensions et catalogue…", "Extensions and catalogue…"), Cmd::ShowExtensions),
-                                    ] {
-                                        if ui.button(label).clicked() {
-                                            icon_act = Some(IconAct::Cmd(cmd));
-                                            ui.close();
-                                        }
-                                    }
-                                });
-                            }
-                        }
-                    });
-                });
-            }
-            if first && self.upd.found.is_some() {
-                const UPD_W: f32 = 34.0;
-                let r = egui::Rect::from_min_max(egui::pos2(scroll.max.x - UPD_W, scroll.min.y), scroll.max);
-                ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                    ui.horizontal_centered(|ui| {
-                        ui.add_space(4.0);
-                        self.update_badge(ui);
-                    });
-                });
-                scroll.max.x -= UPD_W;
             }
             // too many tabs for the strip: ‹ › at the left, and the list of all of them in the ▾ menu
             let (over_id, offset_id) = (panel_id.with("over"), panel_id.with("offset"));
             let over = ui.ctx().data(|d| d.get_temp::<bool>(over_id)).unwrap_or(false);
             let (offset, width) = ui.ctx().data(|d| d.get_temp::<(f32, f32)>(offset_id)).unwrap_or((0.0, 0.0));
-            // always at the left: + for a new text tab, then ‹ › when the tabs do not fit
-            const NEW_W: f32 = 32.0;
-            let new_rect = egui::Rect::from_min_max(egui::pos2(scroll.min.x, bar.min.y), egui::pos2(scroll.min.x + NEW_W, bar.max.y));
-            scroll.min.x += NEW_W;
-            ui.scope_builder(egui::UiBuilder::new().max_rect(new_rect), |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.add_space(5.0);
-                    let plus = ui.add(egui::Button::new(egui::RichText::new("+").size(17.0)).frame(false).min_size(egui::vec2(22.0, 22.0)));
-                    if plus.on_hover_text(t!("Nouvel onglet texte vide (Ctrl+N)", "New empty text tab (Ctrl+N)")).clicked() {
-                        new_text = true;
-                    }
-                });
-            });
+            // a double click on its empty part: a new text tab (Ctrl+N)
+            if ui.interact(bar, panel_id.with("empty"), egui::Sense::click()).double_clicked() {
+                new_text = true;
+            }
             const ARROWS_W: f32 = 50.0;
             let arrows = over.then(|| {
                 let r = egui::Rect::from_min_max(egui::pos2(scroll.min.x, bar.min.y), egui::pos2(scroll.min.x + ARROWS_W, bar.max.y));
                 scroll.min.x += ARROWS_W;
                 r
             });
-            // a line between the + (and ‹ ›) and the first tab, as between two tabs
-            ui.painter().vline(scroll.min.x - 0.5, bar.y_range(), egui::Stroke::new(1.0_f32, tc.border));
+            // a line between ‹ › and the first tab, as between two tabs
+            if over {
+                ui.painter().vline(scroll.min.x - 0.5, bar.y_range(), egui::Stroke::new(1.0_f32, tc.border));
+            }
             let mut goto: Option<f32> = None;
             // the wheel moves the strip sideways
             if over && ui.rect_contains_pointer(scroll) {
@@ -236,9 +152,6 @@ impl App {
                 ui.ctx().request_repaint();
             }
             });
-            if let Some(c) = controls {
-                crate::app::title_bar::strip_buttons(ui, bar, c, maximized);
-            }
         });
         self.panes.drop_zones.strips.push((pane.unwrap_or(0), strip.0, strip.1));
         if scrolled.is_some() {
@@ -250,19 +163,11 @@ impl App {
         if let Some(i) = activate {
             self.activate_tab(i);
         }
-        match icon_act {
-            Some(IconAct::Leave(v)) => self.leave_tab(v),
-            Some(IconAct::HideBottom) => self.bottom = None,
-            Some(IconAct::Cmd(c)) => self.pending.push(c),
-            Some(IconAct::Ext(k)) => {
-                if let Some(e) = icon_tabs.into_iter().nth(k).and_then(|t| t.ext) {
-                    self.ext_view_open(&e);
-                }
-            }
-            None => {}
-        }
         if let Some(i) = close {
             self.close_tab(i, false);
+        }
+        if let Some(a) = claude_act {
+            self.claude_file_act(a);
         }
         if new_text {
             self.pending.push(Cmd::NewFile);
@@ -312,76 +217,6 @@ impl App {
             None => {}
         }
         shown_rect
-    }
-}
-
-/// A view as a tab of its icon.
-pub(in crate::app) struct IconTab {
-    icon: icons::ViewIcon,
-    /// Its tab (None: a view of the bottom panel).
-    view: Option<crate::document::View>,
-    cmd: Cmd,
-    shown: bool,
-    color: Color32,
-    tip: String,
-    /// A screen of an extension: what a click opens.
-    ext: Option<super::super::extensions::view::ViewEntry>,
-}
-
-/// What a click on an icon tab asks.
-enum IconAct {
-    /// Back to the tab before this view.
-    Leave(crate::document::View),
-    HideBottom,
-    Cmd(Cmd),
-    /// The screen of an extension (its index among the icon tabs).
-    Ext(usize),
-}
-
-impl App {
-    /// The icon tabs: the preferences, Claude, Git, the pull requests (their tab), those turned on
-    /// (the views of the bottom panel are at the right of the status bar).
-    pub(in crate::app) fn icon_tabs(&self) -> Vec<IconTab> {
-        use crate::document::View;
-        use crate::features::{on, Feature};
-        let tc = self.hl.tab_colors();
-        let (accent, muted) = (self.hl.colors.accent, tc.text_inactive);
-        let active_view = self.docs.get(self.active).map(|d| d.view);
-        let tip = |label: &str, cmd: Cmd| {
-            let keys = self.keymap.label(cmd);
-            if keys.is_empty() { label.to_string() } else { format!("{label} ({keys})") }
-        };
-        let mut v = Vec::new();
-        for (on, icon, view, label, cmd) in [
-            (true, icons::ViewIcon::Settings, View::Settings, t!("Préférences", "Preferences"), Cmd::OpenSettings),
-            (on(Feature::Claude), icons::ViewIcon::Claude, View::Claude, "Claude", Cmd::Claude),
-            (on(Feature::Git), icons::ViewIcon::Git, View::Git, "Git", Cmd::ShowGit),
-            (on(Feature::GitHub), icons::ViewIcon::PullRequests, View::PullRequests, t!("Pull requests (GitHub)", "Pull requests (GitHub)"), Cmd::PullRequests),
-            (true, icons::ViewIcon::Search, View::Search, t!("Rechercher dans les fichiers", "Find in files"), Cmd::FindInFiles),
-        ] {
-            if !on {
-                continue;
-            }
-            let shown = active_view == Some(view);
-            // Claude at work or done (not seen yet): its color, as its tab had
-            let tint = (view == View::Claude).then(|| self.docs.iter().find(|d| d.view == View::Claude).and_then(|d| self.claude_tab_tint(d.uid))).flatten();
-            let mut tip = tip(label, cmd);
-            if view == View::Claude {
-                tip.push_str(if self.settings.claude_sandbox { t!(" — bac à sable", " — sandbox") } else { t!(" — sans bac à sable", " — no sandbox") });
-            }
-            if view == View::Settings {
-                tip.push_str(t!("\nClic droit : Langages (outils, tree-sitter), Extensions", "\nRight click: Languages (tools, tree-sitter), Extensions"));
-            }
-            v.push(IconTab { icon, view: Some(view), cmd, shown, color: tint.unwrap_or(if shown { accent } else { muted }), tip, ext: None });
-        }
-        // the screens of the extensions put at the top
-        for e in self.ext_view_entries(super::super::extensions::Place::Top) {
-            let view = View::Ext(e.key);
-            let shown = active_view == Some(view);
-            let icon = icons::ViewIcon::Glyph(e.glyph);
-            v.push(IconTab { icon, view: Some(view), cmd: Cmd::OpenSettings, shown, color: if shown { accent } else { muted }, tip: e.title.clone(), ext: Some(e) });
-        }
-        v
     }
 }
 

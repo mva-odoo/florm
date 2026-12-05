@@ -29,6 +29,10 @@ pub enum TreeAction {
     Paste(PathBuf),
     /// `git init` in this folder (new project).
     InitRepo(PathBuf),
+    /// A conversation with Claude (its id), from the rows of its project.
+    Conversation(u64),
+    /// The pull request `1` of the repository `0`.
+    PullRequest(PathBuf, u64),
     /// Leave the folder out of go to file, the symbol index and find in files (`true`), or
     /// take it back.
     Exclude(PathBuf, bool),
@@ -47,6 +51,8 @@ pub struct Nav {
     pub cursor: Option<PathBuf>,
     /// Give the keyboard focus to the tree at the next frame.
     pub focus: bool,
+    /// The folders given rows of their project (`Node::extra`) at the last frame.
+    pub extras: Vec<PathBuf>,
 }
 
 /// Focus id of the tree (arrows, Enter… move in it instead of the editor).
@@ -71,6 +77,8 @@ pub struct Node {
     /// `rows` as counted during pass `.0` of the window: counted once per pass, not again by each
     /// of the folders around (a big folder opened made each image count it many times).
     rows_seen: std::cell::Cell<(u64, usize)>,
+    /// Rows of its project shown under it when open (Claude, the pull request), before its entries.
+    extra: usize,
 }
 
 impl Node {
@@ -79,7 +87,7 @@ impl Node {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
-        Node { path, name, is_dir, expanded: false, children: None, mtime: None, read_at: None, rows_seen: Default::default() }
+        Node { path, name, is_dir, expanded: false, children: None, mtime: None, read_at: None, rows_seen: Default::default(), extra: 0 }
     }
 
     fn load(&mut self) {
@@ -175,6 +183,10 @@ impl Node {
         for c in self.children.iter().flatten() {
             out.push((c.path.clone(), c.is_dir, c.expanded));
             if c.is_dir && c.expanded {
+                // the rows of its project: in the count, never under the keyboard cursor
+                for k in 0..c.extra {
+                    out.push((c.path.join(format!("{EXTRA}{k}")), false, false));
+                }
                 c.visible(out);
             }
         }
@@ -187,7 +199,7 @@ impl Node {
         if seen == pass && pass != 0 {
             return n;
         }
-        let n = 1 + if self.is_dir && self.expanded { self.children.iter().flatten().map(|c| c.rows_in(pass)).sum() } else { 0 };
+        let n = 1 + if self.is_dir && self.expanded { self.extra + self.children.iter().flatten().map(|c| c.rows_in(pass)).sum::<usize>() } else { 0 };
         self.rows_seen.set((pass, n));
         n
     }
@@ -322,11 +334,97 @@ fn read_listing(path: &Path) -> (Option<std::time::SystemTime>, std::time::Syste
     (mtime, read_at, v)
 }
 
+/// What git says of the entries of the tree: their status letter, the lines added and removed;
+/// and what goes on in each project (its folder): Claude, its pull request.
+#[derive(Clone, Copy)]
+pub struct GitMarks<'a> {
+    pub status: &'a HashMap<PathBuf, char>,
+    pub lines: &'a HashMap<PathBuf, (u32, u32)>,
+    pub projects: &'a HashMap<PathBuf, Project>,
+}
+
+/// What goes on in a project: rows under its folder when open, a word on it when closed.
+#[derive(Default)]
+pub struct Project {
+    pub rows: Vec<ProjectRow>,
+    /// On its row, at the right: what needs attention (Claude waits, works, finished; its pull request).
+    pub label: Option<(String, Option<Color32>)>,
+}
+
+/// A row of a project: its conversation with Claude, its pull request.
+pub struct ProjectRow {
+    pub icon: icons::ViewIcon,
+    pub title: String,
+    pub right: String,
+    pub right_color: Option<Color32>,
+    pub link: ProjectLink,
+}
+
+#[derive(Clone)]
+pub enum ProjectLink {
+    Conversation(u64),
+    PullRequest(PathBuf, u64),
+}
+
+/// The name of the n-th project row of a folder in `Node::visible` (not a file).
+const EXTRA: &str = "\u{1}florm-row-";
+
+fn is_extra(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(EXTRA))
+}
+
+/// The rows of a project, drawn as the entries of the tree (`depth`: theirs).
+fn project_rows(ui: &mut Ui, p: &Project, depth: usize, act: &mut Option<TreeAction>) {
+    for row in &p.rows {
+        let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), ROW_H));
+        let r = ui.interact(rect, Id::unique(("tree_project_row", &row.title, depth)), Sense::click());
+        let v = ui.visuals();
+        if r.hovered() {
+            ui.painter().rect_filled(rect, 0.0, v.widgets.hovered.weak_bg_fill);
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        let painter = ui.painter().with_clip_rect(rect);
+        let cy = rect.center().y;
+        let x = rect.left() + 4.0 + depth as f32 * 14.0 + 16.0;
+        icons::paint_view(&painter, Pos2::new(x + 6.0, cy), row.icon, v.weak_text_color());
+        let right_g = (!row.right.is_empty()).then(|| {
+            let col = row.right_color.unwrap_or(v.weak_text_color());
+            painter.layout_no_wrap(row.right.clone(), FontId::proportional(11.5), col)
+        });
+        let right_w = right_g.as_ref().map_or(0.0, |g| g.size().x + 14.0);
+        let room = (rect.right() - 8.0 - right_w - (x + 18.0)).max(20.0);
+        let mut job = egui::text::LayoutJob::simple_singleline(row.title.clone(), FontId::proportional(14.0), name_color(v));
+        job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+        let g = painter.layout_job(job);
+        painter.galley(Pos2::new(x + 18.0, cy - g.size().y / 2.0), g, name_color(v));
+        if let Some(g) = right_g {
+            let col = row.right_color.unwrap_or(v.weak_text_color());
+            painter.galley(Pos2::new(rect.right() - 8.0 - g.size().x, cy - g.size().y / 2.0), g, col);
+        }
+        if r.clicked() {
+            *act = Some(match &row.link {
+                ProjectLink::Conversation(id) => TreeAction::Conversation(*id),
+                ProjectLink::PullRequest(repo, n) => TreeAction::PullRequest(repo.clone(), *n),
+            });
+        }
+    }
+}
+
+/// `~/src`: the folder of the tree, the home folder shortened.
+fn home_short(p: &Path) -> String {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+    match home.as_deref().and_then(|h| p.strip_prefix(h).ok()) {
+        Some(rel) if rel.as_os_str().is_empty() => "~".into(),
+        Some(rel) => format!("~/{}", rel.display()),
+        None => p.display().to_string(),
+    }
+}
+
+/// Changed: one color (deleted: red), as the maquette's ocre.
 fn git_color(c: char) -> Option<Color32> {
     match c {
-        'M' | 'R' => Some(crate::highlight::yellow()),
-        'A' | 'U' | '?' => Some(crate::highlight::green()),
         'D' => Some(crate::highlight::red()),
+        'M' | 'R' | 'A' | 'U' | '?' => Some(crate::highlight::yellow()),
         _ => None,
     }
 }
@@ -343,7 +441,7 @@ pub fn fit_width(ctx: &egui::Context, root: &Node) -> f32 {
                 let depth = path.strip_prefix(&root.path).map_or(0, |r| r.components().count().saturating_sub(1));
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let text = f.layout_no_wrap(name, font.clone(), Color32::WHITE).size().x;
-                depth as f32 * 14.0 + 4.0 + 14.0 + 23.0 + text + 20.0
+                depth as f32 * 14.0 + 4.0 + 14.0 + 4.0 + text + 60.0
             })
             .fold(0.0, f32::max)
     });
@@ -369,7 +467,7 @@ pub fn show(
     root: &mut Node,
     ex: &crate::walk::Exclusions,
     active: Option<&Path>,
-    git: &HashMap<PathBuf, char>,
+    git: GitMarks,
     repos: &HashMap<PathBuf, (String, String)>,
     scroll_to: &mut Option<PathBuf>,
     nav: &mut Nav,
@@ -419,9 +517,31 @@ pub fn show(
     if let Some(y) = ui.data_mut(|d| d.remove_temp::<f32>(offset_id)) {
         area = area.vertical_scroll_offset(y);
     }
+    // the folders of projects say how many rows they show before their entries
+    for path in std::mem::take(&mut nav.extras) {
+        if let Some(n) = root.find_mut(&path) {
+            n.extra = 0;
+        }
+    }
+    for (path, p) in git.projects {
+        if *path == root.path || p.rows.is_empty() {
+            continue;
+        }
+        if let Some(n) = root.find_mut(path) {
+            n.extra = p.rows.len();
+            nav.extras.push(path.clone());
+        }
+    }
     area.show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        ui.add_space(4.0);
+        // the folder of the tree, small: « ~/src »
+        let (_, head) = ui.allocate_space(egui::vec2(ui.available_width(), 22.0));
+        let weak = ui.visuals().weak_text_color();
+        ui.painter().text(Pos2::new(head.left() + 10.0, head.center().y), egui::Align2::LEFT_CENTER, home_short(&root.path), FontId::proportional(12.0), weak);
+        // the open folder is a project itself: its Claude and its pull request first
+        if let Some(p) = git.projects.get(&root.path) {
+            project_rows(ui, p, 0, &mut act);
+        }
         let rows_top = ui.cursor().top();
         if let Some(children) = root.children.as_mut() {
             for c in children {
@@ -537,7 +657,7 @@ fn node_ui(
     node: &mut Node,
     depth: usize,
     active: Option<&Path>,
-    git: &HashMap<PathBuf, char>,
+    git: GitMarks,
     repos: &HashMap<PathBuf, (String, String)>,
     ex: &crate::walk::Exclusions,
     parent_excluded: bool,
@@ -570,8 +690,6 @@ fn node_ui(
         *scroll_to = None;
     }
     let v = ui.visuals();
-    let bg = v.panel_fill;
-    let light = bg.r() as u32 + bg.g() as u32 + bg.b() as u32 > 384;
     if selected {
         ui.painter().rect_filled(rect, 0.0, v.widgets.active.bg_fill);
     } else if r.hovered() {
@@ -582,25 +700,14 @@ fn node_ui(
     }
     let painter = ui.painter().with_clip_rect(rect);
     let cy = rect.center().y;
-    // indent guides, as in Zed: a faint line for each folder above
-    for k in 0..depth {
-        let gx = (rect.left() + 4.0 + k as f32 * 14.0 + 5.0).round() + 0.5;
-        painter.vline(gx, rect.y_range(), Stroke::new(1.0_f32, v.code_bg_color));
-    }
     let mut x = rect.left() + 4.0 + depth as f32 * 14.0;
     if node.is_dir {
         icons::paint_chevron(&painter, Pos2::new(x + 5.0, cy), node.expanded, v.weak_text_color());
     }
-    x += 14.0;
-    let icon = Rect::from_center_size(Pos2::new(x + 8.0, cy), egui::vec2(16.0, 16.0));
-    if node.is_dir {
-        let folder = mix(v.hyperlink_color, v.weak_text_color(), 0.75);
-        icons::paint_folder(&painter, icon, node.expanded, folder, bg);
-    } else {
-        icons::paint_file(&painter, icon, &node.name, bg, light);
-    }
-    x += 23.0;
+    // the names alone, no icons: a chevron for the folders
+    x += 16.0;
     let color = git
+        .status
         .get(&node.path)
         .and_then(|c| git_color(*c))
         .unwrap_or_else(|| name_color(v));
@@ -613,7 +720,32 @@ fn node_ui(
         icons::paint_eye_off(&painter, Pos2::new(name_end + 12.0, cy), v.weak_text_color());
         name_end += 20.0;
     }
-    if let Some((full, _)) = node.is_dir.then(|| repos.get(&node.path)).flatten() {
+    // a changed file: its lines added and removed at the right of the row
+    if let Some(&(add, del)) = (!node.is_dir).then(|| git.lines.get(&node.path)).flatten() {
+        let font = FontId::proportional(11.5);
+        let mut x_end = rect.right() - 8.0;
+        for (n, sign, col) in [(del, "−", crate::highlight::red()), (add, "+", crate::highlight::green())] {
+            if n == 0 {
+                continue;
+            }
+            let g = painter.layout_no_wrap(format!("{sign}{n}"), font.clone(), col);
+            let w = g.size().x;
+            if x_end - w < name_end + 10.0 {
+                break;
+            }
+            painter.galley(Pos2::new(x_end - w, cy - g.size().y / 2.0), g, col);
+            x_end -= w + 5.0;
+        }
+    }
+    // what goes on in the project (Claude, its pull request): said first, the branch on hover
+    let plabel = node.is_dir.then(|| git.projects.get(&node.path)).flatten().and_then(|p| p.label.clone()).filter(|_| !r.hovered());
+    if let Some((text, col)) = plabel {
+        let col = col.unwrap_or(v.weak_text_color());
+        let g = painter.layout_no_wrap(text, FontId::proportional(11.5), col);
+        if rect.right() - 6.0 - g.size().x >= name_end + 10.0 {
+            painter.galley(Pos2::new(rect.right() - 8.0 - g.size().x, cy - g.size().y / 2.0), g, col);
+        }
+    } else if let Some((full, _)) = node.is_dir.then(|| repos.get(&node.path)).flatten() {
         // at rest only what needs attention (↑ to push, ↓ to pull, changed files); the branch
         // when the row is hovered
         let label = if r.hovered() {
@@ -665,6 +797,9 @@ fn node_ui(
     };
     r.context_menu(|ui| menu(ui, &node.path, node.is_dir, node.is_dir.then_some(excluded), act));
     if node.is_dir && node.expanded {
+        if let Some(p) = git.projects.get(&node.path).filter(|_| node.extra > 0) {
+            project_rows(ui, p, depth + 1, act);
+        }
         if let Some(children) = node.children.as_mut() {
             for c in children {
                 node_ui(ui, c, depth + 1, active, git, repos, ex, excluded, act, scroll_to, cursor, clicked);
@@ -704,6 +839,7 @@ fn keyboard(ui: &Ui, root: &mut Node, nav: &mut Nav, scroll_to: &mut Option<Path
         }
         let mut flat = Vec::new();
         root.visible(&mut flat);
+        flat.retain(|(p, ..)| !is_extra(p));
         if flat.is_empty() {
             return None;
         }
@@ -821,7 +957,6 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
     let depth = |p: &Path| p.strip_prefix(&root.path).map_or(0, |r| r.components().count().saturating_sub(1));
     let v = ui.visuals().clone();
     let bg = v.panel_fill;
-    let folder = mix(v.hyperlink_color, v.weak_text_color(), 0.75);
     let mut go = None;
     // drawn from the deepest, the others over it
     for (s, (i, path, push)) in stack.iter().enumerate().rev() {
@@ -837,11 +972,9 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
         let cy = rect.center().y;
         let x = rect.left() + 4.0 + depth(path) as f32 * 14.0;
         icons::paint_chevron(&painter, Pos2::new(x + 5.0, cy), true, v.weak_text_color());
-        let icon = Rect::from_center_size(Pos2::new(x + 22.0, cy), egui::vec2(16.0, 16.0));
-        icons::paint_folder(&painter, icon, true, folder, bg);
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let g = painter.layout_no_wrap(name, FontId::proportional(14.0), name_color(&v));
-        painter.galley(Pos2::new(x + 37.0, cy - g.size().y / 2.0), g, name_color(&v));
+        painter.galley(Pos2::new(x + 16.0, cy - g.size().y / 2.0), g, name_color(&v));
         let r = r.on_hover_text_at_pointer(path.display().to_string());
         if r.clicked() {
             go = Some((path.clone(), rows_top + *i as f32 * ROW_H));

@@ -81,6 +81,7 @@ impl App {
             self.repo_info.insert(repo.clone(), (label, tip));
         }
         self.git.map.clear();
+        self.git.lines.clear();
         self.git.status = None;
         self.git.error = None;
         let root = self.root.clone();
@@ -95,6 +96,11 @@ impl App {
                                 break;
                             }
                             self.git.map.entry(a.to_path_buf()).or_insert('M');
+                        }
+                        let n = |s: &git::Stats| s.get(&e.path).map_or((0, 0), |(a, d)| (a.unwrap_or(0), d.unwrap_or(0)));
+                        let ((a1, d1), (a2, d2)) = (n(&st.staged_stats), n(&st.unstaged_stats));
+                        if a1 + d1 + a2 + d2 > 0 {
+                            self.git.lines.insert(abs.clone(), (a1 + a2, d1 + d2));
                         }
                         self.git.map.insert(abs, e.label());
                     }

@@ -106,44 +106,100 @@ impl App {
         // as in Zed: the bars a step beyond the panels, a line above
         let s = self.hl.surfaces();
         egui::Panel::bottom("status")
-            .exact_size(28.0)
+            .exact_size(26.0)
             .show_separator_line(false)
             .frame(egui::Frame::NONE.fill(s.bar).inner_margin(egui::Margin::symmetric(8, 0)))
             .show(ui, |ui| {
             let edge = ui.max_rect();
-            ui.painter().hline(edge.x_range(), edge.top() + 0.5, egui::Stroke::new(1.0_f32, s.border));
-            ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(12.5));
+            ui.painter().hline(edge.x_range(), edge.top() + 0.5, egui::Stroke::new(1.0_f32, self.hl.edge()));
+            ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(12.0));
             ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(12.5));
             // Zed's muted text: readable, a step below the text of the editor
             let muted = crate::icons::mix(ui.visuals().text_color(), s.bar, 0.22);
             ui.visuals_mut().override_text_color = Some(muted);
             ui.horizontal_centered(|ui| {
-                // only for a text (not on the welcome page, a diff, the preferences…)
-                if let Some(d) = self.docs.get(self.active).filter(|d| d.view == crate::document::View::Text) {
-                    let p = d.primary_sel();
-                    let (l, c) = d.line_col(p.head);
-                    if self.settings.vim_mode {
-                        let v = &self.vim;
-                        ui.label(RichText::new(format!("-- {} --", v.mode.label())).strong().color(self.hl.colors.accent));
-                        if let Some(r) = v.recording() {
-                            ui.label(RichText::new(tf!("enregistre @{r}", "recording @{r}")).color(highlight::red()));
-                        }
-                        if !v.pending.is_empty() {
-                            ui.label(RichText::new(&v.pending).monospace());
-                        }
+                let text_doc = self.docs.get(self.active).filter(|d| d.view == crate::document::View::Text).is_some();
+                if self.settings.vim_mode && text_doc {
+                    let v = &self.vim;
+                    ui.label(RichText::new(format!("-- {} --", v.mode.label())).strong().color(self.hl.colors.accent));
+                    if let Some(r) = v.recording() {
+                        ui.label(RichText::new(tf!("enregistre @{r}", "recording @{r}")).color(highlight::red()));
                     }
-                    ui.label(tf!("Ligne {}, Colonne {}", "Line {}, Column {}", l + 1, c + 1));
-                    if d.sels.len() > 1 {
-                        ui.label(tf!("· {} sélections", "· {} selections", d.sels.len()));
-                    } else if !p.is_empty() {
-                        ui.label(tf!("· {} caractères sélectionnés", "· {} characters selected", p.end() - p.start()));
-                    }
-                    if let Some(g) = d.diagnostics.iter().find(|g| g.line == l) {
-                        let col = if g.severity == Severity::Error { err() } else { warn() };
-                        ui.label(RichText::new(&g.message).color(col));
+                    if !v.pending.is_empty() {
+                        ui.label(RichText::new(&v.pending).monospace());
                     }
                 }
-                // the message of the moment (a click: the last ones, as the 💬 at the right)
+                // where you are: the project and its branch, what changed (a click: the Git view)
+                let mut go_git = false;
+                if let Some(st) = self.git.status.clone() {
+                    // the repository shown (one of those of `~/src`), else the open folder
+                    let project = self.repo.as_ref().or(self.root.as_ref()).and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let mut here = if project.is_empty() { st.branch.clone() } else { format!("{project} · {}", st.branch) };
+                    if let Some((_, ahead, behind)) = st.upstream() {
+                        here.push_str(&format!("   ↑{ahead} ↓{behind}"));
+                    }
+                    let flat = |ui: &mut egui::Ui, t: RichText| ui.add(egui::Button::new(t).frame(false));
+                    if flat(ui, RichText::new(here)).on_hover_text(t!("La branche · clic : la vue Git", "The branch · click: the Git view")).clicked() {
+                        go_git = true;
+                    }
+                    let n = st.entries.len();
+                    if n > 0 {
+                        let (mut add, mut del) = (0u32, 0u32);
+                        for (a, d) in st.staged_stats.values().chain(st.unstaged_stats.values()) {
+                            add += a.unwrap_or(0);
+                            del += d.unwrap_or(0);
+                        }
+                        let mut job = egui::text::LayoutJob::default();
+                        let font = egui::FontId::proportional(12.5);
+                        let fmt = |c: Color32| egui::TextFormat { font_id: font.clone(), color: c, ..Default::default() };
+                        job.append(&if n == 1 { t!("1 fichier changé", "1 changed file").to_string() } else { tf!("{n} fichiers changés", "{n} changed files") }, 0.0, fmt(muted));
+                        if add > 0 {
+                            job.append(&format!("+{add}"), 6.0, fmt(highlight::green()));
+                        }
+                        if del > 0 {
+                            job.append(&format!("−{del}"), 4.0, fmt(highlight::red()));
+                        }
+                        if ui.add(egui::Button::new(job).frame(false)).on_hover_text(t!("Clic : les voir dans la vue Git", "Click: see them in the Git view")).clicked() {
+                            go_git = true;
+                        }
+                    }
+                }
+                if go_git {
+                    self.pending.push(Cmd::ShowGit);
+                }
+                // Claude: finished and not seen yet, waiting for you, working
+                let weak = muted;
+                let (busy, waiting, done) = self.claude_states();
+                if let Some((id, lit)) = done {
+                    let col = if lit { ok() } else { weak };
+                    if state_chip(ui, icons::ViewIcon::Claude, t!("Claude a fini", "Claude has finished"), col).on_hover_text(t!("Claude a fini de répondre · clic : voir la réponse", "Claude has finished answering · click: see the answer")).clicked() {
+                        self.claude_go_to(id);
+                    }
+                }
+                if !waiting.is_empty() {
+                    let n = waiting.len();
+                    let text = if n > 1 { tf!("{n} conversations attendent ta réponse", "{n} conversations wait for your answer") } else { t!("Claude attend ta réponse", "Claude waits for your answer").to_string() };
+                    // what it waits for, as Claude Code says it (a permission, a question)
+                    let what = self.claude_waiting_for().unwrap_or_else(|| t!("Claude attend ta réponse à ses questions", "Claude waits for your answer to its questions").to_string());
+                    let tip = tf!("{what} · clic : y aller (Ctrl+Alt+W : la suivante)", "{what} · click: go there (Ctrl+Alt+W: the next one)");
+                    if state_chip(ui, icons::ViewIcon::Claude, &text, warn()).on_hover_text(tip).clicked() {
+                        self.claude_next_waiting();
+                    }
+                }
+                if busy > 0 {
+                    let text = if busy > 1 { tf!("{busy} conversations au travail", "{busy} conversations working") } else { t!("Claude au travail", "Claude working").to_string() };
+                    if state_chip(ui, icons::ViewIcon::Claude, &text, self.hl.colors.accent).on_hover_text(t!("Claude répond", "Claude is answering")).clicked() {
+                        self.open_claude();
+                    }
+                }
+                // the diagnostic of the line, then the message of the moment (a click: the last ones)
+                if let Some(d) = self.docs.get(self.active).filter(|_| text_doc) {
+                    let l = d.line_col(d.primary_sel().head).0;
+                    if let Some(g) = d.diagnostics.iter().find(|g| g.line == l) {
+                        let col = if g.severity == Severity::Error { err() } else { warn() };
+                        ui.add(egui::Label::new(RichText::new(&g.message).color(col)).truncate());
+                    }
+                }
                 if let Some(m) = self.status.as_ref().filter(|m| m.shown()) {
                     let text = if m.error { RichText::new(format!("⚠ {}", m.text)).color(err()) } else { RichText::new(&m.text).weak() };
                     let r = ui.add(egui::Label::new(text).truncate().sense(Sense::click())).on_hover_text(t!("Derniers messages", "Last messages"));
@@ -158,84 +214,65 @@ impl App {
                     // at the right end, the views of the bottom panel as tabs of their icon:
                     // Terminal, Débogueur, Problèmes, Sortie (a click shows it, again hides it)
                     self.bottom_tabs(ui);
-                    // everything else on the left, after the position and the message: Claude, the
-                    // file's details (not the branch: it followed Florm's repository, not the tab shown)
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        // the file's syntax and indentation, in plain sight (a ⋯ menu hid them): a click
-                        // on the syntax picks another one, on the indentation switches spaces / tabs
-                        let mut pending = Vec::new();
-                        if let Some(d) = self.docs.get(self.active).filter(|d| d.view == crate::document::View::Text) {
-                            let flat = |ui: &mut egui::Ui, text: String, tip: &str| ui.add(egui::Button::new(text).frame(false)).on_hover_text(tip);
-                            if flat(ui, d.syntax.clone(), t!("Syntaxe du fichier · clic : en choisir une autre", "Syntax of the file · click: choose another one")).clicked() {
-                                pending.push(Cmd::SetSyntax);
-                            }
-                            let ind = if d.use_spaces { tf!("Espaces : {}", "Spaces: {}", d.tab_size) } else { tf!("Tabulations : {}", "Tabs: {}", d.tab_size) };
-                            if flat(ui, ind, t!("Indentation · clic : passer aux espaces / aux tabulations", "Indentation · click: switch to spaces / tabs")).clicked() {
-                                toggle_spaces = true;
-                            }
-                            // LF is the usual: only CRLF is said
-                            if d.crlf {
-                                ui.label("CRLF").on_hover_text(t!("Fins de ligne Windows : le fichier est enregistré ainsi", "Windows line endings: the file is saved so"));
-                            }
+                    ui.add_space(8.0);
+                    // the file: its position, indentation, syntax (from the right); a click on the
+                    // syntax picks another one, on the indentation switches spaces / tabs
+                    let mut pending = Vec::new();
+                    if let Some(d) = self.docs.get(self.active).filter(|_| text_doc) {
+                        let p = d.primary_sel();
+                        let (l, c) = d.line_col(p.head);
+                        let pos = if d.sels.len() > 1 {
+                            tf!("{} sélections · {}:{}", "{} selections · {}:{}", d.sels.len(), l + 1, c + 1)
+                        } else if !p.is_empty() {
+                            tf!("{} caractères · {}:{}", "{} characters · {}:{}", p.end() - p.start(), l + 1, c + 1)
+                        } else {
+                            format!("{}:{}", l + 1, c + 1)
+                        };
+                        ui.label(pos).on_hover_text(t!("Ligne : colonne (Ctrl+G : aller à une ligne)", "Line: column (Ctrl+G: go to a line)"));
+                        let flat = |ui: &mut egui::Ui, text: String, tip: &str| ui.add(egui::Button::new(text).frame(false)).on_hover_text(tip);
+                        let ind = if d.use_spaces { tf!("Espaces : {}", "Spaces: {}", d.tab_size) } else { tf!("Tabulations : {}", "Tabs: {}", d.tab_size) };
+                        if flat(ui, ind, t!("Indentation · clic : passer aux espaces / aux tabulations", "Indentation · click: switch to spaces / tabs")).clicked() {
+                            toggle_spaces = true;
                         }
-                        // the language server, only when there is something to say (missing, to install)
-                        if let Some((text, true, install)) = self.lsp_status_line() {
-                            let t = RichText::new(format!("⚠ {text}")).color(warn());
-                            match install {
-                                Some(cmd) => {
-                                    let tip = if cmd == Cmd::InstallPylsp {
-                                        t!("Installe python-lsp-server pour Florm (pip --target, sans toucher au Python système). Ou installe pyright.", "Installs python-lsp-server for Florm (pip --target, without touching the system Python). Or install pyright.")
-                                    } else {
-                                        t!("Préférences → Langages : les outils de ce langage, à installer", "Preferences → Languages: the tools of this language, to install")
-                                    };
-                                    if ui.add(egui::Button::new(t).frame(false)).on_hover_text(tip).clicked() {
-                                        pending.push(cmd);
-                                    }
+                        if flat(ui, d.syntax.clone(), t!("Syntaxe du fichier · clic : en choisir une autre", "Syntax of the file · click: choose another one")).clicked() {
+                            pending.push(Cmd::SetSyntax);
+                        }
+                        // LF is the usual: only CRLF is said
+                        if d.crlf {
+                            ui.label("CRLF").on_hover_text(t!("Fins de ligne Windows : le fichier est enregistré ainsi", "Windows line endings: the file is saved so"));
+                        }
+                    }
+                    if let Some(d) = self.docs.get(self.active) {
+                        // only shown when it is not UTF-8: the file is saved back in its encoding
+                        if d.encoding != document::Encoding::Utf8
+                            && ui
+                                .add(egui::Button::new(RichText::new(d.encoding.label()).color(warn())).frame(false))
+                                .on_hover_text(t!("Le fichier n'est pas en UTF-8 : il est enregistré dans son encodage.\nClic : l'enregistrer en UTF-8 désormais.", "The file is not in UTF-8: it is saved in its encoding.\nClick: save it in UTF-8 from now on."))
+                                .clicked()
+                        {
+                            convert_utf8 = true;
+                        }
+                    }
+                    // the language server, only when there is something to say (missing, to install)
+                    if let Some((text, true, install)) = self.lsp_status_line() {
+                        let t = RichText::new(format!("⚠ {text}")).color(warn());
+                        match install {
+                            Some(cmd) => {
+                                let tip = if cmd == Cmd::InstallPylsp {
+                                    t!("Installe python-lsp-server pour Florm (pip --target, sans toucher au Python système). Ou installe pyright.", "Installs python-lsp-server for Florm (pip --target, without touching the system Python). Or install pyright.")
+                                } else {
+                                    t!("Préférences → Langages : les outils de ce langage, à installer", "Preferences → Languages: the tools of this language, to install")
+                                };
+                                if ui.add(egui::Button::new(t).frame(false)).on_hover_text(tip).clicked() {
+                                    pending.push(cmd);
                                 }
-                                None => {
-                                    ui.label(t);
-                                }
+                            }
+                            None => {
+                                ui.label(t);
                             }
                         }
-                        self.pending.extend(pending);
-                        if let Some(d) = self.docs.get(self.active) {
-                            // only shown when it is not UTF-8: the file is saved back in its encoding
-                            if d.encoding != document::Encoding::Utf8
-                                && ui
-                                    .add(egui::Button::new(RichText::new(d.encoding.label()).color(warn())).frame(false))
-                                    .on_hover_text(t!("Le fichier n'est pas en UTF-8 : il est enregistré dans son encodage.\nClic : l'enregistrer en UTF-8 désormais.", "The file is not in UTF-8: it is saved in its encoding.\nClick: save it in UTF-8 from now on."))
-                                    .clicked()
-                            {
-                                convert_utf8 = true;
-                            }
-                        }
-                        // what is going on, only while it is: Claude
-                        let weak = muted;
-                        // the conversations: finished and not seen yet, waiting for you, working
-                        let (busy, waiting, done) = self.claude_states();
-                        if let Some((id, lit)) = done {
-                            let col = if lit { ok() } else { weak };
-                            if state_chip(ui, icons::ViewIcon::Claude, "✔", col).on_hover_text(t!("Claude a fini de répondre · clic : voir la réponse", "Claude has finished answering · click: see the answer")).clicked() {
-                                self.claude_go_to(id);
-                            }
-                        }
-                        if !waiting.is_empty() {
-                            let n = waiting.len();
-                            let text = if n > 1 { tf!("❓ {n} attendent", "❓ {n} waiting") } else { t!("❓ attend", "❓ waiting").to_string() };
-                            // what it waits for, as Claude Code says it (a permission, a question)
-                            let what = self.claude_waiting_for().unwrap_or_else(|| t!("Claude attend ta réponse à ses questions", "Claude waits for your answer to its questions").to_string());
-                            let tip = tf!("{what} · clic : y aller (Ctrl+Alt+W : la suivante)", "{what} · click: go there (Ctrl+Alt+W: the next one)");
-                            if state_chip(ui, icons::ViewIcon::Claude, &text, warn()).on_hover_text(tip).clicked() {
-                                self.claude_next_waiting();
-                            }
-                        }
-                        if busy > 0 {
-                            let text = if busy > 1 { tf!("{busy} au travail", "{busy} working") } else { t!("au travail", "working").to_string() };
-                            if state_chip(ui, icons::ViewIcon::Claude, &text, self.hl.colors.accent).on_hover_text(t!("Claude répond", "Claude is answering")).clicked() {
-                                self.open_claude();
-                            }
-                        }
-                    });
+                    }
+                    self.pending.extend(pending);
                 });
             });
         });
@@ -545,8 +582,8 @@ fn news_tag(line: &str) -> (Option<(&'static str, Color32)>, &str) {
 mod tests {
     use super::*;
 
-    /// The bar at the top (the sidebar hidden: the tab strip): the F opens the menus (the version at
-    /// their end), the views as tabs of their icon at the right (a click opens the view, not a tab more).
+    /// The bar at the top of the window: the F opens the menus (the version at their end), the views
+    /// by their name, the preferences at the right.
     #[test]
     fn the_top_bar_has_the_menus_the_version_and_the_views() {
         let dir = std::env::temp_dir().join(format!("florm_status_f_{}", std::process::id()));
@@ -561,7 +598,7 @@ mod tests {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 700.0));
         let frame = |app: &mut App, events: Vec<egui::Event>| {
             let out = crate::run_ui(&ctx, egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
-                app.tabs_strip(ui, None);
+                app.title_row(ui);
             });
             let mut texts = Vec::new();
             fn walk(s: &egui::Shape, out: &mut Vec<String>) {
@@ -581,6 +618,9 @@ mod tests {
         let version = |texts: &[String]| texts.iter().any(|t| t.contains(crate::update::current()));
         assert!(!version(&before), "the version is in the menu only: {before:?}");
         assert!(!before.iter().any(|t| t == "Édition"));
+        for want in ["Fichiers", "Recherche"] {
+            assert!(before.iter().any(|t| t == want), "{want}: {before:?}");
+        }
         let click = |app: &mut App, at: egui::Pos2| {
             let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
             frame(app, vec![egui::Event::PointerMoved(at)]);
@@ -589,18 +629,18 @@ mod tests {
             frame(app, Vec::new())
         };
         // the F: the first thing at the left of the bar
-        let after = click(&mut app, egui::pos2(x0 + 19.0, TAB_STRIP_H / 2.0));
+        let mid = crate::app::panels::title_row::TITLE_ROW_H / 2.0;
+        let after = click(&mut app, egui::pos2(x0 + 19.0, mid));
         for want in ["Fichier", "Édition", "Git", "Outils"] {
             assert!(after.iter().any(|t| t == want), "{want}: {after:?}");
         }
         assert!(version(&after), "{after:?}");
-        // close the menus, then the first icon tab: the preferences
+        // close the menus, then the preferences, at the right end
         frame(&mut app, vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
         app.pending.clear();
-        let side = app.strip_controls(None) == Some(crate::os::Controls::Side);
-        let right = screen.width() - if side { crate::app::title_bar::WINDOW_BUTTONS_W } else { 0.0 };
-        let first_icon = right - app.icon_tabs().len() as f32 * 38.0;
-        click(&mut app, egui::pos2(first_icon + 19.0, TAB_STRIP_H / 2.0));
+        let side = app.own_title_bar() && crate::os::window_controls() == crate::os::Controls::Side;
+        let right = screen.width() - if side { crate::app::title_bar::WINDOW_BUTTONS_W } else { 0.0 } - 6.0;
+        click(&mut app, egui::pos2(right - 15.0, mid));
         assert!(app.pending.contains(&Cmd::OpenSettings), "{:?}", app.pending);
         let _ = std::fs::remove_dir_all(&dir);
     }

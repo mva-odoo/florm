@@ -30,7 +30,6 @@ impl App {
         let ctx = &ui.ctx().clone();
         let mut tree_action = None;
         let panel = sidebar_fill(&ctx.global_style().visuals);
-        let tc = self.hl.tab_colors();
         // the width fitted at the last frame (double click on its border), kept by egui from then on
         let fit_to = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::unique("sidebar_fit")));
         let shown = egui::Panel::left("sidebar")
@@ -42,46 +41,14 @@ impl App {
             .frame(egui::Frame::NONE.fill(panel))
             .show(ui, |ui| {
             let edge = ui.max_rect();
-            ui.painter().vline(edge.right() - 0.5, edge.y_range(), egui::Stroke::new(1.0_f32, tc.border));
-            // at the top, the tab strip goes on over the sidebar: the window's buttons (macOS), the F
-            // of the menus, the folder and the name of the project
-            let projects: Vec<(String, PathBuf)> = self.projects.iter().filter(|p| crate::stat_cache::is_dir(&p.path)).map(|p| (p.name.clone(), p.path.clone())).collect();
-            egui::Panel::top("sidebar_top").exact_size(TAB_STRIP_H).show_separator_line(false).frame(egui::Frame::NONE.fill(tc.bar)).show(ui, |ui| {
-                let bar = ui.max_rect();
-                ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, tc.border));
-                ui.visuals_mut().panel_fill = tc.bar;
-                let mut row = bar;
-                if let Some(c) = self.top_controls(true) {
-                    // the empty part moves the window, as a title bar does
-                    let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
-                    let drag = ui.interact(bar, egui::Id::unique("sidebar_top_drag"), Sense::click_and_drag());
-                    crate::app::title_bar::drag_window(ui.ctx(), &drag, maximized);
-                    crate::app::title_bar::strip_buttons(ui, bar, c, maximized);
-                    row.min.x += crate::app::title_bar::MAC_BUTTONS_W;
-                }
-                row.min.x += 6.0;
-                row.max.x -= 4.0;
-                ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-                    ui.horizontal_centered(|ui| {
-                        self.menu_logo(ui);
-                        // the project, as in Zed: a click switches, a right click: new file, refresh…
-                        if let Some(tree) = self.tree.as_mut() {
-                            ui.add_space(2.0);
-                            if let Some(a) = sidebar::header(ui, tree, &projects) {
-                                tree_action = Some(a);
-                            }
-                        }
-                    });
-                });
-                // the line between the sidebar and the editor goes on here (this bar is drawn over it)
-                ui.painter().vline(edge.right() - 0.5, bar.y_range(), egui::Stroke::new(1.0_f32, tc.border));
-            });
+            ui.painter().vline(edge.right() - 0.5, edge.y_range(), egui::Stroke::new(1.0_f32, self.hl.edge()));
             let card = egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 4, top: 4, bottom: 4 });
             card.show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             // what is drawn inside (sticky folders, icons) on the same background
             ui.visuals_mut().panel_fill = panel;
             let pats = self.settings.exclude.clone();
+            let projects = self.tree_projects();
             // only the tree: the views are reached from the status bar, the bottom panel's ▾ and the palette
             match self.tree.as_mut() {
                 Some(tree) => {
@@ -93,7 +60,7 @@ impl App {
                         self.tree_ex = Some((tree.path.clone(), pats, ex));
                     }
                     let ex = &self.tree_ex.as_ref().expect("just set").2;
-                    if let Some(a) = sidebar::show(ui, tree, ex, active.as_deref(), &self.git.map, info, &mut self.tree_scroll, &mut self.tree_nav) {
+                    if let Some(a) = sidebar::show(ui, tree, ex, active.as_deref(), sidebar::GitMarks { status: &self.git.map, lines: &self.git.lines, projects: &projects }, info, &mut self.tree_scroll, &mut self.tree_nav) {
                         tree_action = Some(a);
                     }
                 }
@@ -124,6 +91,46 @@ impl App {
         }
     }
 
+    /// What goes on in each project of the tree: its conversations with Claude, its pull request.
+    fn tree_projects(&mut self) -> HashMap<PathBuf, sidebar::Project> {
+        let mut out: HashMap<PathBuf, sidebar::Project> = HashMap::new();
+        let mut rank: HashMap<PathBuf, u8> = HashMap::new();
+        for (dir, row, r, label) in self.tree_conversations() {
+            let p = out.entry(dir.clone()).or_default();
+            p.rows.push(row);
+            if r > 0 && rank.get(&dir).is_none_or(|&k| r > k) {
+                rank.insert(dir, r);
+                p.label = Some(label);
+            }
+        }
+        // the repositories shown: the open folder and those in it
+        let mut repos: Vec<PathBuf> = self.repos.clone();
+        if let Some(r) = self.root.clone().filter(|r| crate::stat_cache::is_dir(&r.join(".git")) && !repos.contains(r)) {
+            repos.push(r);
+        }
+        for repo in repos {
+            let Some(pr) = self.tree_pr(&repo) else { continue };
+            let p = out.entry(repo.clone()).or_default();
+            let (right, col) = match pr.review_decision.as_deref() {
+                _ if pr.is_draft => (t!("brouillon", "draft"), None),
+                Some("APPROVED") => (t!("approuvée", "approved"), Some(ok())),
+                Some("CHANGES_REQUESTED") => (t!("à corriger", "changes asked"), Some(warn())),
+                _ => (t!("ouverte", "open"), None),
+            };
+            p.rows.push(sidebar::ProjectRow {
+                icon: icons::ViewIcon::PullRequests,
+                title: format!("PR #{} · {}", pr.number, pr.title),
+                right: right.into(),
+                right_color: col,
+                link: sidebar::ProjectLink::PullRequest(repo.clone(), pr.number),
+            });
+            if p.label.is_none() {
+                p.label = Some((format!("PR #{}", pr.number), None));
+            }
+        }
+        out
+    }
+
     pub(super) fn tree_action(&mut self, ctx: &egui::Context, a: TreeAction) {
         match a {
             TreeAction::Open(p) => {
@@ -147,6 +154,8 @@ impl App {
             }
             TreeAction::Refresh => self.exec_refresh_tree(),
             TreeAction::Claude(p) => self.claude_attach_path(p),
+            TreeAction::Conversation(id) => self.claude_go_to(id),
+            TreeAction::PullRequest(repo, n) => self.open_pr(repo, n),
             TreeAction::Compare(a, b) => self.compare_paths(a, b),
             TreeAction::SwitchProject(p) => self.switch_project(p),
             TreeAction::ForgetProject(p) => {

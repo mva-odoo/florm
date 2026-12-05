@@ -20,7 +20,7 @@ Every shortcut can be changed in **Preferences → Shortcuts** (Ctrl+,).
 | **Alt+Z** | Word wrap of the lines that are too long (display only; ↑ ↓ follow the rows) |
 | **Shift+F12** | Usages of the symbol (language server, else the whole word in the folder) |
 | **Alt+-** / **Alt++** | Go back to the previous cursor position / forward to the next one (across files too, and to Git, Claude, the Preferences…) |
-| **Ctrl+Tab** / **Ctrl+Shift+Tab** | The next / previous tab, in the order of the bar (the views shown as icons, Git, Claude…, and the other side of a split editor are not part of it) |
+| **Ctrl+Tab** / **Ctrl+Shift+Tab** | The next / previous tab, in the order of the bar (the views of the title bar, Git, Claude…, and the other side of a split editor are not part of it) |
 | **Ctrl+Alt+P** | Switch project (each open folder is one, found again as you left it; × takes it out of the list) |
 | **Ctrl+\** | Split the editor: the current file on the right; **Ctrl+1** goes from one side to the other |
 
@@ -31,7 +31,7 @@ terminal…) have none: they keep the whole height.
 
 Two open files of the same name: their folder shows in grey after the title (`input.rs …/app`). A file with errors shows how many in red (`9+` beyond nine).
 
-On the left of the tab strip: **+** opens an empty text tab (Ctrl+N); on the right, **▾** opens a view in a tab, each with its icon: Search, Claude, Git, Pull requests (GitHub), then Terminal, Preferences and Welcome. A title too long (a conversation, a pull request) is cut with “…”, whole on hover. When the tabs no longer fit in the strip, ‹ › scroll them and the same **▾** lists all the open tabs at the top.
+A double click in the empty part of the tab strip opens an empty text tab (Ctrl+N); on the right, **▾** opens a view in a tab, each with its icon: Search, Claude, Git, Pull requests (GitHub), then Terminal, Preferences and Welcome. A title too long (a conversation, a pull request) is cut with “…”, whole on hover. When the tabs no longer fit in the strip, ‹ › scroll them and the same **▾** lists all the open tabs at the top.
 
 On restart (or back to a project), everything comes back as you left it: the tabs and the views,
 the cursor position, the split editor with its tabs on each side, the open bottom panel and the
@@ -85,9 +85,9 @@ sidebar shown or not.
 
 ## Sidebar
 
-- At the top left, beside the **F**: the name of the project **▾** (a click to switch project, **×** on
-  hover to take one out of the list; right
-  click: new file, new folder, **fold everything** and ⟳ refresh).
+- The name of the project **▾** is in the title bar, beside the **F** (a click to switch project, **×**
+  on hover to take one out of the list; right click: new file, new folder, **fold everything** and ⟳
+  refresh).
 - **Ctrl+Shift+E** (or a click on a file): the keyboard goes to the tree. **↑ ↓** to move,
   **→** opens a folder, **←** closes it (or goes up to the parent folder), **Space** shows the
   file keeping the keyboard in the tree, **Enter** opens it and goes to the editor, **F2**
@@ -120,24 +120,35 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   number) and **Output**; a click shows the view, another one hides it. At the top of the panel, the
   name of the view; for the terminal, one tab per terminal (**×** on hover closes it) and **+** for
   another one. **Ctrl+Shift+J** shows or hides the panel.
-- **The bar at the top**, as in Zed: the tab strip goes on over the sidebar. On the left, the **F**
-  (the menus File, Edit, Git…, as Zed's ☰; at the end of the menu, the version number: a click looks
-  for an update), then the **name of the project ▾** (a click: switch project, **×** on hover takes a
-  project out of the list; right click: new file, new
-  folder, refresh, fold everything…). Above the editor: **+** for a new file (and ‹ › when the tabs
-  no longer fit), the tabs of the files, then on the right **the views as icon tabs**: **Preferences**
-  (right click: Languages, Extensions), **Claude**, **Git**, **Pull requests** and **Search** in files
-  (a click shows the view in place, without one more tab; another one goes back to the tab before).
-  When there is an update, its icon (an arrow into a tray) is at the left of the Preferences
-  (**⟳** once installed: restart). The files have the icon of their type (Material Icon
-  Theme). At its end, the window's buttons (minimize, maximize, close) on Windows and
-  Linux, round ones on the left on macOS, none under a tiling window manager (Hyprland, Sway…).
-  Dragging the bar moves the window.
-- **The status bar**: on the left the cursor's position, the message of the moment, the file's
-  **syntax** (a click picks another one) and its **indentation** (a click switches spaces / tabs),
-  “CRLF” for Windows line endings, and only when it is the case: Claude (**working**, or **✔** when
-  it has finished: a click shows the answer), the missing language server. On the right, the views
-  of the bottom panel and, at the very end, the bubble of the **last messages** (red during an error).
+- **The title bar**, over the whole width of the window. On the left, the **F** (the menus File, Edit,
+  Git…; at the end of the menu, the version number: a click looks for an update), the **name of the
+  project ▾** (a click: switch project, **×** on hover takes a project out of the list; right click:
+  new file, new folder, refresh, fold everything…) and its branch. Then **the views, by their name**:
+  **Files** (the editor), **Claude** (a dot of its color while it works or just finished), **Git**
+  (the number of changed files), **Pull requests** and **Search** in files. A click shows the view in
+  place, without one more tab; another one, or **Files**, goes back to the tab before. On the right,
+  the **Preferences** (right click: Languages, Extensions); when there is an update, its icon (an
+  arrow into a tray) is at their left (**⟳** once installed: restart). At its end, the window's
+  buttons (minimize, maximize, close) on Windows and Linux, round ones on the left on macOS, none
+  under a tiling window manager (Hyprland, Sway…). The title bar and the status bar, a shade darker,
+  draw the frame of the window.
+- **The tab strip**, above the editor: the names of the files alone, no icon; **×** to close on
+  hover. A double click in its empty part opens a new file; ‹ › when the tabs no longer fit.
+- **The tree**: the names alone, no icon, a chevron for the folders. A file changed since the last
+  commit is in ochre (red when deleted), with its lines added (**+**, green) and removed (**−**,
+  red) at the right. Opening a folder that holds several projects (`~/src`) shows them all: under an
+  open project, its **Claude conversations** and its **pull request** (a click goes there), before
+  its files; on a closed project, a word says what goes on there (**waiting**, **✳ writing…**,
+  **✓ done**, **PR #12**).
+- A **line** separates each part of the window: title bar, tree, editor, Claude, bottom panel and
+  status bar.
+- **The status bar**: on the left, where you are: the **project · branch** (↑ to push, ↓ to pull),
+  the number of **changed files** with their lines **+ −** (a click: the Git view), then Claude when
+  there is something to say (**working**, **waits for your answer**, **has finished**: a click goes
+  there), the problem of the line and the message of the moment. On the right, the file: its
+  **syntax** (a click picks another one), its **indentation** (a click switches spaces / tabs), the
+  position **line:column**, “CRLF” for Windows line endings, the missing language server; at the
+  end, the views of the bottom panel and the bubble of the **last messages** (red during an error).
 - The Preferences: **Ctrl+,**, the menu or the palette.
 
 ## Find in folder (Ctrl+Shift+F)
@@ -214,7 +225,7 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   reverts the one of the line. **Ctrl+Alt+D** (or the “Diff in the editor” preference) shows
   all of them all the time.
 - **No repository yet**: “Create a git repository…” (Git view, or right click on a folder of the file tree) chooses the branch, makes the first commit and adds the remote.
-- **Ctrl+Shift+G** (or the Git icon at the top right): Git view. At the top the repository (large, a click lists them when the project has several), the branch (**🔀 name ▾**: switch or create one),
+- **Ctrl+Shift+G** (or **Git** in the title bar): Git view. At the top the repository (large, a click lists them when the project has several), the branch (**🔀 name ▾**: switch or create one),
   pull / push / fetch and the commit message (Ctrl+Enter); below it the graph, whose first
   rows are the changes to stage / staged, with their files one per row (as in Atom): the state
   letter (**M** modified, **A** added, **D** deleted, **U** new), the name, the folder in grey and
@@ -377,7 +388,7 @@ The operations started from Florm put the original version between the two sides
 
 ## Languages: installing the tools
 
-**Preferences → Languages** (right click on the gear at the top right, Tools menu, or
+**Preferences → Languages** (right click on the gear of the title bar, Tools menu, or
 “Languages: install the tools of a language” in the palette) lists
 each language with its tools: language server (LSP), linter, formatter, debugger. ✓: installed;
 ✖: missing.
@@ -588,7 +599,7 @@ opens, is saved, closes or is shown. It is a program, in Python or any language,
 some from sources you trust. Without Python on the computer, Florm downloads its own at the first
 command of a Python extension (only once, ~30 MB).
 
-- **Preferences → Extensions** (right click on the gear at the top right, or Tools menu): the list (a checkbox turns one off), **+ New extension…** makes a
+- **Preferences → Extensions** (right click on the gear of the title bar, or Tools menu): the list (a checkbox turns one off), **+ New extension…** makes a
   Python example and opens it, **⟳ Reload** after a change, **📁** the folder.
 - Their commands are in the palette, after ✚. What they write (`print`) and their errors go to
   **Output**.
@@ -752,17 +763,28 @@ palette).
 
 ## Claude
 
-**Ctrl+Alt+C** (or Tools → ✳ Claude, the palette): **Claude Code itself**, in a terminal in the
-middle of the Claude tab.
+**Ctrl+Alt+C** (or **Claude** in the title bar, Tools → ✳ Claude, the palette): **Claude Code
+itself**, in a panel **at the right of the editor**: you see the code and Claude side by side.
 Florm runs the `claude` command with your login: no key to set up. Its commands (`/model`,
 `/usage`, `/mcp`, `/memory`, `/agents`…), its modes (**Shift+Tab**), its permissions and what is
-new in it work as they are. Claude's changes are reviewed in the **Git** view.
+new in it work as they are.
+
+- **The panel**: its conversations as tabs, **+** for a new one, **⋯** for the whole list (the
+  history, the usage, rename, fork…), **×** hides it (Claude keeps working; **Claude** in the title
+  bar opens it again). Drag its left edge to change its width. **⇱** gives Claude the whole screen
+  instead of the files; **⇲**, **Files** in the title bar or a file opened from the conversation put
+  it back at the right.
+- **What Claude changed, in the editor**: a file it modified opens with its changes in the text,
+  the added lines on green, the removed lines faint and struck through on red; **↺ Revert** on
+  hovering a block undoes it. At the top right of the tabs: “changed by Claude · ‹ 2 / 3 › · ↺ undo”:
+  **‹ ›** go from one changed file to the next, **↺ undo** puts the file back as in the last commit
+  (asks first). Everything is also in the **Git** view.
 
 - **At the top**: the folder (chosen before the first message: a repository of the project, a
   recent project, or **📁 Another folder…**), **+ Context** and the 👤 account.
 - **Width**: the conversation takes the whole width; on a large screen, Preferences → Claude →
   **Width of the conversation** limits it to a number of columns (e.g. 120), centered.
-- **The conversation shown** has, under its name in the list on the left, a thin bar: its
+- **The conversation shown** has, under its name in the list (⋯), a thin bar: its
   **context** (orange past 70 %, red past 90 %). On hover: the context in %, the **cost**, the
   **model** (and the account when there are several), read in the status line of Claude Code. Florm reloads the files and refreshes Git as soon as Claude changes them.
 - **✏ Files changed**, under the conversation shown: those Claude changed in this conversation.
@@ -979,7 +1001,7 @@ low density (a 1080p laptop at 100 %), Florm takes its « Text » weight, a litt
 text does not look thinner and greyer than on a Mac's Retina screen.
 
 **Preferences → Appearance**: language (Français / English), theme (clickable previews: Florm and
-Florm Light, Florm Minimal and Florm Minimal Light, more sober (a deep or cream background, a
+Florm Light (white background, light grey frame, GitHub-like code colors), Florm Minimal and Florm Minimal Light, more sober (a deep or cream background, a
 soft palette), and after the most used themes of VS Code and Zed: Florm Monokai, One Dark, Dracula,
 GitHub Light, Catppuccin Mocha and Latte, Tokyo Night, Gruvbox Dark and Light, Nord, Solarized Dark and Light, GitHub Dark, One Light, Rosé Pine, Ayu Dark, Night Owl, Everforest Dark, Kanagawa),
 accent color, **text contrast** (to the right, darker text on light themes; to the left, softened text, less “bold”), text size (the same for the code everywhere: editor, terminals, Claude; Ctrl+= / Ctrl+-), fonts of the editor

@@ -33,11 +33,11 @@ pub fn other_editor_id() -> Id {
 }
 
 fn added_bg(light: bool) -> Color32 {
-    if light { Color32::from_rgba_unmultiplied(0x2e, 0xa0, 0x43, 0x2c) } else { Color32::from_rgba_premultiplied(0x1e, 0x2c, 0x16, 0x30) }
+    if light { Color32::from_rgba_unmultiplied(0x05, 0xff, 0x41, 0x1a) } else { Color32::from_rgba_premultiplied(0x1e, 0x2c, 0x16, 0x30) }
 }
 
 fn removed_bg(light: bool) -> Color32 {
-    if light { Color32::from_rgba_unmultiplied(0xd0, 0x3a, 0x4c, 0x2c) } else { Color32::from_rgba_premultiplied(0x34, 0x16, 0x19, 0x38) }
+    if light { Color32::from_rgba_unmultiplied(0xff, 0x37, 0x23, 0x1a) } else { Color32::from_rgba_premultiplied(0x34, 0x16, 0x19, 0x38) }
 }
 
 /// Width of the ✳ of the gutter (left of the line numbers) that gives lines to Claude (none
@@ -158,47 +158,6 @@ fn blame_label(b: &crate::git::Blame) -> String {
         who.push('…');
     }
     format!("{who:<room$} {when}")
-}
-
-/// Changed words between an old and a new line: (char ranges in the old, in the new), words only
-/// (the spaces between them are not marked, as in Zed).
-fn changed_words(old: &str, new: &str) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
-    use similar::{ChangeTag, TextDiff};
-    let diff = TextDiff::from_words(old, new);
-    let (mut a, mut b) = (Vec::new(), Vec::new());
-    let (mut ia, mut ib) = (0usize, 0usize);
-    for ch in diff.iter_all_changes() {
-        let v = ch.value();
-        let n = v.chars().count();
-        let word = !v.trim().is_empty();
-        match ch.tag() {
-            ChangeTag::Equal => {
-                ia += n;
-                ib += n;
-            }
-            ChangeTag::Delete => {
-                if word {
-                    a.push((ia, ia + n));
-                }
-                ia += n;
-            }
-            ChangeTag::Insert => {
-                if word {
-                    b.push((ib, ib + n));
-                }
-                ib += n;
-            }
-        }
-    }
-    (a, b)
-}
-
-fn added_strong(light: bool) -> Color32 {
-    if light { Color32::from_rgba_unmultiplied(0x2e, 0xa0, 0x43, 0x55) } else { Color32::from_rgba_unmultiplied(0x3f, 0xb9, 0x50, 0x50) }
-}
-
-fn removed_strong(light: bool) -> Color32 {
-    if light { Color32::from_rgba_unmultiplied(0xd0, 0x3a, 0x4c, 0x5a) } else { Color32::from_rgba_unmultiplied(0xf8, 0x51, 0x49, 0x55) }
 }
 
 pub fn show(ui: &mut Ui, doc: &mut Document, hl: &Highlighting, opts: &ViewOpts, matches: &[(usize, usize)], id: Id) -> egui::Response {
@@ -867,52 +826,12 @@ fn text_area(
                 }
                 let n_old = h.old_lines.len();
                 let top_row = rm.row(h.new_start) - n_old;
-                // the words that changed, line by line (the old line k against the new line k), on
-                // a stronger background
-                let pairs = n_old.min(h.new_end.saturating_sub(h.new_start));
-                let words: Vec<(Vec<(usize, usize)>, Vec<(usize, usize)>)> = (0..pairs)
-                    .map(|k| {
-                        let old = h.old_lines[k].trim_end_matches(['\n', '\r']);
-                        let l = h.new_start + k;
-                        let new = doc.rope.line(l).to_string();
-                        changed_words(old, new.trim_end_matches(['\n', '\r']))
-                    })
-                    .collect();
-                for (k, (_, new_words)) in words.iter().enumerate() {
-                    let l = h.new_start + k;
-                    if l < first || l > last || rm.is_hidden(l) {
-                        continue;
-                    }
-                    for &(a, b) in new_words {
-                        let (pa, pb) = (at(l, doc.vcol(l, a)), at(l, doc.vcol(l, b)));
-                        if (pa.y - pb.y).abs() < 1.0 {
-                            painter.rect_filled(Rect::from_min_max(pa, Pos2::new(pb.x, pb.y + rh)), 2.0, added_strong(hl.is_light()));
-                        }
-                    }
-                }
                 for (k, old) in h.old_lines.iter().enumerate() {
                     let y = origin.y + (top_row + k) as f32 * rh;
                     if y + rh < origin.y + vp.min.y || y > origin.y + vp.max.y {
                         continue;
                     }
                     painter.rect_filled(Rect::from_min_size(Pos2::new(gx, y), egui::vec2(text_w, rh)), 0.0, removed_bg(hl.is_light()));
-                    if let Some((old_words, _)) = words.get(k) {
-                        // visual columns of the old line's characters (tabs widen)
-                        let mut cols = Vec::new();
-                        let mut v = 0;
-                        for ch in old.chars().take_while(|c| *c != '\n' && *c != '\r') {
-                            cols.push(v);
-                            v += if ch == '\t' { doc.tab_size - v % doc.tab_size } else { 1 };
-                        }
-                        cols.push(v);
-                        for &(a, b) in old_words {
-                            let (va, vb) = (cols.get(a).copied().unwrap_or(v), cols.get(b).copied().unwrap_or(v));
-                            if vb > vstart && va < vend {
-                                let (va, vb) = (va.max(vstart), vb.min(vend));
-                                painter.rect_filled(Rect::from_min_size(Pos2::new(text_x + va as f32 * cw, y), egui::vec2((vb - va) as f32 * cw, rh)), 2.0, removed_strong(hl.is_light()));
-                            }
-                        }
-                    }
                     let mut shown = String::new();
                     let mut v = 0;
                     for ch in old.chars().take_while(|c| *c != '\n' && *c != '\r') {
@@ -926,17 +845,21 @@ fn text_area(
                         }
                         v += w;
                     }
-                    painter.text(
-                        Pos2::new(text_x + vstart as f32 * cw, y + pad),
-                        Align2::LEFT_TOP,
-                        shown,
-                        font.clone(),
-                        c.fg,
-                    );
+                    // faint and struck through: the text that is gone
+                    let faint = c.gutter_fg;
+                    let at_x = Pos2::new(text_x + vstart as f32 * cw, y + pad);
+                    let indent = shown.chars().take_while(|ch| *ch == ' ').count();
+                    let r = painter.text(at_x, Align2::LEFT_TOP, shown, font.clone(), faint);
+                    let x0 = at_x.x + indent as f32 * cw;
+                    if r.right() > x0 {
+                        painter.hline(x0..=r.right(), (y + rh / 2.0).round() + 0.5, Stroke::new(1.0_f32, faint.gamma_multiply(0.8)));
+                    }
                 }
                 // small "revert" button at the right of the hunk's first row
                 let y = origin.y + top_row as f32 * rh;
-                if y + rh >= origin.y + vp.min.y && y <= origin.y + vp.max.y {
+                let bottom = origin.y + rm.row(h.new_end.max(h.new_start)) as f32 * rh;
+                let over = ui.ctx().pointer_hover_pos().is_some_and(|p| p.y >= y && p.y < bottom.max(y + rh) && p.x >= gx && p.x <= gx + vp.width());
+                if over && y + rh >= origin.y + vp.min.y && y <= origin.y + vp.max.y {
                     let label = t!("↺ Revenir", "↺ Revert");
                     let galley = painter.layout_no_wrap(label.into(), FontId::proportional(12.0), c.fg);
                     let br = Rect::from_min_size(
@@ -1893,21 +1816,7 @@ mod tests {
         assert!(doc.breakpoint_lines().is_empty());
     }
 
-    /// The words that changed, without the spaces between them.
-    #[test]
-    fn changed_words_of_two_lines() {
-        let (a, b) = changed_words("\"syndic transfer wizard\",crud", "\"truc machin\", \"coucou\",");
-        assert!(!a.is_empty() && !b.is_empty());
-        let old: Vec<char> = "\"syndic transfer wizard\",crud".chars().collect();
-        for (x, y) in &a {
-            let w: String = old[*x..*y].iter().collect();
-            assert!(!w.trim().is_empty() && !w.contains(' '), "{w:?}");
-        }
-        assert_eq!(changed_words("same line", "same line"), (vec![], vec![]));
-    }
-
-    /// The change shown as in Zed: the old line on red, the words changed on a stronger red, the
-    /// new on green; the blame of each line in the gutter, once per run of the same commit.
+    /// The change shown as in the maquette: the old line faint on red, the new one on green; the blame of each line in the gutter, once per run of the same commit.
     #[test]
     fn a_change_and_the_blame_drawn_as_in_zed() {
         let ctx = egui::Context::default();
@@ -1941,7 +1850,7 @@ mod tests {
         }
         let light = hl.is_light();
         assert!(texts.iter().any(|t| t == "b = 2"), "the old line: {texts:?}");
-        assert!(fills.contains(&removed_strong(light)) && fills.contains(&added_strong(light)), "the changed words");
+        assert!(fills.contains(&removed_bg(light)) && fills.contains(&added_bg(light)), "the lines removed and added");
         let alice: Vec<&String> = texts.iter().filter(|t| t.starts_with("Alice")).collect();
         assert_eq!(alice.len(), 2, "once per run: {texts:?}");
         assert!(texts.iter().any(|t| t == "pas encore commité" || t == "not committed yet"));
