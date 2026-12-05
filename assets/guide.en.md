@@ -123,12 +123,14 @@ debugger, problems, output. To see two tabs side by side, split the editor.
 - **The title bar**, over the whole width of the window. On the left, the **F** (the menus File, Edit,
   Git…; at the end of the menu, the version number: a click looks for an update), the **name of the
   project ▾** (a click: switch project, **×** on hover takes a project out of the list; right click:
-  new file, new folder, refresh, fold everything…) and its branch. Then **the views, by their name**:
+  new file, new folder, refresh, fold everything…). In the middle, **the views, by their name**:
   **Files** (the editor), **Claude** (a dot of its color while it works or just finished), **Git**
   (the number of changed files), **Pull requests** and **Search** in files. A click shows the view in
   place. **Each view has the window to itself**: the tree and the tabs of the files only show in
   **Files**; Claude, Git, the pull requests and the search take all the room. A click on a view shows
-  it; another one, or **Files**, goes back to the files. On the right, Florm's **version number**,
+  it; another one, or **Files**, goes back to the editor, on the last file shown. At the left of
+  Files, Claude and the pull requests, a column: the tree, the conversations, the list of the pull
+  requests; **Ctrl+B** hides it. On the right, Florm's **version number**,
   then the **Preferences** (right click: Languages, Extensions); when there is an update, its icon (an
   arrow into a tray) is at their left (**⟳** once installed: restart). At its end, the window's
   buttons (minimize, maximize, close) on Windows and Linux, round ones on the left on macOS, none
@@ -144,8 +146,7 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   **✓ done**, **PR #12**).
 - A **line** separates each part of the window: title bar, tree, editor, Claude, bottom panel and
   status bar.
-- **The status bar**: on the left, where you are: the **project · branch** (↑ to push, ↓ to pull),
-  the number of **changed files** with their lines **+ −** (a click: the Git view), then Claude when
+- **The status bar**: on the left, the number of **changed files** with their lines **+ −** (a click: the Git view), then Claude when
   there is something to say (**working**, **waits for your answer**, **has finished**: a click goes
   there), the problem of the line and the message of the moment. On the right, the file: its
   **syntax** (a click picks another one), its **indentation** (a click switches spaces / tabs), the

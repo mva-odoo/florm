@@ -24,7 +24,6 @@ struct ViewItem {
 enum TitleAct {
     /// Back to the text, from the view shown.
     Files,
-    Leave(View),
     Cmd(Cmd),
     /// A screen of an extension (its index among the views).
     Ext(usize),
@@ -39,13 +38,6 @@ impl App {
         let items = self.title_views();
         let shown_view = self.docs.get(self.active).map(|d| d.view).filter(|v| self.is_icon_view(*v));
         let projects: Vec<(String, PathBuf)> = self.projects.iter().filter(|p| crate::stat_cache::is_dir(&p.path)).map(|p| (p.name.clone(), p.path.clone())).collect();
-        let branch = self.git.status.as_ref().map(|s| s.branch.clone()).filter(|b| !b.is_empty());
-        // the open folder holds several projects: the one of the branch shown is named
-        let inner = self.repo.as_ref().filter(|r| self.root.as_ref() != Some(*r)).and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned());
-        let branch = match (inner, branch) {
-            (Some(n), Some(b)) => Some(format!("{n} · {b}")),
-            (_, b) => b,
-        };
         egui::Panel::top("title_row").exact_size(TITLE_ROW_H).show_separator_line(false).frame(egui::Frame::NONE.fill(tc.bar)).show(ui, |ui| {
             let bar = ui.max_rect();
             ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, edge));
@@ -70,7 +62,7 @@ impl App {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     self.menu_logo(ui);
                     ui.add_space(4.0);
-                    // the project (a click switches) and its branch
+                    // the project (a click switches); no branch: a folder holds several repositories
                     if let Some(tree) = self.tree.as_mut() {
                         ui.scope(|ui| {
                             ui.set_max_width(220.0);
@@ -79,18 +71,17 @@ impl App {
                             }
                         });
                     }
-                    if let Some(b) = &branch {
-                        ui.add_space(4.0);
-                        ui.add(egui::Label::new(RichText::new(format!("· {b}")).color(tc.text_inactive)).truncate().selectable(false));
-                    }
-                    ui.add_space(24.0);
+                    // the views in the middle of the window (after the project when it is too narrow)
+                    let widths: f32 = items.iter().map(|it| view_width(ui, it)).sum::<f32>() + 2.0 * items.len().saturating_sub(1) as f32;
+                    let start = bar.center().x - widths / 2.0;
+                    ui.add_space((start - ui.cursor().min.x).max(24.0));
                     for (k, it) in items.iter().enumerate() {
                         let on = it.view == shown_view;
                         let r = view_button(ui, it, on, &tc).on_hover_text(&it.tip);
                         if r.clicked() {
                             act = Some(match (it.view, on) {
                                 (None, _) => TitleAct::Files,
-                                (Some(v), true) => TitleAct::Leave(v),
+                                (Some(_), true) => TitleAct::Files,
                                 (Some(_), false) if it.ext.is_some() => TitleAct::Ext(k),
                                 (Some(_), false) => TitleAct::Cmd(it.cmd),
                             });
@@ -106,7 +97,7 @@ impl App {
                         let tip = if k.is_empty() { t!("Préférences", "Preferences").to_string() } else { format!("{} ({k})", t!("Préférences", "Preferences")) };
                         let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip);
                         if r.clicked() {
-                            act = Some(if on { TitleAct::Leave(View::Settings) } else { TitleAct::Cmd(Cmd::OpenSettings) });
+                            act = Some(if on { TitleAct::Files } else { TitleAct::Cmd(Cmd::OpenSettings) });
                         }
                         // its right click: straight to the languages and the extensions
                         r.context_menu(|ui| {
@@ -132,12 +123,7 @@ impl App {
             });
         });
         match act {
-            Some(TitleAct::Files) => {
-                if let Some(v) = shown_view {
-                    self.leave_tab(v);
-                }
-            }
-            Some(TitleAct::Leave(v)) => self.leave_tab(v),
+            Some(TitleAct::Files) => self.show_files(),
             Some(TitleAct::Cmd(c)) => self.pending.push(c),
             Some(TitleAct::Ext(k)) => {
                 if let Some(e) = items.into_iter().nth(k).and_then(|it| it.ext) {
@@ -222,6 +208,19 @@ fn paint_back(ui: &egui::Ui, rect: egui::Rect, on: bool, hovered: bool, tc: &cra
         return;
     };
     ui.painter().rect_filled(rect, 6.0, fill);
+}
+
+/// The width of `view_button` for `it`.
+fn view_width(ui: &egui::Ui, it: &ViewItem) -> f32 {
+    let label = ui.fonts_mut(|f| f.layout_no_wrap(it.label.to_string(), egui::FontId::proportional(13.0), Color32::WHITE)).size().x;
+    let mut w = 10.0 + 16.0 + if it.label.is_empty() { 0.0 } else { 6.0 } + label + 10.0;
+    if let Some(c) = &it.count {
+        w += ui.fonts_mut(|f| f.layout_no_wrap(c.clone(), egui::FontId::proportional(11.0), Color32::WHITE)).size().x + 5.0;
+    }
+    if it.dot.is_some() {
+        w += 12.0;
+    }
+    w.round()
 }
 
 /// A view: its icon and its name, its count or its dot; on the editor's background when shown.

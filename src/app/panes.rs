@@ -161,6 +161,8 @@ impl App {
                 // as the tree of the files: on the panels' surface, a line at its edge
                 let fill = self.hl.surfaces().surface;
                 let edge = self.hl.edge();
+                // Ctrl+B hides it, as the tree
+                if self.show_sidebar {
                 egui::Panel::left(egui::Id::unique("claude_list").with(uid))
                     .resizable(true)
                     .default_size(260.0)
@@ -172,6 +174,7 @@ impl App {
                         ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
                         act = self.claude_list_ui(ui, uid);
                     });
+                }
                 // the files changed in its repository, at the right (not in a Git repository: none)
                 let changes = self.claude_repo_status(uid).is_some();
                 if changes {

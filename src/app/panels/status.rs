@@ -129,19 +129,9 @@ impl App {
                         ui.label(RichText::new(&v.pending).monospace());
                     }
                 }
-                // where you are: the project and its branch, what changed (a click: the Git view)
+                // what changed (a click: the Git view); no branch: a folder holds several repositories
                 let mut go_git = false;
                 if let Some(st) = self.git.status.clone() {
-                    // the repository shown (one of those of `~/src`), else the open folder
-                    let project = self.repo.as_ref().or(self.root.as_ref()).and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let mut here = if project.is_empty() { st.branch.clone() } else { format!("{project} · {}", st.branch) };
-                    if let Some((_, ahead, behind)) = st.upstream() {
-                        here.push_str(&format!("   ↑{ahead} ↓{behind}"));
-                    }
-                    let flat = |ui: &mut egui::Ui, t: RichText| ui.add(egui::Button::new(t).frame(false));
-                    if flat(ui, RichText::new(here)).on_hover_text(t!("La branche · clic : la vue Git", "The branch · click: the Git view")).clicked() {
-                        go_git = true;
-                    }
                     let n = st.entries.len();
                     if n > 0 {
                         let (mut add, mut del) = (0u32, 0u32);

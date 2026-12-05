@@ -25,6 +25,9 @@ impl App {
             self.open_view_tab(document::View::Welcome, t!("Accueil", "Welcome").into());
         }
         let files = self.files_shown();
+        if files {
+            self.last_file_tab = self.docs.get(self.active).map(|d| d.uid);
+        }
         let two = self.is_split() && !self.zen && files;
         // the editor flat on its own background, from edge to edge
         let outer = egui::Frame::NONE.fill(self.hl.colors.bg);

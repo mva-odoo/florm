@@ -126,12 +126,14 @@ l'éditeur.
 - **La barre de titre**, sur toute la largeur de la fenêtre. À gauche, le **F** (les menus Fichier,
   Édition, Git… ; en bas du menu, le numéro de version : un clic cherche une mise à jour), le **nom du
   projet ▾** (un clic : changer de projet, **×** au survol d'un projet le retire de la liste ; clic
-  droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…) et sa branche. Puis **les vues,
+  droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…). Au milieu, **les vues,
   avec leur nom** : **Fichiers** (l'éditeur), **Claude** (un point de sa couleur quand il travaille ou
   vient de finir), **Git** (le nombre de fichiers changés), **Pull requests** et **Recherche** dans
   les fichiers. **Chaque vue a la fenêtre pour elle** : l'arborescence et les onglets des fichiers ne
   se voient que dans **Fichiers** ; Claude, Git, les pull requests et la recherche prennent toute la
-  place. Un clic sur une vue la montre ; un autre, ou **Fichiers**, revient aux fichiers. À droite, le
+  place. Un clic sur une vue la montre ; un autre, ou **Fichiers**, revient à l'éditeur, sur le
+  dernier fichier montré. À gauche de Fichiers, de Claude et des pull requests, une colonne :
+  l'arborescence, les conversations, la liste des pull requests ; **Ctrl+B** la masque. À droite, le
   **numéro de version** de Florm, puis les **Préférences** (clic droit : Langages, Extensions) ;
   quand une mise à jour existe, son icône (une flèche vers un plateau) est à leur gauche (**⟳** une
   fois installée : redémarrer). Au bout, les boutons de la fenêtre (réduire, agrandir, fermer) sous
@@ -149,8 +151,7 @@ l'éditeur.
   passe (**attend**, **✳ écrit…**, **✓ fini**, **PR #12**).
 - Une **ligne** sépare chaque partie de la fenêtre : barre de titre, arborescence, éditeur, Claude,
   panneau du bas et barre d'état.
-- **La barre d'état** : à gauche, où tu en es : le **projet · branche** (↑ à pousser, ↓ à récupérer),
-  le nombre de **fichiers changés** avec leurs lignes **+ −** (un clic : la vue Git), puis Claude
+- **La barre d'état** : à gauche, le nombre de **fichiers changés** avec leurs lignes **+ −** (un clic : la vue Git), puis Claude
   quand il y a quelque chose à dire (**au travail**, **attend ta réponse**, **a fini** : un clic y
   va), le problème de la ligne et le message du moment. À droite, le fichier : sa **syntaxe** (un
   clic en choisit une autre), son **indentation** (un clic passe des espaces aux tabulations), la

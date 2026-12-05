@@ -974,6 +974,8 @@ pub struct App {
     last_active_path: Option<PathBuf>,
     tree: Option<Node>,
     show_sidebar: bool,
+    /// The last tab of the editor shown (not a view): where « Fichiers » goes back.
+    last_file_tab: Option<u64>,
     /// Distraction-free mode: full screen, only the text, centered (Ctrl+K Z).
     zen: bool,
     /// Keyboard macros: the one being recorded, the last one.
@@ -1347,6 +1349,7 @@ impl App {
             last_active_path: None,
             tree: None,
             show_sidebar: true,
+            last_file_tab: None,
             zen: false,
             macros: MacroState { rec: None, last: Vec::new() },
             auto_save_seen: (true, 0),
@@ -2020,6 +2023,20 @@ impl App {
     /// tree nor the tabs of the files.
     fn files_shown(&self) -> bool {
         !self.docs.get(self.active).is_some_and(|d| self.is_icon_view(d.view))
+    }
+
+    /// « Fichiers »: the editor again, on the last tab of a file shown (never a view: the tab
+    /// before could be Claude or Git), else any one, else the welcome page.
+    fn show_files(&mut self) {
+        if self.files_shown() {
+            return;
+        }
+        let last = self.last_file_tab.and_then(|u| self.docs.iter().position(|d| d.uid == u));
+        let any = || self.docs.iter().rposition(|d| !self.is_icon_view(d.view));
+        match last.filter(|&i| !self.is_icon_view(self.docs[i].view)).or_else(any) {
+            Some(i) => self.activate_tab(i),
+            None => self.open_view_tab(document::View::Welcome, t!("Accueil", "Welcome").into()),
+        }
     }
 }
 

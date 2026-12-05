@@ -368,8 +368,75 @@ impl App {
         let checked_out = self.pr_checked_out();
         let repo_name = self.pr.repo.as_deref().map(|r| self.repo_label(r)).unwrap_or_default();
         let repo_choices: Vec<(PathBuf, String)> = self.repos.iter().map(|r| (r.clone(), self.repo_label(r))).collect();
+        let side = self.show_sidebar;
+        let (fill, edge) = (self.hl.surfaces().surface, self.hl.edge());
         let p = &mut self.pr;
         let cache = &mut self.md_cache;
+
+        // one of the two can take all the room (the pull request only when one is shown)
+        let view = egui::Id::unique("pr_view");
+        let mut maxed = maximize::maxed(ui.ctx(), view);
+        let shown = matches!(p.detail, Some(Ok(_)));
+        if maxed == Some("detail") && !shown && !p.detail_loading {
+            maximize::restore(ui.ctx(), view);
+            maxed = None;
+        }
+
+        // ------------------------------------------------ list
+        let list_ui = |ui: &mut egui::Ui, p: &mut PrUi, act: &mut Option<PrAct>| {
+            let list = match &p.list {
+                None => {
+                    spinner(ui);
+                    return;
+                }
+                Some(Err(e)) => {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(e).color(err()));
+                    if e == github::not_logged() && ui.button(t!("▶ gh auth login dans un terminal", "▶ gh auth login in a terminal")).clicked() {
+                        *act = Some(PrAct::Login);
+                    }
+                    return;
+                }
+                Some(Ok(l)) => l,
+            };
+            let f = p.filter.to_lowercase();
+            let shown: Vec<&github::PrSummary> = list
+                .iter()
+                .filter(|pr| {
+                    f.is_empty()
+                        || pr.title.to_lowercase().contains(&f)
+                        || pr.author.login.to_lowercase().contains(&f)
+                        || pr.head_ref_name.to_lowercase().contains(&f)
+                        || pr.number.to_string() == f.trim_start_matches('#')
+                })
+                .collect();
+            if shown.is_empty() {
+                ui.add_space(8.0);
+                ui.label(RichText::new(t!("Aucune pull request", "No pull request")).weak());
+                return;
+            }
+            egui::ScrollArea::vertical().id_salt("pr_list_scroll").auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for pr in shown {
+                    let r = pr_row(ui, pr, p.selected == Some(pr.number), accent);
+                    if r.clicked() {
+                        *act = Some(PrAct::Select(pr.number));
+                    }
+                    r.context_menu(|ui| quick_menu(ui, pr.number, &pr.url, true, act));
+                }
+            });
+        };
+        // the list at the left of the window, as the tree of the files (Ctrl+B hides it)
+        if side && maxed.is_none() {
+            egui::Panel::left("pr_list").frame(egui::Frame::NONE.fill(fill)).show_separator_line(false).resizable(true).default_size(380.0).size_range(240.0..=700.0).show(ui, |ui| {
+                let r = ui.max_rect();
+                ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
+                list_ui(ui, p, &mut act);
+                if shown {
+                    maximize::corner(ui, view, "list");
+                }
+            });
+        }
 
         // ------------------------------------------------ filters
         crate::view_bar::header("pr_bar", ui)
@@ -409,75 +476,11 @@ impl App {
                 });
             });
 
-        // one of the two can take all the room (the pull request only when one is shown)
-        let view = egui::Id::unique("pr_view");
-        let mut maxed = maximize::maxed(ui.ctx(), view);
-        let shown = matches!(p.detail, Some(Ok(_)));
-        if maxed == Some("detail") && !shown && !p.detail_loading {
-            maximize::restore(ui.ctx(), view);
-            maxed = None;
-        }
-
-        // ------------------------------------------------ list
-        let mut list_ui = |ui: &mut egui::Ui| {
-            let list = match &p.list {
-                None => {
-                    spinner(ui);
-                    return;
-                }
-                Some(Err(e)) => {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(e).color(err()));
-                    if e == github::not_logged() && ui.button(t!("▶ gh auth login dans un terminal", "▶ gh auth login in a terminal")).clicked() {
-                        act = Some(PrAct::Login);
-                    }
-                    return;
-                }
-                Some(Ok(l)) => l,
-            };
-            let f = p.filter.to_lowercase();
-            let shown: Vec<&github::PrSummary> = list
-                .iter()
-                .filter(|pr| {
-                    f.is_empty()
-                        || pr.title.to_lowercase().contains(&f)
-                        || pr.author.login.to_lowercase().contains(&f)
-                        || pr.head_ref_name.to_lowercase().contains(&f)
-                        || pr.number.to_string() == f.trim_start_matches('#')
-                })
-                .collect();
-            if shown.is_empty() {
-                ui.add_space(8.0);
-                ui.label(RichText::new(t!("Aucune pull request", "No pull request")).weak());
-                return;
-            }
-            egui::ScrollArea::vertical().id_salt("pr_list_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for pr in shown {
-                    let r = pr_row(ui, pr, p.selected == Some(pr.number), accent);
-                    if r.clicked() {
-                        act = Some(PrAct::Select(pr.number));
-                    }
-                    r.context_menu(|ui| quick_menu(ui, pr.number, &pr.url, true, &mut act));
-                }
+        if maxed == Some("list") {
+            crate::app::work_panel(ui).show(ui, |ui| {
+                list_ui(ui, p, &mut act);
+                maximize::corner(ui, view, "list");
             });
-        };
-        match maxed {
-            Some("list") => {
-                crate::app::work_panel(ui).show(ui, |ui| {
-                    list_ui(ui);
-                    maximize::corner(ui, view, "list");
-                });
-            }
-            Some("detail") => {}
-            _ => {
-                egui::Panel::left("pr_list").frame(crate::app::work_side(ui)).resizable(true).default_size(380.0).size_range(240.0..=700.0).show(ui, |ui| {
-                    list_ui(ui);
-                    if shown {
-                        maximize::corner(ui, view, "list");
-                    }
-                });
-            }
         }
 
         // ------------------------------------------------ the selected pull request
