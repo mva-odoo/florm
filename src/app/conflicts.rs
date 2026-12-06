@@ -107,10 +107,8 @@ impl App {
             Abort,
         }
         let mut act = None;
-        let bg = icons::mix(ui.visuals().panel_fill, if conflicts.is_empty() { ok() } else { warn() }, 0.15);
-        egui::Panel::top(egui::Id::unique("conflicts").with(pane))
-            .frame(egui::Frame::NONE.fill(bg).inner_margin(egui::Margin::symmetric(10, 4)))
-            .show(ui, |ui| {
+        let (fill, edge) = (self.hl.colors.bg, self.hl.edge());
+        crate::view_bar::notice(ui, ("conflicts", pane), fill, edge, |ui| {
                 // what is going on: « Rebase of feature onto master — commit 3 of 7 »
                 if let Some((o, info)) = &op {
                     ui.horizontal_wrapped(|ui| {
@@ -195,7 +193,7 @@ impl App {
                         ui.label(RichText::new(tf!("bleu : {blue}", "blue: {blue}")).small());
                     });
                 }
-            });
+        });
         let Some(a) = act else { return };
         match a {
             Act::Resolve(c, how) => {

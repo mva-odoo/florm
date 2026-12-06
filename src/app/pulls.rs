@@ -428,7 +428,7 @@ impl App {
         };
         // the list at the left of the window, as the tree of the files (Ctrl+B hides it)
         if side && maxed.is_none() {
-            egui::Panel::left("pr_list").frame(egui::Frame::NONE.fill(fill)).show_separator_line(false).resizable(true).default_size(380.0).size_range(240.0..=700.0).show(ui, |ui| {
+            egui::Panel::left("pr_list").frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 4 })).show_separator_line(false).resizable(true).default_size(380.0).size_range(240.0..=700.0).show(ui, |ui| {
                 let r = ui.max_rect();
                 ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
                 list_ui(ui, p, &mut act);
@@ -441,6 +441,7 @@ impl App {
         // ------------------------------------------------ filters
         crate::view_bar::header("pr_bar", ui)
             .show(ui, |ui| {
+                crate::view_bar::style(ui);
                 ui.horizontal(|ui| {
                     crate::view_bar::title(ui, "Pull requests");
                     crate::view_bar::sep(ui);

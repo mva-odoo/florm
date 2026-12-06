@@ -28,28 +28,20 @@ fn row(ui: &mut egui::Ui, label: &str, value: impl Into<egui::WidgetText>) -> eg
     .inner
 }
 
-/// The details of the conversation shown, under its row in the list: a thin bar of its context;
-/// the figures (context, cost, model, account) in its tooltip.
-pub(super) fn details_ui(ui: &mut egui::Ui, c: &ClaudeUi, account: &str, accent: Color32) {
-    egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 10, top: 0, bottom: 7 }).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        let (tokens, window) = c.context;
-        let used = if window > 0 { tokens as f32 / window as f32 } else { 0.0 };
-        let mut tip = if window > 0 {
-            tf!("Contexte : {:.0} % ({} / {} tokens lus par Claude pour sa dernière réponse ; plein, il résume le début de la conversation : /compact)", "Context: {:.0} % ({} / {} tokens read by Claude for its last answer; when full, it summarizes the start of the conversation: /compact)", used * 100.0, thousands(tokens), thousands(window))
-        } else {
-            t!("Contexte : connu à la première réponse de Claude", "Context: known at Claude's first answer").to_string()
-        };
-        tip.push_str(&tf!("\nCoût estimé : {:.2} $", "\nEstimated cost: {:.2} $", c.cost));
-        if !c.term_state.model.is_empty() {
-            tip.push_str(&tf!("\nModèle : {} (se change dans Claude : /model)", "\nModel: {} (changed in Claude: /model)", c.term_state.model));
-        }
-        if !account.is_empty() {
-            tip.push_str(&tf!("\nCompte : {account}", "\nAccount: {account}"));
-        }
-        // a little taller than drawn: easier to hover
-        let r = ui.allocate_response(egui::vec2(ui.available_width(), 8.0), Sense::hover());
-        let rect = egui::Rect::from_center_size(r.rect.center(), egui::vec2(r.rect.width(), 3.0));
+/// The context used by the conversation shown, drawn as a thin gauge at the bottom of its row
+/// (`rect`), and what it means for the tooltip of the row.
+pub(super) fn context_gauge(ui: &egui::Ui, rect: egui::Rect, c: &ClaudeUi, accent: Color32) -> String {
+    let (tokens, window) = c.context;
+    let used = if window > 0 { tokens as f32 / window as f32 } else { 0.0 };
+    let mut tip = if window > 0 {
+        tf!("Contexte : {:.0} % ({} / {} tokens lus par Claude pour sa dernière réponse ; plein, il résume le début de la conversation : /compact)", "Context: {:.0} % ({} / {} tokens read by Claude for its last answer; when full, it summarizes the start of the conversation: /compact)", used * 100.0, thousands(tokens), thousands(window))
+    } else {
+        t!("Contexte : connu à la première réponse de Claude", "Context: known at Claude's first answer").to_string()
+    };
+    if !c.term_state.model.is_empty() {
+        tip.push_str(&tf!("\nModèle : {} (se change dans Claude : /model)", "\nModel: {} (changed in Claude: /model)", c.term_state.model));
+    }
+    if window > 0 {
         let color = if used > 0.9 {
             err()
         } else if used > 0.7 {
@@ -57,11 +49,10 @@ pub(super) fn details_ui(ui: &mut egui::Ui, c: &ClaudeUi, account: &str, accent:
         } else {
             accent
         };
-        let p = ui.painter();
-        p.rect_filled(rect, 1.5, ui.visuals().widgets.inactive.bg_fill);
-        p.rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * used.clamp(0.0, 1.0), rect.height())), 1.5, color);
-        r.on_hover_text(tip);
-    });
+        let line = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 2.0), rect.right_bottom());
+        ui.painter().rect_filled(egui::Rect::from_min_size(line.min, egui::vec2(line.width() * used.clamp(0.0, 1.0), 2.0)), 0.0, color);
+    }
+    tip
 }
 
 /// The quotas of the plan (over 5 hours and 7 days), at the bottom of the list: they are the

@@ -175,8 +175,8 @@ impl App {
                         act = self.claude_list_ui(ui, uid);
                     });
                 }
-                // the files changed in its repository, at the right (not in a Git repository: none)
-                let changes = self.claude_repo_status(uid).is_some();
+                // the files changed in its repository, at the right (none changed, or not in a Git repository: no panel)
+                let changes = self.claude_repo_status(uid).is_some_and(|(_, st)| !st.entries.is_empty());
                 if changes {
                     egui::Panel::right(egui::Id::unique("claude_changes").with(uid))
                         .resizable(true)
@@ -199,11 +199,31 @@ impl App {
                 None
             }
             document::View::PullRequests => {
-                crate::app::work_panel(ui).show(ui, |ui| self.pulls_ui(ui));
+                // its column at the left from the top, as the tree
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(self.hl.colors.bg)).show(ui, |ui| self.pulls_ui(ui));
                 None
             }
             document::View::Git => {
-                crate::view_bar::header(egui::Id::unique("git_bar").with(self.docs[i].uid), ui).show(ui, |ui| self.git_bar(ui));
+                // the repositories of the folder at the left, as the tree (Ctrl+B hides them)
+                if self.show_sidebar && self.repos.len() > 1 {
+                    let (fill, edge) = (self.hl.surfaces().surface, self.hl.edge());
+                    let mut chosen = None;
+                    egui::Panel::left("git_repos").frame(egui::Frame::NONE.fill(fill)).show_separator_line(false).resizable(true).default_size(260.0).size_range(180.0..=480.0).show(ui, |ui| {
+                        let r = ui.max_rect();
+                        ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
+                        chosen = self.git_repos_ui(ui);
+                    });
+                    if let Some(r) = chosen {
+                        self.select_repo(r.clone());
+                        if self.history.repo.as_ref() != Some(&r) {
+                            self.load_history();
+                        }
+                    }
+                }
+                crate::view_bar::header(egui::Id::unique("git_bar").with(self.docs[i].uid), ui).show(ui, |ui| {
+                    crate::view_bar::style(ui);
+                    self.git_bar(ui);
+                });
                 crate::app::work_panel(ui).show(ui, |ui| self.history_ui(ui));
                 None
             }
@@ -231,8 +251,10 @@ impl App {
             document::View::Search => {
                 // on the editor's background, as in Zed
                 let bg = ui.visuals().extreme_bg_color;
+                // with the column at the left, the results put their own margin
+                let m = if self.show_sidebar { egui::Margin::ZERO } else { egui::Margin { left: 12, right: 12, top: 10, bottom: 4 } };
                 egui::CentralPanel::default()
-                    .frame(egui::Frame::NONE.fill(bg).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 4 }))
+                    .frame(egui::Frame::NONE.fill(bg).inner_margin(m))
                     .show(ui, |ui| self.search_ui(ui));
                 None
             }
@@ -531,25 +553,23 @@ impl App {
     pub(super) fn disk_bar(&mut self, ui: &mut egui::Ui, i: usize, pane: u8) {
         let Some(change) = self.docs.get(i).and_then(|d| d.disk_change) else { return };
         let (mut reload, mut keep, mut close) = (false, false, false);
-        let bg = icons::mix(ui.visuals().panel_fill, warn(), 0.15);
-        egui::Panel::top(egui::Id::unique("disk_change").with(pane))
-            .frame(egui::Frame::NONE.fill(bg).inner_margin(egui::Margin::symmetric(10, 4)))
-            .show(ui, |ui| {
+        let (fill, edge) = (self.hl.colors.bg, self.hl.edge());
+        crate::view_bar::notice(ui, ("disk", pane), fill, edge, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     match change {
                         document::DiskChange::Changed => {
-                            ui.label(RichText::new(t!("⚠ Ce fichier a été modifié par un autre programme", "⚠ This file was changed by another program")).color(warn()).strong());
+                            ui.label(RichText::new(t!("⚠ Ce fichier a été modifié par un autre programme", "⚠ This file was changed by another program")).color(warn()));
                             reload = ui.button(t!("Recharger la version du disque", "Reload the version on disk")).on_hover_text(t!("Tes changements non enregistrés sont remplacés (Ctrl+Z pour les retrouver)", "Your unsaved changes are replaced (Ctrl+Z to get them back)")).clicked();
                             keep = ui.button(t!("Garder la mienne", "Keep mine")).on_hover_text(t!("Le prochain enregistrement écrase la version du disque", "The next save overwrites the version on disk")).clicked();
                         }
                         document::DiskChange::Deleted => {
-                            ui.label(RichText::new(t!("⚠ Ce fichier a été supprimé du disque", "⚠ This file was deleted from the disk")).color(warn()).strong());
+                            ui.label(RichText::new(t!("⚠ Ce fichier a été supprimé du disque", "⚠ This file was deleted from the disk")).color(warn()));
                             close = ui.button(t!("Fermer l'onglet", "Close the tab")).clicked();
                             keep = ui.button(t!("Le garder", "Keep it")).on_hover_text(t!("Ctrl+S le recrée", "Ctrl+S creates it again")).clicked();
                         }
                     }
                 });
-            });
+        });
         if reload {
             if let Err(e) = self.docs[i].reload_from_disk() {
                 self.set_error(tf!("Rechargement impossible : {e}", "Cannot reload: {e}"));

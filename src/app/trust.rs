@@ -89,20 +89,18 @@ impl App {
         }
         let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir.display().to_string());
         let (mut trust, mut later) = (false, false);
-        let bg = icons::mix(ui.visuals().panel_fill, warn(), 0.12);
-        egui::Panel::top(egui::Id::unique("trust_bar").with(pane))
-            .frame(egui::Frame::NONE.fill(bg).inner_margin(egui::Margin::symmetric(10, 4)))
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t!("🔒 Mode restreint", "🔒 Restricted mode")).color(warn()).strong()).on_hover_text(dir.display().to_string());
-                    ui.label(t!(
-                        "Git, les serveurs de langage et les linters configurés par ce dossier ne tournent pas : ils peuvent exécuter son code",
-                        "Git, the language servers and the linters set up by this folder do not run: they may run its code"
-                    ));
-                    trust = ui.button(tf!("Faire confiance à « {name} »", "Trust “{name}”")).on_hover_text(dir.display().to_string()).clicked();
-                    later = ui.button(t!("Plus tard", "Later")).on_hover_text(t!("Jusqu'à la fermeture de Florm", "Until Florm is closed")).clicked();
-                });
+        let (fill, edge) = (self.hl.colors.bg, self.hl.edge());
+        crate::view_bar::notice(ui, ("trust", pane), fill, edge, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(t!("🔒 Mode restreint", "🔒 Restricted mode")).color(warn())).on_hover_text(dir.display().to_string());
+                ui.label(RichText::new(t!("Git, LSP et linters arrêtés dans ce dossier", "Git, LSP and linters stopped in this folder")).weak()).on_hover_text(t!(
+                    "Git, les serveurs de langage et les linters configurés par ce dossier ne tournent pas : ils peuvent exécuter son code",
+                    "Git, the language servers and the linters set up by this folder do not run: they may run its code"
+                ));
+                trust = ui.button(tf!("Faire confiance à « {name} »", "Trust “{name}”")).on_hover_text(dir.display().to_string()).clicked();
+                later = ui.button(t!("Plus tard", "Later")).on_hover_text(t!("Jusqu'à la fermeture de Florm", "Until Florm is closed")).clicked();
             });
+        });
         if trust {
             self.trust_folder(dir);
         } else if later {

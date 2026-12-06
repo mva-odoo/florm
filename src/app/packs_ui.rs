@@ -190,16 +190,14 @@ impl App {
         let failed = self.settings.packs_auto && tried;
         let what: Vec<String> = missing.iter().map(|t| format!("{} ({})", t.bin, t.kind_label())).collect();
         let (mut install, mut later, mut never) = (false, false, false);
-        let bg = icons::mix(ui.visuals().panel_fill, self.hl.colors.accent, 0.10);
-        egui::Panel::top(egui::Id::unique("pack_bar").with(pane))
-            .frame(egui::Frame::NONE.fill(bg).inner_margin(egui::Margin::symmetric(10, 4)))
-            .show(ui, |ui| {
+        let (fill, edge, accent) = (self.hl.colors.bg, self.hl.edge(), self.hl.colors.accent);
+        crate::view_bar::notice(ui, ("pack", pane), fill, edge, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(tf!("⬇ {name}", "⬇ {name}")).strong());
+                    ui.label(RichText::new(tf!("⬇ {name}", "⬇ {name}")).color(accent));
                     if failed {
                         ui.label(RichText::new(t!("L'installation automatique n'a pas marché (voir Sortie) —", "The automatic install did not work (see Output) —")).color(warn()));
                     }
-                    ui.label(tf!("Il manque : {}", "Missing: {}", what.join(", ")));
+                    ui.label(RichText::new(tf!("Il manque : {}", "Missing: {}", what.join(", "))).weak());
                     if busy {
                         spinner(ui);
                         ui.label(RichText::new(t!("installation…", "installing…")).weak());
@@ -212,7 +210,7 @@ impl App {
                     later = ui.button(t!("Plus tard", "Later")).on_hover_text(t!("Jusqu'à la fermeture de Florm", "Until Florm is closed")).clicked();
                     never = ui.button(t!("Ne plus proposer", "Don't ask again")).on_hover_text(t!("Toujours dans Préférences → Langages", "Still in Preferences → Languages")).clicked();
                 });
-            });
+        });
         if install {
             self.pack_install(name, missing);
         } else if later {

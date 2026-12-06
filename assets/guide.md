@@ -132,8 +132,13 @@ l'éditeur.
   les fichiers. **Chaque vue a la fenêtre pour elle** : l'arborescence et les onglets des fichiers ne
   se voient que dans **Fichiers** ; Claude, Git, les pull requests et la recherche prennent toute la
   place. Un clic sur une vue la montre ; un autre, ou **Fichiers**, revient à l'éditeur, sur le
-  dernier fichier montré. À gauche de Fichiers, de Claude et des pull requests, une colonne :
-  l'arborescence, les conversations, la liste des pull requests ; **Ctrl+B** la masque. À droite, le
+  dernier fichier montré. Sous elle, chaque vue a la même barre (même hauteur, même texte). À gauche
+  de chaque vue, une colonne : l'arborescence, les conversations, les dépôts de `~/src` avec leur
+  branche et leur nombre de fichiers changés (Git, quand le dossier en a plusieurs), la liste des pull
+  requests, les champs de la recherche et les fichiers trouvés (un clic va à leur premier résultat) ;
+  **Ctrl+B** la masque. Dans Claude, la colonne de droite (les fichiers modifiés du dépôt) ne se montre
+  que s'il y en a ; le contexte utilisé par la conversation choisie est un trait fin sous sa ligne
+  (le détail au survol). À droite, le
   **numéro de version** de Florm, puis les **Préférences** (clic droit : Langages, Extensions) ;
   quand une mise à jour existe, son icône (une flèche vers un plateau) est à leur gauche (**⟳** une
   fois installée : redémarrer). Au bout, les boutons de la fenêtre (réduire, agrandir, fermer) sous
@@ -517,7 +522,8 @@ Dans un dossier qui n'est pas encore de confiance, une barre au-dessus du fichie
 serveurs de langage, eslint et les linters des autres langages ne tournent pas, et flake8 ignore la configuration du projet
 (`node --check` et le lint Python restent) ; la vue Git le dit aussi, avec le même bouton. **Faire confiance à « dossier »** les lance, pour
 ce dossier et ceux qu'il contient (clé `trusted_folders` de `settings.toml`) ; **Plus tard** cache la
-barre jusqu'à la fermeture de Florm. **Préférences → Langages → Dossiers de confiance** les liste ; × retire
+barre jusqu'à la fermeture de Florm. Cette barre, comme celles des outils à installer, d'un conflit ou
+d'un fichier changé sur le disque, est une seule ligne discrète au-dessus du code, sans fond de couleur. **Préférences → Langages → Dossiers de confiance** les liste ; × retire
 la confiance d'un dossier, qui repasse en mode restreint. Les dépôts que Florm clone lui-même (la
 configuration partagée, les catalogues d'extensions) n'ont pas besoin d'y être.
 

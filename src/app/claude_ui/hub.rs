@@ -302,6 +302,8 @@ impl App {
         let weak = ui.visuals().weak_text_color();
         // with several accounts, each conversation says its own
         let accounts = self.claude_accounts();
+        // the files changed are at the right of the conversation when it is in a Git repository
+        let side_changes = self.claude_repo_status(hub).is_some_and(|(_, st)| !st.entries.is_empty());
         let mut rows: Vec<Row> = self
             .all_convs()
             .map(|c| {
@@ -479,6 +481,11 @@ impl App {
                     ConvState::Idle => t!("Au repos", "Idle"),
                 };
                 let tip = if more.is_empty() { tip.to_string() } else { format!("{tip}\n{}", more.join(" · ")) };
+                // the one shown: the context it uses, a thin line at the bottom of its row
+                let tip = match self.all_convs().find(|c| c.id == r.id).filter(|_| shown) {
+                    Some(c) => format!("{tip}\n{}", session::context_gauge(ui, rect, c, accent)),
+                    None => tip,
+                };
                 // beside the list, not under the pointer: it hid the conversation below
                 let open = egui::Tooltip::should_show_tooltip(&resp, false);
                 egui::Popup::from_response(&resp)
@@ -490,12 +497,12 @@ impl App {
                 if resp.clicked() && !on_close {
                     act = Some(ListAct::Show(r.id));
                 }
-                // the one shown: its details under it, at the indent of its title
-                if shown {
+                // the one shown: the files it changed under it, when they are not at the right
+                // (not in a Git repository)
+                if shown && !side_changes {
                     if let Some(c) = self.all_convs().find(|c| c.id == r.id) {
-                        egui::Frame::NONE.inner_margin(egui::Margin { left: 24, right: 0, top: 0, bottom: 4 }).show(ui, |ui| {
+                        egui::Frame::NONE.inner_margin(egui::Margin { left: 24, right: 0, top: 0, bottom: 2 }).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            session::details_ui(ui, c, &r.account, accent);
                             if let Some(a) = changed_ui(ui, c, weak) {
                                 act = Some(a);
                             }

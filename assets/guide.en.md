@@ -128,9 +128,13 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   (the number of changed files), **Pull requests** and **Search** in files. A click shows the view in
   place. **Each view has the window to itself**: the tree and the tabs of the files only show in
   **Files**; Claude, Git, the pull requests and the search take all the room. A click on a view shows
-  it; another one, or **Files**, goes back to the editor, on the last file shown. At the left of
-  Files, Claude and the pull requests, a column: the tree, the conversations, the list of the pull
-  requests; **Ctrl+B** hides it. On the right, Florm's **version number**,
+  it; another one, or **Files**, goes back to the editor, on the last file shown. Under it, every view
+  has the same bar (same height, same text). At the left of every view, a column: the tree, the
+  conversations, the repositories of `~/src` with their branch and number of changed files (Git, when
+  the folder has several), the list of the pull requests, the search fields and the files found (a
+  click goes to their first result); **Ctrl+B** hides it. In Claude, the right column (the changed
+  files of the repository) only shows when there are some; the context used by the chosen
+  conversation is a thin line under its row (the details on hover). On the right, Florm's **version number**,
   then the **Preferences** (right click: Languages, Extensions); when there is an update, its icon (an
   arrow into a tray) is at their left (**⟳** once installed: restart). At its end, the window's
   buttons (minimize, maximize, close) on Windows and Linux, round ones on the left on macOS, none
@@ -495,7 +499,8 @@ configuration of a git repository (`.git/config`, filters of `.gitattributes`) m
 a folder not trusted yet, a bar above the file says so: Git, the language servers, eslint and the
 linters of the other languages do not run, and flake8 ignores the configuration of the project (`node --check` and the Python lint stay);
 the Git view says so too, with the same button. **Trust “folder”** starts them, for that folder and those inside it
-(`trusted_folders` key of `settings.toml`); **Later** hides the bar until Florm is closed.
+(`trusted_folders` key of `settings.toml`); **Later** hides the bar until Florm is closed. That bar, as those of the tools to install, of a conflict or of a file changed on disk, is one
+discreet line above the code, without a coloured background.
 **Preferences → Languages → Trusted folders** lists them; × takes the trust of a folder back, and it
 goes back to restricted mode. The repositories Florm clones itself (the shared
 configuration, the extension catalogues) do not need to be in it.

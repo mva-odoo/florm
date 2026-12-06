@@ -121,19 +121,24 @@ impl App {
         let accent = self.hl.colors.accent;
         // the results at the size of the code, as excerpts of the editor (Zed)
         let code_size = self.settings.font_size;
+        // the fields and the files found in the column at the left (Ctrl+B hides it: above then)
+        let side = self.show_sidebar;
+        let (side_fill, side_edge) = (self.hl.surfaces().surface, self.hl.edge());
         let st = &self.state;
         let hl = &self.hl;
         let s = &mut self.search;
         let enter =|r: &egui::Response, ui: &egui::Ui| r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        // the fields take the width there is (minus the buttons around them)
-        let field_w = (ui.available_width() - 520.0).clamp(240.0, 1200.0);
-        let filter_w = ((ui.available_width() - 200.0) / 2.0).clamp(160.0, 700.0);
+        let bar = |ui: &mut egui::Ui, s: &mut SearchUi, go: &mut bool, act: &mut Option<SearchAct>| {
+        // the fields take the width there is (minus the buttons around them); in the column, one
+        // field a line
+        let field_w = if side { (ui.available_width() - 150.0).max(120.0) } else { (ui.available_width() - 520.0).clamp(240.0, 1200.0) };
+        let filter_w = if side { (ui.available_width() - 80.0).max(120.0) } else { ((ui.available_width() - 200.0) / 2.0).clamp(160.0, 700.0) };
 
         // the bar of the search: room around it and between its lines
         egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 10, top: 8, bottom: 4 }).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 7.0;
             // --- search line: [pattern] [Aa .* « »] [🕘 recent] [Rechercher] [Remplacer]
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 // the field and its options as one, as in Zed
                 let field = field_frame(ui).show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -150,7 +155,7 @@ impl App {
                             s.focus = false;
                         }
                         if enter(&te, ui) {
-                            go = true;
+                            *go = true;
                             te.request_focus();
                         }
                         if te.has_focus() {
@@ -166,18 +171,21 @@ impl App {
                     .inner
                 });
                 focus_ring(ui, field.response.rect, field.inner);
-                go |= history_menu(ui, &st.search_history, &mut s.q.pattern, t!("Recherches récentes", "Recent searches"));
+                *go |= history_menu(ui, &st.search_history, &mut s.q.pattern, t!("Recherches récentes", "Recent searches"));
                 if ui.button(t!("Rechercher", "Find")).clicked() {
-                    go = true;
+                    *go = true;
                 }
                 ui.toggle_value(&mut s.show_replace, t!("Remplacer", "Replace")).on_hover_text(t!("Afficher / masquer le remplacement", "Show / hide the replacement"));
                 if s.running {
                     spinner(ui);
                 }
-                // a page of its own: no button to move it to the bottom panel
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    crate::view_bar::controls(ui, None, None, None);
-                });
+                // a page of its own: no button to move it to the bottom panel (in the column: no
+                // room taken at the right, it would widen it)
+                if !side {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        crate::view_bar::controls(ui, None, None, None);
+                    });
+                }
             });
 
             // --- replace line
@@ -187,7 +195,7 @@ impl App {
                     crate::input::add(ui, replace_field(&mut s.replacement, hint).desired_width(field_w)).on_hover_text(replace_tip());
                     let n = s.hit_count();
                     if ui.add_enabled(n > 0 && !s.running, filled_button(tf!("Tout remplacer ({n})", "Replace all ({n})"), warn())).clicked() {
-                        act = Some(SearchAct::ReplaceAll);
+                        *act = Some(SearchAct::ReplaceAll);
                     }
                     ui.toggle_value(&mut s.q.preserve, t!("Garder la casse", "Keep case")).on_hover_text(t!("chat → chien, Chat → Chien, CHAT → CHIEN", "cat → dog, Cat → Dog, CAT → DOG"));
                 });
@@ -206,7 +214,7 @@ impl App {
             }
 
             // --- filters line
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let inc_f = field_frame(ui).show(ui, |ui| ui.add(egui::TextEdit::singleline(&mut s.q.include).frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2))).desired_width(filter_w).hint_text(t!("Inclure : *.py, models/*.py, !tests", "Include: *.py, models/*.py, !tests"))));
                 focus_ring(ui, inc_f.response.rect, inc_f.inner.has_focus());
                 let inc = inc_f.inner
@@ -228,8 +236,13 @@ impl App {
                          florm/*.py, !florm/test — the name of the open project can go in front\n\
                          Help → Florm guide for more examples"
                     ));
-                go |= history_menu(ui, &st.include_history, &mut s.q.include, t!("Filtres récents", "Recent filters"));
-                ui.add_space(8.0);
+                *go |= history_menu(ui, &st.include_history, &mut s.q.include, t!("Filtres récents", "Recent filters"));
+                // in the column, the exclusions on their own line
+                if side {
+                    ui.end_row();
+                } else {
+                    ui.add_space(8.0);
+                }
                 let exc_f = field_frame(ui).show(ui, |ui| ui.add(
                     egui::TextEdit::singleline(&mut s.q.exclude).frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2))).desired_width(filter_w).hint_text(t!("Exclure : tests, *.min.js", "Exclude: tests, *.min.js")),
                 ));
@@ -248,12 +261,12 @@ impl App {
                      *.min.js, i18n — these files and folders\n\n\
                      E.g.: Files “*.py” + Exclude “test” = the .py files of the project, except the test folder"
                 ));
-                go |= history_menu(ui, &st.exclude_history, &mut s.q.exclude, t!("Exclusions récentes", "Recent exclusions"));
-                go |= enter(&inc, ui) || enter(&exc, ui);
+                *go |= history_menu(ui, &st.exclude_history, &mut s.q.exclude, t!("Exclusions récentes", "Recent exclusions"));
+                *go |= enter(&inc, ui) || enter(&exc, ui);
             });
 
             // --- summary
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 if let Some(e) = &s.error {
                     ui.label(RichText::new(format!("⚠ {e}")).color(err()));
@@ -291,6 +304,58 @@ impl App {
                 }
             });
         });
+        };
+        if side {
+            egui::Panel::left("search_side").frame(egui::Frame::NONE.fill(side_fill)).show_separator_line(false).resizable(true).default_size(380.0).size_range(260.0..=700.0).show(ui, |ui| {
+                let r = ui.max_rect();
+                ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, side_edge));
+                bar(ui, s, &mut go, &mut act);
+                // the files found, as the rows of the tree: a click goes to their first result
+                if !s.files.is_empty() {
+                    ui.add_space(4.0);
+                    let weak = ui.visuals().weak_text_color();
+                    let name_col = ui.visuals().strong_text_color();
+                    let mut pick = None;
+                    egui::ScrollArea::vertical().id_salt("search_side_files").auto_shrink([false, false]).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for (fi, f) in s.files.iter().enumerate() {
+                            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), Sense::click());
+                            if s.cursor.is_some_and(|(c, _)| c == fi) {
+                                ui.painter().rect_filled(rect, 0.0, ui.visuals().selection.bg_fill.gamma_multiply(0.5));
+                            } else if resp.hovered() {
+                                ui.painter().rect_filled(rect, 0.0, ui.visuals().widgets.hovered.weak_bg_fill);
+                            }
+                            let p = ui.painter().with_clip_rect(rect);
+                            let cy = rect.center().y;
+                            let count = p.text(egui::pos2(rect.right() - 10.0, cy), Align2::RIGHT_CENTER, f.hits.len().to_string(), egui::FontId::proportional(12.0), weak);
+                            let p = p.with_clip_rect(egui::Rect::from_min_max(rect.min, egui::pos2(count.left() - 8.0, rect.bottom())));
+                            let (dir, name) = f.rel.rsplit_once('/').unwrap_or(("", f.rel.as_str()));
+                            let n = p.text(egui::pos2(rect.left() + 14.0, cy), Align2::LEFT_CENTER, name, egui::FontId::proportional(14.0), name_col);
+                            if !dir.is_empty() {
+                                p.text(egui::pos2(n.right() + 6.0, cy), Align2::LEFT_CENTER, dir, egui::FontId::proportional(12.0), weak);
+                            }
+                            if resp.on_hover_text(&f.rel).clicked() {
+                                pick = Some(fi);
+                            }
+                        }
+                    });
+                    if let Some(fi) = pick {
+                        s.collapsed.remove(&fi);
+                        s.rebuild_rows();
+                        s.cursor = Some((fi, 0));
+                        s.scroll_to_cursor = true;
+                    }
+                }
+            });
+        } else {
+            bar(ui, s, &mut go, &mut act);
+        }
+        // beside the column, the results with room around them (the view has no margin then)
+        let mut inner = side.then(|| ui.new_child(egui::UiBuilder::new().max_rect(ui.available_rect_before_wrap().shrink2(egui::vec2(12.0, 8.0)))));
+        let ui = match inner.as_mut() {
+            Some(c) => c,
+            None => ui,
+        };
         ui.add_space(2.0);
         // nothing searched yet: what can be done, in the middle, as in Zed
         if s.stats.is_none() && s.error.is_none() && s.rows.is_empty() && !s.running {

@@ -1790,7 +1790,6 @@ impl eframe::App for App {
                 }
             }
         }
-        crate::view_bar::set_font_size(self.settings.font_size);
         // the code everywhere (terminals, Claude, diffs) at the editor's size, its zoom included
         let mono = egui::FontId::monospace(self.settings.font_size);
         if ctx.global_style().text_styles.get(&egui::TextStyle::Monospace) != Some(&mono) {
