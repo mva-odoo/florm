@@ -778,10 +778,14 @@ Florm runs the `claude` command with your login: no key to set up. Its commands 
 `/usage`, `/mcp`, `/memory`, `/agents`…), its modes (**Shift+Tab**), its permissions and what is
 new in it work as they are.
 
-- **The conversations**, on the left, as the tree of the files: each project, its branch at the
-  right, and its conversations under it, with what they do (**waiting**, **writing…**, **✓ done**,
-  **paused**). **+** for a new one, a click to go from one to another (Claude keeps working in the
-  others), right click to rename or duplicate it; at the bottom, the usage.
+- **The conversations**, on the left, one line each as in the tree of the files, sorted by what
+  waits for you: **For you** (they wait for your answer or are done, all projects together),
+  **Working** (Claude writes), **Idle**. At the left of each line, a sign says what it does: **●**
+  waiting, **◌** writing, **✓** done. At the right, its project and the number of files it changed
+  and not committed yet (“florm · 3”), or how long it has been writing; on hover, the project, the
+  branch, the cost. **🔍** filters the list (title, project, branch; Escape closes the filter),
+  **+** starts a new one, a click goes from one to another (Claude keeps working in the others),
+  right click to rename or duplicate it. At the bottom, the quotas on one line.
 - **The changed files**, on the right, when the conversation works in a Git repository: as in the
   Git view, their letter, their name and their lines **+ −**. A click shows its **diff** in the same
   place, followed live while Claude writes (**‹**: the list; its name or a double click on a line:
@@ -796,12 +800,13 @@ new in it work as they are.
   recent project, or **📁 Another folder…**), **+ Context** and the 👤 account.
 - **Width**: the conversation takes the whole width; on a large screen, Preferences → Claude →
   **Width of the conversation** limits it to a number of columns (e.g. 120), centered.
-- **The conversation shown** has, under its name in the list (⋯), a thin bar: its
+- **The conversation shown** has a thin line at the bottom of its row in the list: its
   **context** (orange past 70 %, red past 90 %). On hover: the context in %, the **cost**, the
   **model** (and the account when there are several), read in the status line of Claude Code. Florm reloads the files and refreshes Git as soon as Claude changes them.
-- **✏ Files changed**, under the conversation shown: those Claude changed in this conversation.
+- **✏ Files changed**, under the conversation shown when it is not in a Git repository (else they
+  are on the right): those Claude changed in this conversation.
   A click opens one; right click → **± See its changes** (git diff).
-- **Usage**, at the bottom of the list: the **5 h** and **7 d quotas** of your subscription (on
+- **Quotas**, at the bottom of the list, on one line: “5 h · 38 %   7 d · 12 %” (red past 90 %; on
   hover, when they reset).
 - **What Claude waits for**: when it asks for a permission or a question, its message (“needs your
   permission to use Bash”…) shows on hover over the conversation in the list and over **❓ waiting**
@@ -812,9 +817,7 @@ new in it work as they are.
   depends on the desktop), and on macOS when `terminal-notifier` is installed
   (`brew install terminal-notifier`).
 - **Several conversations, one tab**: every conversation is listed on the left of the Claude
-  tab, the newest at the top, with its title (its first message), what it does (⟳ working, ❓
-  waiting for your answer, ✔ done) and how long it has been working; below, its project in its
-  color and its branch. **×** on a hovered row closes it. A click shows one, the others go on behind; **+** starts a new
+  tab, the newest at the top of each section, with its title (its first message). **×** on a hovered row closes it. A click shows one, the others go on behind; **+** starts a new
   one. Right click: **⇉ Duplicate** (a copy of its session, to try something else), **⇱ Open in
   its own tab**, **✏ Rename** (a name in place of its first message, kept with it), **⟳ Restart
   Claude** (the conversation goes on where it was), **× Close** (Claude
@@ -825,7 +828,7 @@ new in it work as they are.
   conversation works there. Two conversations on the same repository no longer get in each
   other's way; you merge the branch afterwards, then `git worktree remove` once it is no longer
   needed.
-- **Older**, under the open conversations: the earlier ones, kept between sessions (50 at most),
+- **History (n) ›**, under the open conversations: the earlier ones, kept between sessions (50 at most),
   folded. A click reopens one (Claude goes on with its context); **×** on hover forgets it.
 - **💤 Paused**: a conversation at rest and not shown for 30 minutes stops its `claude` process,
   which takes memory even when it does nothing. A click on it takes it up where it was, with its

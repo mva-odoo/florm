@@ -806,10 +806,15 @@ Florm lance la commande `claude` avec ta connexion : pas de clé à configurer. 
 (`/model`, `/usage`, `/mcp`, `/memory`, `/agents`…), ses modes (**Maj+Tab**), ses permissions et
 ses nouveautés marchent tels quels.
 
-- **Les conversations**, à gauche, comme l'arborescence des fichiers : chaque projet, sa branche à
-  droite, et ses conversations dessous, avec ce qu'elles font (**attend**, **écrit…**, **✓ fini**,
-  **en pause**). **+** pour une nouvelle, un clic pour passer de l'une à l'autre (Claude continue de
-  travailler dans les autres), clic droit pour la renommer ou la dupliquer ; en bas, l'utilisation.
+- **Les conversations**, à gauche, une ligne chacune comme dans l'arborescence des fichiers,
+  rangées par ce qui t'attend : **À toi** (elles attendent ta réponse ou ont fini, tous projets
+  confondus), **En cours** (Claude écrit), **Au repos**. À gauche de chaque ligne, un signe dit
+  ce qu'elle fait : **●** attend, **◌** écrit, **✓** a fini. À droite, son projet et le nombre de
+  fichiers qu'elle a changés et pas encore commités (« florm · 3 »), ou depuis quand elle écrit ;
+  au survol, le projet, la branche, le coût. **🔍** filtre la liste (titre, projet, branche ;
+  Échap ferme le filtre), **+** en commence une nouvelle, un clic passe de l'une à l'autre (Claude
+  continue de travailler dans les autres), clic droit pour la renommer ou la dupliquer. En bas,
+  les quotas sur une ligne.
 - **Les fichiers modifiés**, à droite, quand la conversation travaille dans un dépôt Git : comme
   dans la vue Git, leur lettre, leur nom et leurs lignes **+ −**. Un clic montre son **diff** à la
   même place, suivi en direct pendant que Claude écrit (**‹** : la liste ; son nom ou un double-clic
@@ -826,14 +831,14 @@ ses nouveautés marchent tels quels.
   récent, ou **📁 Un autre dossier…**), **+ Contexte** et le compte 👤.
 - **Largeur** : la conversation prend toute la largeur ; sur un grand écran, Préférences → Claude →
   **Largeur de la conversation** la limite à un nombre de colonnes (ex. 120), centrée.
-- **La conversation affichée** a, sous son nom dans la liste (⋯), une fine barre : son
+- **La conversation affichée** a un trait fin en bas de sa ligne dans la liste : son
   **contexte** (orange au-delà de 70 %, rouge au-delà de 90 %). Au survol : le contexte en %, le
   **coût**, le **modèle** (et le compte s'il y en a plusieurs), lus dans la barre d'état de
   Claude Code. Florm recharge les fichiers et rafraîchit Git dès que Claude les change.
-- **✏ Fichiers modifiés**, sous la conversation affichée : ceux que Claude a changés dans cette
-  conversation. Un clic en ouvre un ; clic droit → **± Voir ses changements** (git diff).
-- **Utilisation**, en bas de la liste : les **quotas** 5 h et 7 j de ton abonnement (au survol,
-  quand ils repartent à zéro).
+- **✏ Fichiers modifiés**, sous la conversation affichée quand elle n'est pas dans un dépôt Git
+  (sinon ils sont à droite) : ceux que Claude a changés dans cette conversation. Un clic en ouvre un ; clic droit → **± Voir ses changements** (git diff).
+- **Quotas**, en bas de la liste, sur une ligne : « 5 h · 38 %   7 j · 12 % » (en rouge au-delà de
+  90 % ; au survol, quand ils repartent à zéro).
 - **Ce que Claude attend** : quand il demande une permission ou pose une question, son message
   (« veut utiliser Bash »…) s'affiche au survol de la conversation dans la liste et de **❓ attend**
   dans la barre d'état. Si Florm n'est pas au premier plan, une notification du système te prévient
@@ -843,9 +848,8 @@ ses nouveautés marchent tels quels.
   sans garantie selon le bureau), et sous macOS si `terminal-notifier` est installé
   (`brew install terminal-notifier`).
 - **Plusieurs conversations, un seul onglet** : toutes les conversations sont listées à gauche
-  de l'onglet Claude, la plus récente en haut, avec leur titre (leur premier message), ce qu'elles
-  font (⟳ travaille, ❓ attend ta réponse, ✔ a fini) et depuis quand elles travaillent ; en
-  dessous, leur projet dans sa couleur et leur branche. **×** au survol d'une ligne la ferme. Un clic en affiche une, les
+  de l'onglet Claude, la plus récente en haut de chaque section, avec leur titre (leur premier
+  message). **×** au survol d'une ligne la ferme. Un clic en affiche une, les
   autres continuent derrière ; **+** en commence une nouvelle. Clic droit : **⇉ Dupliquer** (une
   copie de sa session, pour essayer autre chose), **⇱ Ouvrir dans son propre onglet**, **✏ Renommer** (un nom à la place de son premier
   message, gardé avec elle), **⟳ Relancer
@@ -856,7 +860,7 @@ ses nouveautés marchent tels quels.
   une nouvelle branche (`claude/1`, `claude/2`…), dans `.claude/worktrees/` (ignoré par Git), et
   la conversation y travaille. Deux conversations sur le même dépôt ne se marchent plus dessus ;
   tu fusionnes la branche ensuite, puis `git worktree remove` quand tu n'en as plus besoin.
-- **Plus anciennes**, sous les conversations ouvertes : celles d'avant, gardées entre les sessions
+- **Historique (n) ›**, sous les conversations ouvertes : celles d'avant, gardées entre les sessions
   (50 au plus), repliées. Un clic en rouvre une (Claude reprend avec son contexte) ; **×** au survol
   l'oublie.
 - **💤 En pause** : une conversation au repos et non affichée depuis 30 minutes arrête son
