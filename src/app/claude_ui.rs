@@ -8,6 +8,7 @@ use crate::claude_account;
 
 mod bar;
 mod cards;
+mod chat;
 #[cfg(test)]
 pub(super) use cards::Card;
 mod context;
@@ -94,6 +95,10 @@ pub(super) struct ClaudeUi {
     pub(super) idle_since: Option<Instant>,
     /// Its `claude` was stopped after a long rest (💤): taken up with its session when shown.
     pub(super) asleep: bool,
+    /// Its file of messages, read as it grows (the conversation drawn by Florm), and the message
+    /// being written under it.
+    pub(super) transcript: Option<crate::transcript::Transcript>,
+    pub(super) draft: String,
 }
 
 impl ClaudeUi {
@@ -471,7 +476,8 @@ impl App {
         let (term, colors, light) = (&mut self.term, self.hl.colors, self.hl.is_light());
         let max_columns = self.settings.claude_max_columns;
         let c = &mut self.claude;
-        let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox };
+        let native = self.settings.claude_native;
+        let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox, native };
         let a = bar::bar(ui, c, d);
         // the commands Claude hands over, under the conversation: nothing runs before a click
         let mut card_act = None;
@@ -481,7 +487,13 @@ impl App {
             card_act = egui::Panel::bottom(egui::Id::unique("claude_cards").with(c.id)).frame(frame).resizable(false).show_separator_line(true).show(ui, |ui| cards::show(ui, c, keys)).inner;
         }
         let mut paste_image = false;
+        let mut chat_act = None;
+        let (hl, md_cache) = (&self.hl, &mut self.md_cache);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(colors.bg)).show(ui, |ui| match c.term {
+            Some(id) if native => {
+                let ready = term.ready(id);
+                chat_act = chat::show(ui, c, hl, md_cache, ready);
+            }
             Some(id) => {
                 // at most `claude_max_columns` columns, centered (0: the whole width)
                 let full = ui.available_rect_before_wrap();
@@ -507,13 +519,47 @@ impl App {
             self.jobs.spawn(move || JobResult::ClaudeImage { label, png: clipboard_image().ok_or_else(|| t!("pas d'image dans le presse-papiers", "no image in the clipboard").to_string()) });
         }
         self.claude_apply(a);
+        if let Some(act) = chat_act {
+            self.claude_chat_act(act);
+        }
         if let Some(act) = card_act {
             self.claude_card_act(act);
         }
     }
 
+    /// What the conversation drawn by Florm asked for.
+    fn claude_chat_act(&mut self, act: chat::ChatAct) {
+        match act {
+            chat::ChatAct::Send(text) => {
+                if self.claude.wish.is_none() {
+                    self.claude.wish = Some(text.clone());
+                }
+                self.claude_term_send(text);
+            }
+            chat::ChatAct::Keys(keys) => {
+                if let Some(id) = self.claude.term {
+                    self.term.type_text(id, keys);
+                }
+            }
+            chat::ChatAct::Raw => self.claude_toggle_native(),
+            chat::ChatAct::Open(path) => {
+                self.open_path(path);
+            }
+        }
+    }
+
+    /// ⌨ / 💬: Claude Code's terminal, or the conversation drawn by Florm (kept in the settings).
+    fn claude_toggle_native(&mut self) {
+        self.settings.claude_native = !self.settings.claude_native;
+        let _ = config::set_setting("claude_native", if self.settings.claude_native { "true" } else { "false" });
+        self.claude.focus = true;
+    }
+
     /// What the bar asked for, done now that `self` is free.
     fn claude_apply(&mut self, a: bar::Acts) {
+        if a.toggle_native {
+            self.claude_toggle_native();
+        }
         if let Some(name) = a.account {
             self.set_status(tf!("Compte Claude : {name}", "Claude account: {name}"));
             self.claude_set_account(name);

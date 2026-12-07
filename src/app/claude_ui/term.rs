@@ -132,7 +132,7 @@ impl App {
 
     /// `text` sent to the conversation shown, in its terminal: pasted then Enter (or it starts
     /// with it, when it has no terminal yet).
-    fn claude_term_send(&mut self, text: String) -> bool {
+    pub(super) fn claude_term_send(&mut self, text: String) -> bool {
         match self.claude.term {
             Some(id) if self.term.ready(id) => {
                 self.term.paste(id, &text);
@@ -155,6 +155,17 @@ impl App {
     pub(in crate::app) fn claude_term_give(&mut self, text: String, label: &str) {
         if self.claude.term.is_none() {
             self.claude_term_start();
+        }
+        // the conversation drawn by Florm: into its field
+        if self.settings.claude_native {
+            let d = &mut self.claude.draft;
+            if !d.is_empty() && !d.ends_with([' ', '\n']) {
+                d.push(' ');
+            }
+            d.push_str(&text);
+            self.claude.focus = true;
+            self.set_status(tf!("✳ {label} écrit dans le champ de Claude", "✳ {label} written in Claude's field"));
+            return;
         }
         match self.claude.term {
             Some(id) if self.term.ready(id) => {
@@ -260,6 +271,16 @@ impl App {
                 c.changed_len = listed;
             }
             let st = claude_term::read(&file);
+            // the conversation shown, drawn from its file of messages as it grows
+            if k == 0 && !st.transcript.is_empty() {
+                let path = PathBuf::from(&st.transcript);
+                if c.transcript.as_ref().is_none_or(|t| t.path != path) {
+                    c.transcript = Some(crate::transcript::Transcript::new(path));
+                }
+                if c.transcript.as_mut().is_some_and(|t| t.poll()) {
+                    self.egui_ctx.request_repaint();
+                }
+            }
             if st == c.term_state {
                 continue;
             }

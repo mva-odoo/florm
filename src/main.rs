@@ -53,6 +53,7 @@ mod shell_env;
 mod skills;
 mod sidebar;
 mod sound;
+mod transcript;
 mod spell;
 mod stat_cache;
 mod update;

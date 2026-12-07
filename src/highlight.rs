@@ -104,7 +104,7 @@ pub fn to_hex(c: Color32) -> String {
     format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b())
 }
 
-fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let f = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8;
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
 }
@@ -545,6 +545,14 @@ impl Highlighting {
             w.corner_radius = CornerRadius::same(4);
             w.expansion = 0.0;
         }
+        // three kinds of buttons: the main action filled with the accent (`filled_button`), the
+        // others with a thin border (here), the quiet ones without a frame (`frame(false)`, bars)
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, s.border);
+        v.widgets.inactive.weak_bg_fill = s.editor;
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, s.border);
+        v.widgets.inactive.corner_radius = CornerRadius::same(6);
+        v.widgets.hovered.corner_radius = CornerRadius::same(6);
+        v.widgets.active.corner_radius = CornerRadius::same(6);
         if !light {
             v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, mix(text, c.bg, (0.12 - self.soft(light).max(0.0) / 2.0).max(0.0)));
         }

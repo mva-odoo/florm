@@ -175,6 +175,14 @@ fn snapshot() {
         app.claude.term = Some(id);
         app.claude.dir = Some(root.clone());
     }
+    // its file of messages, drawn by Florm (`FLORM_SNAPSHOT_CLAUDE_TRANSCRIPT=…/session.jsonl`)
+    if let Ok(path) = std::env::var("FLORM_SNAPSHOT_CLAUDE_TRANSCRIPT") {
+        let mut t = crate::transcript::Transcript::new(path.into());
+        t.poll();
+        app.claude.transcript = Some(t);
+        app.claude.wish = Some("…".into());
+        frame(&mut app, 5);
+    }
     if let Ok(files) = std::env::var("FLORM_SNAPSHOT_CLAUDE_CHANGED") {
         app.claude.dir = Some(root.clone());
         app.claude.changed = files.split(',').map(|f| root.join(f)).collect();

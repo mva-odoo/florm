@@ -145,6 +145,12 @@ pub fn font_definitions() -> egui::FontDefinitions {
         fonts.families.entry(family).or_default().insert(0, name.into());
     }
     fonts.families.entry(egui::FontFamily::Proportional).or_default().push("Hack".to_owned());
+    // line icons (Lucide's, scripts/make-icon-font.py) at the code points of the symbols the
+    // interface writes (✔ ⚠ ⟳ ✏ 🔍 …): first, so that they replace those symbols in the
+    // interface; not in the code nor the terminal (monospace), which keep their own characters
+    let icons = egui::FontData::from_static(include_bytes!("../assets/fonts/FlormIcons.ttf"));
+    fonts.font_data.insert("florm_icons".into(), std::sync::Arc::new(icons));
+    fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "florm_icons".into());
     fonts
 }
 

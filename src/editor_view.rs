@@ -32,11 +32,11 @@ pub fn other_editor_id() -> Id {
     Id::unique("florm_editor_other")
 }
 
-fn added_bg(light: bool) -> Color32 {
+pub(crate) fn added_bg(light: bool) -> Color32 {
     if light { Color32::from_rgba_unmultiplied(0x05, 0xff, 0x41, 0x1a) } else { Color32::from_rgba_premultiplied(0x1e, 0x2c, 0x16, 0x30) }
 }
 
-fn removed_bg(light: bool) -> Color32 {
+pub(crate) fn removed_bg(light: bool) -> Color32 {
     if light { Color32::from_rgba_unmultiplied(0xff, 0x37, 0x23, 0x1a) } else { Color32::from_rgba_premultiplied(0x34, 0x16, 0x19, 0x38) }
 }
 

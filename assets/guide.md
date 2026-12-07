@@ -812,6 +812,16 @@ Florm lance la commande `claude` avec ta connexion : pas de clé à configurer. 
 (`/model`, `/usage`, `/mcp`, `/memory`, `/agents`…), ses modes (**Maj+Tab**), ses permissions et
 ses nouveautés marchent tels quels.
 
+- **La conversation, dessinée par Florm** : tes messages à droite, les réponses de Claude en
+  texte, ce qu'il a lu ou cherché sur une ligne (un clic : le détail), chaque fichier changé dans
+  une carte avec son diff (**Ouvrir** ; un clic sur « n lignes de plus » le montre en entier),
+  chaque commande dans une carte avec ✔ ou ✖ et la fin de ce qu'elle a affiché. Sous un tour :
+  « Ce tour : 3 fichiers +80 −57 ». En bas, le champ : **Entrée** envoie, **Maj+Entrée** va à la
+  ligne ; **+ Contexte** et ✳ y écrivent. Quand Claude demande une permission, une carte propose
+  **Autoriser** et **Refuser** ; pendant qu'il travaille, **■ Interrompre**. Claude Code tourne
+  toujours derrière : **⌨ Terminal**, en haut à droite, le montre tel quel (ses menus, ses
+  commandes `/…`, « toujours autoriser ») ; **💬 Conversation** revient au dessin
+  (`claude_native` dans settings.toml).
 - **Les conversations**, à gauche, une ligne chacune comme dans l'arborescence des fichiers,
   rangées par ce qui t'attend : **À toi** (elles attendent ta réponse ou ont fini, tous projets
   confondus), **En cours** (Claude écrit), **Au repos**. À gauche de chaque ligne, un signe dit

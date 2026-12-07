@@ -36,6 +36,8 @@ pub struct State {
     pub context: u64,
     /// The quotas of the plan: (window "five_hour" / "seven_day", fraction used, reset time).
     pub limits: Vec<(String, f32, i64)>,
+    /// Its file of messages (drawn as the conversation, see `crate::transcript`).
+    pub transcript: String,
 }
 
 /// The folder of the files of the conversations in a terminal.
@@ -358,7 +360,7 @@ fn write_json(file: &Path, v: &Value) {
 pub fn read(file: &Path) -> State {
     let v = read_json(file);
     let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
-    State { state: s("state"), message: s("message"), session_id: s("session_id"), title: s("title"), model: s("model"), cost: v["cost"].as_f64().unwrap_or(0.0), context: v["context"].as_u64().unwrap_or(0), limits: limits_of(&v["limits"]) }
+    State { state: s("state"), message: s("message"), session_id: s("session_id"), title: s("title"), model: s("model"), cost: v["cost"].as_f64().unwrap_or(0.0), context: v["context"].as_u64().unwrap_or(0), limits: limits_of(&v["limits"]), transcript: s("transcript") }
 }
 
 /// The quotas of the status line (`rate_limits`: each window its percentage used and its reset).
@@ -579,6 +581,9 @@ fn on_event(file: &Path, what: &str, event: &Value) {
     }
     if let Some(id) = event["session_id"].as_str().filter(|s| !s.is_empty()) {
         v["session_id"] = json!(id);
+    }
+    if let Some(t) = event["transcript_path"].as_str().filter(|s| !s.is_empty()) {
+        v["transcript"] = json!(t);
     }
     let prompt = event["prompt"].as_str().unwrap_or("").trim();
     if what == "busy" && v["title"].as_str().unwrap_or("").is_empty() && !prompt.is_empty() && !prompt.starts_with('/') {
