@@ -133,9 +133,8 @@ l'éditeur.
   se voient que dans **Fichiers** ; Claude, Git, les pull requests et la recherche prennent toute la
   place. Un clic sur une vue la montre ; un autre, ou **Fichiers**, revient à l'éditeur, sur le
   dernier fichier montré. Sous elle, chaque vue a la même barre (même hauteur, même texte). À gauche
-  des vues Fichiers, Claude, Pull requests et Recherche, une colonne : l'arborescence, les conversations, la liste des pull
-  requests, les champs de la recherche et les fichiers trouvés (un clic va à leur premier résultat) ;
-  **Ctrl+B** la masque. Dans Claude, la colonne de droite (les fichiers modifiés du dépôt) ne se montre
+  des vues Fichiers, Claude et Pull requests, une colonne : l'arborescence, les conversations, la liste des pull
+  requests ; **Ctrl+B** la masque. La recherche a ses champs en haut et ses résultats dessous, sur toute la largeur. Dans Claude, la colonne de droite (les fichiers modifiés du dépôt) ne se montre
   que s'il y en a ; le contexte utilisé par la conversation choisie est un trait fin sous sa ligne
   (le détail au survol). À droite, le
   **numéro de version** de Florm (un clic cherche une mise à jour), puis les **Préférences** (clic droit : Langages, Extensions) ;
@@ -200,8 +199,6 @@ Le `.gitignore` est respecté.
 
 ### Texte, regex, remplacement
 
-- Dans la colonne de gauche, le champ prend toute la largeur ; **Entrée** cherche, et ses options
-  sont sur la ligne en dessous, avec les recherches récentes et **Remplacer**.
 - **Aa** respecte la casse, **« »** cherche le mot entier, **.*** active les expressions régulières :
   `def _compute_\w+` trouve toutes les méthodes de calcul, `^\s*import ` les imports.
 - Avec **Remplacer** (à droite de **Rechercher**), le remplacement s'affiche ; en regex `$1`, `$2` reprennent les groupes :

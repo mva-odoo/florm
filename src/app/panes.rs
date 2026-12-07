@@ -251,8 +251,7 @@ impl App {
             document::View::Search => {
                 // on the editor's background, as in Zed
                 let bg = ui.visuals().extreme_bg_color;
-                // with the column at the left, the results put their own margin
-                let m = if self.show_sidebar { egui::Margin::ZERO } else { egui::Margin { left: 12, right: 12, top: 10, bottom: 4 } };
+                let m = egui::Margin { left: 12, right: 12, top: 10, bottom: 4 };
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE.fill(bg).inner_margin(m))
                     .show(ui, |ui| self.search_ui(ui));

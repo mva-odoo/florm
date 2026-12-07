@@ -129,9 +129,9 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   place. **Each view has the window to itself**: the tree and the tabs of the files only show in
   **Files**; Claude, Git, the pull requests and the search take all the room. A click on a view shows
   it; another one, or **Files**, goes back to the editor, on the last file shown. Under it, every view
-  has the same bar (same height, same text). At the left of the Files, Claude, Pull requests and Search views, a column: the tree, the
-  conversations, the list of the pull requests, the search fields and the files found (a
-  click goes to their first result); **Ctrl+B** hides it. In Claude, the right column (the changed
+  has the same bar (same height, same text). At the left of the Files, Claude and Pull requests views, a column: the tree, the
+  conversations, the list of the pull requests; **Ctrl+B** hides it. The search has its fields at
+  the top and its results under them, on the whole width. In Claude, the right column (the changed
   files of the repository) only shows when there are some; the context used by the chosen
   conversation is a thin line under its row (the details on hover). On the right, Florm's **version number** (a click looks for an update),
   then the **Preferences** (right click: Languages, Extensions); when there is an update, its icon (an
@@ -193,8 +193,6 @@ The `.gitignore` is respected.
 
 ### Text, regex, replacement
 
-- In the left column, the field takes the whole width; **Enter** searches, and its options are on
-  the line under it, with the recent searches and **Replace**.
 - **Aa** matches case, **« »** searches the whole word, **.*** turns on regular expressions:
   `def _compute_\w+` finds all the compute methods, `^\s*import ` the imports.
 - With **Replace** (on the right of **Find**), the replacement shows; in regex `$1`, `$2` take back the groups:
