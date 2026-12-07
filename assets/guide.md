@@ -830,7 +830,7 @@ ses nouveautés marchent tels quels.
   « Ce tour : 3 fichiers +80 −57 », et sous le dernier **↶ Revenir en arrière…** (le
   `/rewind` de Claude Code : la conversation, les fichiers ou les deux, comme avant un de tes
   messages). Au-dessus du champ, **la liste des tâches** de Claude pendant qu'il travaille (✓ fait,
-  ◌ en cours, ○ à faire). En bas, le champ : **Entrée** envoie, **Maj+Entrée** va à la
+  ◌ en cours, ○ à faire). En bas, le champ : **Entrée** (ou **Ctrl+Entrée**) envoie, **Maj+Entrée** va à la
   ligne ; **+ Contexte** et ✳ y écrivent ; **@** suivi du début d'un nom propose les fichiers du
   projet (**Tab** ou **Entrée** en prend un). Sous le champ, **Modèle ▾** (Opus, Sonnet, Haiku) et
   **Mode ⇄** (normal, accepte les modifications, plan… : le Maj+Tab de Claude Code), et le

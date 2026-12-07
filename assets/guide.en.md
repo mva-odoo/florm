@@ -801,7 +801,7 @@ new in it work as they are.
   end of what it printed. Under a turn: “This turn: 3 files +80 −57”, and under the last one **↶ Go back…** (Claude Code's
   `/rewind`: the conversation, the files or both, as before one of your messages). Above the field,
   **Claude's list of tasks** while it works (✓ done, ◌ under way, ○ to do). At the bottom, the field:
-  **Enter** sends, **Shift+Enter** goes to the line; **+ Context** and ✳ write into it; **@**
+  **Enter** (or **Ctrl+Enter**) sends, **Shift+Enter** goes to the line; **+ Context** and ✳ write into it; **@**
   followed by the start of a name offers the files of the project (**Tab** or **Enter** takes one).
   Under the field, **Model ▾** (Opus, Sonnet, Haiku) and **Mode ⇄** (normal, accepts edits, plan…:
   Claude Code's Shift+Tab), and the **context** used (orange past 80 %, with **Sum up

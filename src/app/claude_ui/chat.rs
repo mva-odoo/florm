@@ -246,7 +246,8 @@ fn composer(ui: &mut egui::Ui, c: &mut ClaudeUi, s: crate::highlight::Surfaces, 
         c.mentions = (String::new(), Vec::new());
         c.focus = true;
     }
-    let enter = focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    // Enter sends, Ctrl+Enter too (⌘+Enter on macOS, as for a commit message)
+    let enter = focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
     egui::Frame::NONE.fill(s.editor).stroke(egui::Stroke::new(1.0, if focused { s.focused } else { s.border })).corner_radius(10.0).inner_margin(egui::Margin { left: 12, right: 8, top: 8, bottom: 8 }).show(ui, |ui| {
         ui.horizontal(|ui| {
             let send_w = 34.0;
@@ -255,7 +256,7 @@ fn composer(ui: &mut egui::Ui, c: &mut ClaudeUi, s: crate::highlight::Surfaces, 
                 .frame(egui::Frame::NONE)
                 .desired_rows(2)
                 .desired_width(ui.available_width() - send_w - 8.0)
-                .hint_text(t!("Écris à Claude…  (Entrée : envoyer · Maj+Entrée : à la ligne · / commandes · @ fichiers)", "Write to Claude…  (Enter: send · Shift+Enter: new line · / commands · @ files)"));
+                .hint_text(t!("Écris à Claude…  (Entrée ou Ctrl+Entrée : envoyer · Maj+Entrée : à la ligne · / commandes · @ fichiers)", "Write to Claude…  (Enter or Ctrl+Enter: send · Shift+Enter: new line · / commands · @ files)"));
             let r = ui.add(field);
             if std::mem::take(&mut c.focus) {
                 r.request_focus();
