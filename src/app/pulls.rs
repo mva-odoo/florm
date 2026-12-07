@@ -126,6 +126,8 @@ pub(super) enum PrAct {
     Viewed(String, bool),
     /// The log of a GitHub Actions job (name of the check, job).
     Log(String, u64),
+    /// The same log given to Claude, to find why the check fails and fix it.
+    FixLog(String, u64),
     /// Something copied, said in the status bar.
     Copied(String),
     /// The conversations ticked sent to Claude, to handle them in the code.
@@ -226,6 +228,33 @@ impl App {
                 self.log(e.clone());
                 self.set_error(tf!("Log de {name} : échec — {}", "Log of {name}: failed — {}", e.lines().next().unwrap_or("")));
             }
+        }
+    }
+
+    /// The log of a failing check given to Claude (in the conversation shown if nothing was said
+    /// in it yet in this folder, else in a new one).
+    pub(super) fn pr_log_to_claude(&mut self, repo: PathBuf, what: String, r: Result<String, String>) {
+        let mut f = what.split('\u{1f}');
+        let (name, n, head) = (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
+        let log = match r {
+            Ok(l) => l,
+            Err(e) => {
+                self.set_error(tf!("Log de {name} : échec — {}", "Log of {name}: failed — {}", e.lines().next().unwrap_or("")));
+                return;
+            }
+        };
+        let lines: Vec<&str> = log.lines().collect();
+        let tail = lines[lines.len().saturating_sub(200)..].join("\n");
+        let text = tf!(
+            "Le check CI « {name} » de la pull request #{n} (branche {head}) échoue. Voici la fin de son log :\n\n```\n{tail}\n```\n\nTrouve la cause et corrige-la.",
+            "The CI check “{name}” of pull request #{n} (branch {head}) fails. Here is the end of its log:\n\n```\n{tail}\n```\n\nFind the cause and fix it."
+        );
+        if !(self.claude.is_empty() && self.claude.dir.as_deref() == Some(repo.as_path())) {
+            self.claude_new_in(repo);
+        }
+        self.open_claude();
+        if self.claude_send_text(text) {
+            self.set_status(tf!("Log de {name} envoyé à Claude", "Log of {name} sent to Claude"));
         }
     }
 
@@ -417,14 +446,46 @@ impl App {
                 ui.label(RichText::new(t!("Aucune pull request", "No pull request")).weak());
                 return;
             }
+            // the open ones sorted by what they wait for, a section each
+            let sections: Vec<(&str, Vec<&github::PrSummary>)> = if STATES[p.state].0 == "open" {
+                let mut s: Vec<(&str, Vec<&github::PrSummary>)> = [
+                    t!("Changements demandés", "Changes requested"),
+                    t!("Approuvées", "Approved"),
+                    t!("En attente de relecture", "Waiting for review"),
+                    t!("Brouillons", "Drafts"),
+                ].into_iter().map(|t| (t, Vec::new())).collect();
+                for pr in shown {
+                    let k = match (pr.is_draft, pr.review_decision.as_deref()) {
+                        (true, _) => 3,
+                        (_, Some("CHANGES_REQUESTED")) => 0,
+                        (_, Some("APPROVED")) => 1,
+                        _ => 2,
+                    };
+                    s[k].1.push(pr);
+                }
+                s.retain(|(_, l)| !l.is_empty());
+                s
+            } else {
+                vec![("", shown)]
+            };
             egui::ScrollArea::vertical().id_salt("pr_list_scroll").auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for pr in shown {
-                    let r = pr_row(ui, pr, p.selected == Some(pr.number), accent);
-                    if r.clicked() {
-                        *act = Some(PrAct::Select(pr.number));
+                for (title, prs) in sections {
+                    if !title.is_empty() {
+                        ui.add_space(8.0);
+                        let mut job = egui::text::LayoutJob::default();
+                        let weak = ui.visuals().weak_text_color();
+                        job.append(&format!("{} · {}", title.to_uppercase(), prs.len()), 4.0, egui::TextFormat { font_id: egui::FontId::proportional(11.0), color: weak, extra_letter_spacing: 0.6, ..Default::default() });
+                        ui.label(job);
+                        ui.add_space(4.0);
                     }
-                    r.context_menu(|ui| quick_menu(ui, pr.number, &pr.url, true, act));
+                    for pr in prs {
+                        let r = pr_row(ui, pr, p.selected == Some(pr.number), accent);
+                        if r.clicked() {
+                            *act = Some(PrAct::Select(pr.number));
+                        }
+                        r.context_menu(|ui| quick_menu(ui, pr.number, &pr.url, true, act));
+                    }
                 }
             });
         };
@@ -627,7 +688,7 @@ impl App {
                         // reviewers and assignees on the right, like on GitHub
                         egui::Panel::right("pr_side").frame(crate::app::work_side(ui)).resizable(true).default_size(230.0).size_range(170.0..=420.0).show(ui, |ui| {
                             egui::ScrollArea::vertical().id_salt("pr_side_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                                side_info(ui, d);
+                                side_info(ui, d, &mut act);
                             });
                         });
                         // like GitHub: everything that happened, oldest first, on a line; then whether it
@@ -969,6 +1030,15 @@ impl App {
                 self.set_status(tf!("Log de {name}…", "Log of {name}…"));
                 self.jobs.spawn(move || JobResult::PrLog(name, github::job_log(&repo, job)));
             }
+            Some(PrAct::FixLog(name, job)) => {
+                let Some(Ok(d)) = &self.pr.detail else { return };
+                let (n, head) = (d.number, d.head.clone());
+                self.set_status(tf!("Log de {name} pour Claude…", "Log of {name} for Claude…"));
+                self.jobs.spawn(move || {
+                    let r = github::job_log(&repo, job);
+                    JobResult::PrLogClaude(repo, format!("{name}\u{1f}{n}\u{1f}{head}"), r)
+                });
+            }
             Some(PrAct::Copied(what)) => self.set_status(tf!("Copié : {what}", "Copied: {what}")),
             Some(PrAct::ToClaude) => self.pr_to_claude(repo),
             Some(PrAct::Explain) => {
@@ -1254,6 +1324,9 @@ fn merge_box(ui: &mut egui::Ui, d: &github::PrDetail, method: &mut usize, delete
                             if ui.small_button("Logs").on_hover_text(t!("Ouvrir le log dans un onglet (les étapes en échec seulement s'il y en a)", "Open the log in a tab (only the failed steps if any)")).clicked() {
                                 *act = Some(PrAct::Log(name.clone(), job));
                             }
+                            if c.state == CheckState::Fail && crate::features::on(crate::features::Feature::Claude) && ui.small_button(t!("✳ Corriger avec Claude", "✳ Fix with Claude")).on_hover_text(t!("Claude reçoit la fin du log de ce check, cherche la cause et la corrige", "Claude gets the end of the log of this check, finds the cause and fixes it")).clicked() {
+                                *act = Some(PrAct::FixLog(name.clone(), job));
+                            }
                         }
                         if !c.url.is_empty() && ui.small_button("↗").on_hover_text(t!("Ouvrir les détails dans le navigateur", "Open the details in the browser")).clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(&c.url));
@@ -1282,6 +1355,19 @@ fn merge_box(ui: &mut egui::Ui, d: &github::PrDetail, method: &mut usize, delete
                                     yes: t!("Fusionner", "Merge").into(),
                                     label: tf!("Fusion de la PR #{n}", "Merge of PR #{n}"),
                                     cmds: vec![github::merge_args(n, m, *delete_branch)],
+                                });
+                            }
+                            // GitHub merges it itself once the checks and reviews asked for pass
+                            let waiting = d.checks.iter().any(|c| c.state == CheckState::Pending) || d.review_decision == "REVIEW_REQUIRED";
+                            if waiting && ui.add_enabled(!busy && !conflicts, egui::Button::new(t!("Fusionner quand c'est prêt", "Merge when ready"))).on_hover_text(format!("gh pr merge --auto --{m} : GitHub fusionne dès que les checks et les revues demandées passent")).clicked() {
+                                let mut cmd = github::merge_args(n, m, *delete_branch);
+                                cmd.push("--auto".into());
+                                *act = Some(PrAct::Ask {
+                                    title: t!("Fusionner quand c'est prêt", "Merge when ready").into(),
+                                    msg: tf!("GitHub fusionnera #{n} « {} » dans {base} ({}) dès que les checks et les revues demandées passent. D'accord ?", "GitHub will merge #{n} “{}” into {base} ({}) as soon as the checks and the reviews asked for pass. OK?", d.title, t!(fr, en)),
+                                    yes: t!("Activer", "Turn on").into(),
+                                    label: tf!("Fusion automatique de la PR #{n}", "Auto-merge of PR #{n}"),
+                                    cmds: vec![cmd],
                                 });
                             }
                             egui::ComboBox::from_id_salt("pr_merge_method").selected_text(t!(fr, en)).show_ui(ui, |ui| {
@@ -1331,8 +1417,9 @@ fn merge_box(ui: &mut egui::Ui, d: &github::PrDetail, method: &mut usize, delete
         });
 }
 
-/// Reviewers and assignees, as they are on GitHub (changed there: the page is a click away).
-fn side_info(ui: &mut egui::Ui, d: &github::PrDetail) {
+/// Reviewers, assignees and labels, as they are on GitHub; a reviewer asked for and a label added
+/// from here (`gh pr edit`).
+fn side_info(ui: &mut egui::Ui, d: &github::PrDetail, act: &mut Option<PrAct>) {
     // each part under a line, its title in small bold, as on GitHub
     let mut first = true;
     let mut title = |ui: &mut egui::Ui, text: &str| {
@@ -1376,9 +1463,42 @@ fn side_info(ui: &mut egui::Ui, d: &github::PrDetail) {
     if d.review_decision == "REVIEW_REQUIRED" && !d.reviewers.iter().any(|(_, s)| s == "APPROVED") {
         ui.label(RichText::new(t!("Relecture requise : une approbation avant de fusionner", "Review required: an approval before merging")).small().color(warn()));
     }
+    let n = d.number;
+    if let Some(who) = add_field(ui, ("pr_add_reviewer", n), t!("+ Demander à… (login)", "+ Ask… (login)")) {
+        *act = Some(PrAct::Gh { label: tf!("Relecture demandée à {who}", "Review asked of {who}"), cmds: vec![github::pr_args("edit", n, &["--add-reviewer", &who])], draft: None });
+    }
     title(ui, t!("Assignés", "Assignees"));
     let assignees: Vec<(String, String)> = d.assignees.iter().map(|a| (a.clone(), String::new())).collect();
     people(ui, &assignees);
+    title(ui, t!("Labels", "Labels"));
+    if d.labels.is_empty() {
+        ui.label(RichText::new(t!("Aucun", "None")).weak());
+    }
+    ui.horizontal_wrapped(|ui| {
+        for l in &d.labels {
+            let r = ui.add(egui::Button::new(RichText::new(format!("{l}  ×")).small()).corner_radius(10.0));
+            if r.on_hover_text(t!("Retirer ce label", "Take this label away")).clicked() {
+                *act = Some(PrAct::Gh { label: tf!("Label {l} retiré", "Label {l} taken away"), cmds: vec![github::pr_args("edit", n, &["--remove-label", l])], draft: None });
+            }
+        }
+    });
+    if let Some(label) = add_field(ui, ("pr_add_label", n), t!("+ Ajouter un label", "+ Add a label")) {
+        *act = Some(PrAct::Gh { label: tf!("Label {label} ajouté", "Label {label} added"), cmds: vec![github::pr_args("edit", n, &["--add-label", &label])], draft: None });
+    }
+}
+
+/// A small field (its text kept by `key`): what was written, once Enter is pressed.
+fn add_field(ui: &mut egui::Ui, key: (&str, u64), hint: &str) -> Option<String> {
+    let id = egui::Id::unique("pr_side_field").with(key);
+    let mut text = ui.data(|d| d.get_temp::<String>(id).unwrap_or_default());
+    let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(hint).desired_width(f32::INFINITY));
+    let done = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !text.trim().is_empty();
+    let out = done.then(|| text.trim().to_string());
+    if done {
+        text.clear();
+    }
+    ui.data_mut(|d| d.insert_temp(id, text));
+    out
 }
 
 /// A pull request in the list (as in Atom): the author's initials, the title on up to two lines,
@@ -1997,7 +2117,7 @@ mod render_check {
                 egui::CentralPanel::default().show(ui, |ui| {
                     let mut act = None;
                     merge_box(ui, &d, &mut method, &mut delete, &mut all, false, Color32::BLUE, &mut act);
-                    side_info(ui, &d);
+                    side_info(ui, &d, &mut None);
                     comment_block(ui, "bob", "", None, |ui| {
                         ui.label("salut");
                     });
@@ -2029,7 +2149,7 @@ mod render_check {
                 egui::CentralPanel::default().show(ui, |ui| {
                     let r = egui::Panel::right("pr_side").frame(crate::app::work_side(ui)).resizable(true).default_size(side_w).size_range(170.0..=420.0).show(ui, |ui| {
                         egui::ScrollArea::vertical().id_salt("pr_side_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                            side_info(ui, &d);
+                            side_info(ui, &d, &mut None);
                         });
                     });
                     panel = r.response.rect;

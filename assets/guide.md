@@ -294,6 +294,11 @@ d'habitude.
   d'abord les commits du serveur, puis propose la branche sur laquelle rejouer les tiens (celles du
   serveur d'abord, master ou main en tête). Quand un push est refusé, le message d'erreur
   propose aussi **⬆ Forcer (--force-with-lease)**.
+- **Le filtre** de la barre (message, auteur, hash, branche) propose aussi **🔍 Chercher « … »
+  aussi dans le code des commits** : les commits dont les changements ajoutent ou retirent ce texte
+  (`git log -S`) s'ajoutent à la liste.
+- Clic droit sur le dernier commit : **↶ Annuler ce commit (garder les changements)** (`git reset
+  --soft HEAD~1`) : le commit disparaît, ses changements restent dans tes fichiers, indexés.
 - Clic droit sur un commit du graphe : en plus du checkout, du cherry-pick, du revert…
   - **Créer un tag ici**  (« v1.2 », ou « v1.2 message » pour un tag annoté) ; sur un tag :
     **Pousser le tag**, **Supprimer le tag** (en local, ou aussi sur le remote)
@@ -747,7 +752,11 @@ milieu de la vue le dit, avec un bouton **Se connecter** qui lance `gh auth logi
   ou fermée), le titre sur deux lignes au plus, `#numéro · branche · âge`, et à droite l'état de
   la revue (**👍** approuvée, **✖** à corriger, **👁** revue demandée) ; les checks sont dans la PR
   ouverte (la liste se charge ainsi bien plus vite). Au départ,
-  **les tiennes** (préférence « Auteur affiché au départ » pour voir toutes les PR).
+  **les tiennes** (préférence « Auteur affiché au départ » pour voir toutes les PR). Dans la
+  colonne de droite d'une PR, **+ Demander à…** demande une relecture (un login, Entrée) et les
+  **labels** s'ajoutent ou se retirent (×). Les PR
+  ouvertes sont rangées par ce qu'elles attendent : **Changements demandés**, **Approuvées**,
+  **En attente de relecture**, **Brouillons**.
 - Une PR que tu viens de créer s'ouvre dès que GitHub la connaît (quelques secondes).
 - **La vue sert à lire** : pour écrire (commenter, répondre, approuver, résoudre une
   conversation), **Ouvrir sur GitHub** dans l'en-tête. Les aides de Claude restent (✳ Revue IA,
@@ -791,9 +800,11 @@ milieu de la vue le dit, avec un bouton **Se connecter** qui lance `gh auth logi
 - En bas de la conversation, le cadre de fusion, dans la couleur de l'état (rouge bloquée, orange
   s'il manque quelque chose, vert prête) : où en est la PR (**Revue requise**, **Conflits**, **En
   retard**, **Prête à fusionner**…), les **checks** (ceux en échec toujours visibles, un clic pour
-  tous ; **Logs** ouvre le log d'un job GitHub Actions dans un onglet, **↻ Relancer les
-  échecs**), et les boutons : **Fusionner** (commit de fusion, squash ou rebase, supprimer la
-  branche), **⟳ Mettre à jour la branche** (merge ou rebase de la base), **Prête pour la
+  tous ; **Logs** ouvre le log d'un job GitHub Actions dans un onglet, **✳ Corriger avec
+  Claude** lui donne la fin du log d'un check en échec pour qu'il trouve la cause et la corrige,
+  **↻ Relancer les échecs**), et les boutons : **Fusionner** (commit de fusion, squash ou rebase, supprimer la
+  branche), **Fusionner quand c'est prêt** (tant que des checks tournent ou qu'une revue est
+  demandée : GitHub fusionne dès qu'ils passent), **⟳ Mettre à jour la branche** (merge ou rebase de la base), **Prête pour la
   revue** / **Repasser en brouillon**, **Fermer** / **Rouvrir**. Fusionner, fermer et rebaser
   demandent confirmation.
 - À droite, pour information : les relecteurs avec leur avis (✔ approuvé, ✖ changements demandés,
@@ -816,8 +827,19 @@ ses nouveautés marchent tels quels.
   texte, ce qu'il a lu ou cherché sur une ligne (un clic : le détail), chaque fichier changé dans
   une carte avec son diff (**Ouvrir** ; un clic sur « n lignes de plus » le montre en entier),
   chaque commande dans une carte avec ✔ ou ✖ et la fin de ce qu'elle a affiché. Sous un tour :
-  « Ce tour : 3 fichiers +80 −57 ». En bas, le champ : **Entrée** envoie, **Maj+Entrée** va à la
-  ligne ; **+ Contexte** et ✳ y écrivent. Quand Claude demande une permission, une carte propose
+  « Ce tour : 3 fichiers +80 −57 », et sous le dernier **↶ Revenir en arrière…** (le
+  `/rewind` de Claude Code : la conversation, les fichiers ou les deux, comme avant un de tes
+  messages). Au-dessus du champ, **la liste des tâches** de Claude pendant qu'il travaille (✓ fait,
+  ◌ en cours, ○ à faire). En bas, le champ : **Entrée** envoie, **Maj+Entrée** va à la
+  ligne ; **+ Contexte** et ✳ y écrivent ; **@** suivi du début d'un nom propose les fichiers du
+  projet (**Tab** ou **Entrée** en prend un). Sous le champ, **Modèle ▾** (Opus, Sonnet, Haiku) et
+  **Mode ⇄** (normal, accepte les modifications, plan… : le Maj+Tab de Claude Code), et le
+  **contexte** utilisé (en orange passé 80 %, avec **Résumer (/compact)**). **/** au début du
+  champ propose les commandes de Claude Code avec ce qu'elles font, celles du projet et les tiennes
+  (`.claude/commands`), et les skills (↑ ↓ pour choisir, **Tab** ou **Entrée** pour la prendre) ;
+  celles qui ouvrent un écran à elles (`/config`, `/resume`, `/mcp`, `/model` seul…) passent au
+  terminal. Dans la conversation : les commandes tapées et ce qu'elles ont affiché, les sous-agents
+  au travail, les erreurs, et la durée de chaque tour. Quand Claude demande une permission, une carte propose
   **Autoriser** et **Refuser** ; pendant qu'il travaille, **■ Interrompre**. Claude Code tourne
   toujours derrière : **⌨ Terminal**, en haut à droite, le montre tel quel (ses menus, ses
   commandes `/…`, « toujours autoriser ») ; **💬 Conversation** revient au dessin

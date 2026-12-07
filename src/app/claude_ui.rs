@@ -99,6 +99,10 @@ pub(super) struct ClaudeUi {
     /// being written under it.
     pub(super) transcript: Option<crate::transcript::Transcript>,
     pub(super) draft: String,
+    /// The files proposed for the `@…` being written in it: (that text, the files).
+    pub(super) mentions: (String, Vec<(String, String)>),
+    /// The commands that can be typed (`/…`), read once the first `/` is written.
+    pub(super) commands: Option<Vec<(String, String)>>,
 }
 
 impl ClaudeUi {
@@ -473,6 +477,9 @@ impl App {
         self.claude.drop_area = Some((ui.ctx().cumulative_pass_nr(), ui.max_rect()));
         let accounts = self.claude_accounts();
         let account_name = claude_account::find(&accounts, &self.claude.account).name.clone();
+        if self.settings.claude_native {
+            self.claude_mentions();
+        }
         let (term, colors, light) = (&mut self.term, self.hl.colors, self.hl.is_light());
         let max_columns = self.settings.claude_max_columns;
         let c = &mut self.claude;
@@ -527,14 +534,70 @@ impl App {
         }
     }
 
+    /// The files of the project matching the `@…` at the end of the message being written (once
+    /// for each text), named from the folder of the conversation.
+    fn claude_mentions(&mut self) {
+        // a command of Claude Code being written: those whose name has its letters
+        if let Some(q) = chat::slash_query(&self.claude.draft) {
+            let key = format!("/{q}");
+            if key == self.claude.mentions.0 {
+                return;
+            }
+            if self.claude.commands.is_none() {
+                let accounts = self.claude_accounts();
+                let account = claude_account::find(&accounts, &self.claude.account).dir.clone().unwrap_or_else(|| crate::config::home().join(".claude"));
+                self.claude.commands = Some(chat::commands(self.claude.dir.as_deref(), &account));
+            }
+            let all = self.claude.commands.as_deref().unwrap_or_default();
+            let mut scored: Vec<(i32, &(String, String))> = all.iter().filter_map(|c| if q.is_empty() { Some((0, c)) } else { crate::fuzzy::score(q, c.0.trim()).map(|s| (s, c)) }).collect();
+            scored.sort_by(|a, b| b.0.cmp(&a.0));
+            // the command already written whole: nothing more to propose, Enter sends it
+            let found: Vec<(String, String)> = if scored.iter().any(|(_, c)| c.0.trim_end() == key) { Vec::new() } else { scored.into_iter().take(30).map(|(_, c)| c.clone()).collect() };
+            self.claude.mentions = (key, found);
+            return;
+        }
+        let q = chat::mention_query(&self.claude.draft).unwrap_or_default();
+        if q == self.claude.mentions.0 {
+            return;
+        }
+        let mut found = Vec::new();
+        if !q.is_empty() {
+            if self.index.files.is_empty() && self.index.files_at.is_none() {
+                self.refresh_index();
+            }
+            let files = &self.index.files;
+            let mut scored: Vec<(i32, usize)> = (0..files.len()).filter_map(|i| crate::fuzzy::score(&q, files.get(i)?).map(|s| (s, i))).collect();
+            scored.sort_by(|a, b| b.0.cmp(&a.0));
+            let (root, dir) = (self.root.clone().unwrap_or_default(), self.claude.dir.clone().unwrap_or_default());
+            for (_, i) in scored.into_iter().take(8) {
+                let abs = root.join(files.get(i).unwrap_or(""));
+                let name = abs.strip_prefix(&dir).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| abs.to_string_lossy().into_owned());
+                found.push((format!("@{name} "), String::new()));
+            }
+        }
+        self.claude.mentions = (q, found);
+    }
+
     /// What the conversation drawn by Florm asked for.
     fn claude_chat_act(&mut self, act: chat::ChatAct) {
         match act {
             chat::ChatAct::Send(text) => {
+                // one of Claude Code's commands: its menu, if it opens one, in its terminal
+                if text.starts_with('/') {
+                    let screen = chat::opens_screen(&text);
+                    self.claude_term_send(text);
+                    if screen && self.settings.claude_native {
+                        self.claude_toggle_native();
+                    }
+                    return;
+                }
                 if self.claude.wish.is_none() {
                     self.claude.wish = Some(text.clone());
                 }
                 self.claude_term_send(text);
+            }
+            chat::ChatAct::Command(cmd) => {
+                self.claude_term_send(cmd);
             }
             chat::ChatAct::Keys(keys) => {
                 if let Some(id) = self.claude.term {
@@ -542,6 +605,13 @@ impl App {
                 }
             }
             chat::ChatAct::Raw => self.claude_toggle_native(),
+            chat::ChatAct::Rewind => {
+                if let Some(id) = self.claude.term {
+                    self.term.paste(id, "/rewind");
+                    self.term.type_text(id, "\r");
+                }
+                self.claude_toggle_native();
+            }
             chat::ChatAct::Open(path) => {
                 self.open_path(path);
             }

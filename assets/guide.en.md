@@ -281,6 +281,11 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   commits of the server first, then offers the branch to replay yours onto (the server's first,
   master or main on top). When a push is refused, the error message also offers
   **⬆ Force (--force-with-lease)**.
+- **The filter** of the bar (message, author, hash, branch) also offers **🔍 Search “…” in the code
+  of the commits too**: the commits whose changes add or take away this text (`git log -S`) join
+  the list.
+- Right click on the last commit: **↶ Undo this commit (keep the changes)** (`git reset --soft
+  HEAD~1`): the commit goes away, its changes stay in your files, staged.
 - Right click on a commit of the graph: besides checkout, cherry-pick, revert…
   - **Create a tag here** (“v1.2”, or “v1.2 message” for an annotated tag); on a tag:
     **Push the tag**, **Delete the tag** (locally, or on the remote too)
@@ -721,7 +726,11 @@ palette).
   the right the state of the review (**👍** approved, **✖** to fix, **👁** review requested); the
   checks are in the open PR (the list loads much faster that way).
 - On the left, the PRs of the repository (open, merged, closed, yours), with a filter. At the
-  start, **yours** (preference “Author shown at the start” to see all of them).
+  start, **yours** (preference “Author shown at the start” to see all of them). In the right column
+  of a PR, **+ Ask…** asks for a review (a login, Enter) and the **labels** are added or taken away
+  (×). The open ones
+  are sorted by what they wait for: **Changes requested**, **Approved**, **Waiting for review**,
+  **Drafts**.
 - A PR you just created opens as soon as GitHub knows it (a few seconds).
 - **The view is for reading**: to write (comment, reply, approve, resolve a conversation),
   **Open on GitHub** in the header. Claude's help stays (✳ AI review, 🗺 Explain, ✳ Send to
@@ -764,8 +773,10 @@ palette).
 - At the bottom of the conversation, the merge box, in the color of the state (red blocked,
   orange something missing, green ready): where the PR stands (**Review required**,
   **Conflicts**, **Behind**, **Ready to merge**…), the **checks** (the failing ones always shown,
-  a click for all; **Logs** opens the log of a GitHub Actions job in a tab, **↻ Rerun the failed
-  ones**), and the buttons: **Merge** (merge commit, squash or rebase, delete the branch), **⟳ Update the
+  a click for all; **Logs** opens the log of a GitHub Actions job in a tab, **✳ Fix with Claude**
+  gives it the end of the log of a failing check to find the cause and fix it, **↻ Rerun the failed
+  ones**), and the buttons: **Merge** (merge commit, squash or rebase, delete the branch), **Merge when ready** (while checks run or a review is asked for: GitHub merges as
+  soon as they pass), **⟳ Update the
   branch** (merge or rebase of the base), **Ready for review** / **Back to draft**, **Close** /
   **Reopen**. Merge, close and rebase ask first.
 - On the right, for information: the reviewers with their verdict (✔ approved, ✖ changes
@@ -787,8 +798,18 @@ new in it work as they are.
 - **The conversation, drawn by Florm**: your messages on the right, Claude's answers as text, what
   it read or searched on one line (a click: the detail), each changed file in a card with its diff
   (**Open**; a click on “n more lines” shows all of it), each command in a card with ✔ or ✖ and the
-  end of what it printed. Under a turn: “This turn: 3 files +80 −57”. At the bottom, the field:
-  **Enter** sends, **Shift+Enter** goes to the line; **+ Context** and ✳ write into it. When Claude
+  end of what it printed. Under a turn: “This turn: 3 files +80 −57”, and under the last one **↶ Go back…** (Claude Code's
+  `/rewind`: the conversation, the files or both, as before one of your messages). Above the field,
+  **Claude's list of tasks** while it works (✓ done, ◌ under way, ○ to do). At the bottom, the field:
+  **Enter** sends, **Shift+Enter** goes to the line; **+ Context** and ✳ write into it; **@**
+  followed by the start of a name offers the files of the project (**Tab** or **Enter** takes one).
+  Under the field, **Model ▾** (Opus, Sonnet, Haiku) and **Mode ⇄** (normal, accepts edits, plan…:
+  Claude Code's Shift+Tab), and the **context** used (orange past 80 %, with **Sum up
+  (/compact)**). **/** at the start of the field offers Claude Code's commands with what they do,
+  the project's and yours (`.claude/commands`), and the skills (↑ ↓ to choose, **Tab** or **Enter**
+  to take it); those that open a screen of their own (`/config`, `/resume`, `/mcp`, `/model`
+  alone…) go to the terminal. In the conversation: the commands typed and what they printed, the
+  sub-agents at work, the errors, and how long each turn took. When Claude
   asks for a permission, a card offers **Allow** and **Deny**; while it works, **■ Stop**. Claude
   Code still runs behind it: **⌨ Terminal**, at the top right, shows it as it is (its menus, its
   `/…` commands, “always allow”); **💬 Conversation** goes back to the drawing (`claude_native` in

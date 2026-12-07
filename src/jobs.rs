@@ -42,6 +42,8 @@ pub enum JobResult {
     Rewritten { uid: u64, version: u64, what: crate::lint::Rewrite, lines: Option<(usize, usize)>, then_save: bool, result: Result<String, String> },
     /// The last commits of the folder of a Claude conversation (`git log` lines).
     ClaudeCommits(u64, String),
+    /// The commits whose changes add or take away a text (`git log -S`): (the text, their hashes).
+    HistContent(String, String),
     /// What `claude auth status` says of the Claude account named so.
     ClaudeAuth(String, Result<crate::claude_account::Status, String>),
     /// The commits of a pull request fetched to show one of them in the Git view: repository,
@@ -89,6 +91,8 @@ pub enum JobResult {
     Compare(String, Result<String, String>),
     /// Log of a check (its name).
     PrLog(String, Result<String, String>),
+    /// A log for Claude: (repository, "check\x1fnumber\x1fbranch", the log).
+    PrLogClaude(PathBuf, String, Result<String, String>),
     /// The tests of a document (its uid and version), for the ▶ of its gutter: (line, tags).
     TestMarks { uid: u64, version: u64, marks: Vec<(usize, String)> },
     /// Whether the commit of a pull request (branch, commit) is in the branch of the same name.

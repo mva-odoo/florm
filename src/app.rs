@@ -739,6 +739,10 @@ struct HistoryUi {
     loading: bool,
     all: bool,
     filter: String,
+    /// The commits whose changes add or take away a text (`git log -S`): (the text, their hashes),
+    /// shown with the filter while it is that text; being looked for.
+    content: Option<(String, Arc<HashSet<String>>)>,
+    content_loading: bool,
     selected: Option<usize>,
     details: Option<history::Details>,
     /// Diff shown under the commit list.
@@ -761,7 +765,7 @@ struct HistoryUi {
     /// File to scroll to once the diff is loaded (a file clicked in the Git panel).
     jump_path: Option<String>,
     /// The commits matching `filter`, and for which filter, load, length and list of commits.
-    filtered: Option<((String, u64, usize, usize), Arc<Vec<usize>>)>,
+    filtered: Option<((String, u64, usize, usize, usize), Arc<Vec<usize>>)>,
 }
 
 /// A place in a document, for the cursor history (Alt+- / Alt++).
@@ -2257,6 +2261,14 @@ fn commit_menu(ui: &mut egui::Ui, c: &history::Commit, m: &MenuCtx, selected: Op
     }
     let short = &c.hash[..c.hash.len().min(8)];
     ui.label(RichText::new(format!("{short}  {}", c.subject)).small().weak());
+    // the last commit of the branch: undone, its changes kept (to fix them, commit them again)
+    if c.refs.iter().any(|r| r.starts_with("HEAD")) && c.parents.len() == 1 {
+        if ui.button(t!("↶ Annuler ce commit (garder les changements)", "↶ Undo this commit (keep the changes)")).on_hover_text(t!("git reset --soft HEAD~1 : le commit disparaît, ses changements restent dans tes fichiers, indexés. S'il était déjà poussé, il faudra forcer le push", "git reset --soft HEAD~1: the commit goes away, its changes stay in your files, staged. If it was already pushed, the push will have to be forced")).clicked() {
+            *act = Some(HistAct::Reset(c.parents[0].clone(), "--soft"));
+            ui.close();
+        }
+        ui.separator();
+    }
     // branches pointing here: local ones, and remote ones without a local branch of the same name
     let mut branches: Vec<(String, String)> = Vec::new();
     for r in &c.refs {

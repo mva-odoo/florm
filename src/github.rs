@@ -70,6 +70,12 @@ pub fn not_logged() -> &'static str {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
+struct Label {
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct Author {
     #[serde(default)]
     pub login: String,
@@ -291,6 +297,8 @@ pub struct PrDetail {
     /// "org/team", and PENDING, APPROVED, CHANGES_REQUESTED, COMMENTED or DISMISSED).
     pub reviewers: Vec<(String, String)>,
     pub assignees: Vec<String>,
+    /// Its labels (names).
+    pub labels: Vec<String>,
     pub checks: Vec<Check>,
     /// Files marked as viewed by me, by path.
     pub viewed: HashSet<String>,
@@ -338,6 +346,8 @@ struct View {
     #[serde(default)]
     assignees: Vec<Author>,
     #[serde(default)]
+    labels: Vec<Label>,
+    #[serde(default)]
     status_check_rollup: Vec<Value>,
 }
 
@@ -379,7 +389,7 @@ pub fn detail(dir: &Path, n: u64) -> Result<PrDetail, String> {
     // the three questions at the same time (the same three as one after the other, so the same
     // count for GitHub's limits): the wait is the slowest of them, not their sum
     let fields = "id,url,number,title,body,author,createdAt,state,isDraft,headRefName,headRefOid,baseRefName,commits,comments,reviews,\
-reviewDecision,mergeable,mergeStateStatus,reviewRequests,assignees,statusCheckRollup";
+reviewDecision,mergeable,mergeStateStatus,reviewRequests,assignees,labels,statusCheckRollup";
     let n_var = format!("n={n}");
     let query = format!("query={EXTRA}");
     let (view, extra, diff) = std::thread::scope(|s| {
@@ -422,6 +432,7 @@ reviewDecision,mergeable,mergeStateStatus,reviewRequests,assignees,statusCheckRo
         merge_state: v.merge_state_status,
         reviewers,
         assignees: v.assignees.into_iter().map(|a| a.login).collect(),
+        labels: v.labels.into_iter().map(|l| l.name).collect(),
         checks: parse_checks(&v.status_check_rollup),
         viewed,
         number: v.number,

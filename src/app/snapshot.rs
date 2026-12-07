@@ -181,6 +181,11 @@ fn snapshot() {
         t.poll();
         app.claude.transcript = Some(t);
         app.claude.wish = Some("…".into());
+        // its field written (`FLORM_SNAPSHOT_CLAUDE_DRAFT=/co`: the commands proposed)
+        if let Ok(d) = std::env::var("FLORM_SNAPSHOT_CLAUDE_DRAFT") {
+            app.claude.draft = d;
+            app.claude.focus = true;
+        }
         frame(&mut app, 5);
     }
     if let Ok(files) = std::env::var("FLORM_SNAPSHOT_CLAUDE_CHANGED") {

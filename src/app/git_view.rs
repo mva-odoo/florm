@@ -581,6 +581,8 @@ impl App {
         let (mut menu_act, mut clear_notice, mut abort_rebase) = (None, false, false);
         let mut abort_op: Option<Vec<String>> = None;
         let (mut wip_pick, mut wip_ops): (Option<bool>, Vec<Vec<String>>) = (None, Vec::new());
+        // « chercher aussi dans le code » asked for this text (git log -S)
+        let mut content_ask: Option<String> = None;
         // a file staged / unstaged from its row, and a file clicked (its diff shown)
         let (mut file_ops, mut file_jump): (Vec<Vec<String>>, Option<String>) = (Vec::new(), None);
         let accent = self.hl.colors.accent;
@@ -833,6 +835,22 @@ impl App {
                 }
             }
             let idx = h.filtered();
+            // the filter also looks in the changes of the commits, on demand (git log -S: slower)
+            let q = h.filter.trim().to_string();
+            if q.chars().count() >= 2 && h.graph.is_some() {
+                ui.horizontal(|ui| {
+                    let found = h.content.as_ref().filter(|(t, _)| *t == h.filter).map(|(_, s)| s.len());
+                    if h.content_loading {
+                        ui.spinner();
+                        ui.label(RichText::new(t!("Recherche dans le code des commits…", "Searching the code of the commits…")).weak().small());
+                    } else if let Some(n) = found {
+                        ui.label(RichText::new(tf!("🔍 {n} commit(s) ajoutent ou retirent « {q} » dans le code", "🔍 {n} commit(s) add or take away “{q}” in the code")).weak().small());
+                    } else if ui.link(RichText::new(tf!("🔍 Chercher « {q} » aussi dans le code des commits", "🔍 Search “{q}” in the code of the commits too")).small()).on_hover_text(t!("Les commits dont les changements ajoutent ou retirent ce texte (git log -S)", "The commits whose changes add or take away this text (git log -S)")).clicked() {
+                        content_ask = Some(h.filter.clone());
+                    }
+                });
+                ui.add_space(4.0);
+            }
             let Some(g) = &h.graph else {
                 match &h.error {
                     Some(e) => ui.label(RichText::new(e).color(err())),
@@ -1307,6 +1325,18 @@ impl App {
         if let (Some(args), Some(repo)) = (abort_op, self.history.repo.clone()) {
             self.confirm_abort(repo, args);
         }
+        if let (Some(q), Some(repo)) = (content_ask, self.history.repo.clone()) {
+            self.history.content_loading = true;
+            let all = self.history.all;
+            self.jobs.spawn(move || {
+                let pick = format!("-S{}", q.trim());
+                let mut args = vec!["log", "--format=%H", "-n", "5000", pick.as_str()];
+                if all {
+                    args.push("--all");
+                }
+                JobResult::HistContent(q, git::stdout(&repo, &args).unwrap_or_default())
+            });
+        }
         if let Some(a) = menu_act {
             let repo = self.history.repo.clone();
             match (a, repo) {
@@ -1571,7 +1601,8 @@ impl HistoryUi {
     /// or the graph changed (a graph has up to 100 000 commits).
     fn filtered(&mut self) -> Arc<Vec<usize>> {
         let Some(g) = &self.graph else { return Arc::default() };
-        let key = (self.filter.clone(), self.gen, g.commits.len(), g.commits.as_ptr() as usize);
+        let content = self.content.as_ref().filter(|(q, _)| *q == self.filter).map(|(_, set)| set.clone());
+        let key = (self.filter.clone(), self.gen, g.commits.len(), g.commits.as_ptr() as usize, content.as_ref().map_or(0, |s| s.len() + 1));
         if let Some((k, idx)) = &self.filtered {
             if *k == key {
                 return idx.clone();
@@ -1588,6 +1619,7 @@ impl HistoryUi {
                         || c.author.to_lowercase().contains(&f)
                         || c.hash.starts_with(&f)
                         || c.refs.iter().any(|r| r.to_lowercase().contains(&f))
+                        || content.as_ref().is_some_and(|s| s.contains(&c.hash))
                 })
                 .collect()
         };

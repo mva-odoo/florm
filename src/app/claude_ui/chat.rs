@@ -12,10 +12,14 @@ use crate::transcript::Item;
 pub(super) enum ChatAct {
     /// A message, sent to Claude.
     Send(String),
+    /// One of Claude Code's commands (`/model sonnet`), sent as it is.
+    Command(String),
     /// Keys typed in Claude's terminal (Enter: yes; Escape: no, or stop).
     Keys(&'static str),
     /// Its terminal shown.
     Raw,
+    /// Back to before a message: Claude Code's /rewind, in its terminal.
+    Rewind,
     Open(PathBuf),
 }
 
@@ -30,6 +34,7 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
     let side = pad(ui.available_width());
     let frame = egui::Frame::NONE.fill(bg).inner_margin(egui::Margin { left: side, right: side, top: 6, bottom: 12 });
     egui::Panel::bottom(egui::Id::unique("claude_chat_input").with(c.id)).frame(frame).resizable(false).show_separator_line(false).show(ui, |ui| {
+        todo_card(ui, c);
         waiting_card(ui, c, &mut act);
         if c.busy && !c.term_waiting {
             ui.horizontal(|ui| {
@@ -42,6 +47,7 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
             ui.add_space(4.0);
         }
         composer(ui, c, s, &mut act);
+        settings_row(ui, c, &mut act);
     });
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(bg)).show(ui, |ui| {
         let items = c.transcript.as_ref().map_or(&[][..], |t| &t.items[..]);
@@ -64,8 +70,9 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
                 ui.set_max_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 10.0;
                 for (k, item) in items.iter().enumerate() {
-                    if matches!(item, Item::User(_)) && k > 0 {
-                        turn_footer(ui, t.turn_sum(k));
+                    // the end of a turn: said by Claude Code (with its time), else before the next message
+                    if matches!(item, Item::User(_)) && k > 0 && !matches!(items[k - 1], Item::TurnEnd(_)) {
+                        turn_footer(ui, t.turn_sum(k), None);
                     }
                     let id = egui::Id::unique("claude_chat").with(("claude_chat", c.id, k));
                     match item {
@@ -80,15 +87,72 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
                             }
                         }
                         Item::Command { desc, cmd, output, failed } => command_card(ui, id, s, desc, cmd, output, *failed),
+                        Item::Agent { desc, failed } => agent_line(ui, desc, *failed),
+                        Item::Slash(line) => {
+                            ui.horizontal(|ui| {
+                                let accent = ui.visuals().selection.stroke.color;
+                                icon(ui, |p, c| crate::icons::paint_terminal(p, c, accent));
+                                ui.label(RichText::new(line).monospace().size(12.5).color(accent));
+                            });
+                        }
+                        Item::Output(text) => {
+                            egui::Frame::NONE.fill(s.surface).corner_radius(6.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                let shown: String = text.lines().take(40).collect::<Vec<_>>().join("\n");
+                                ui.add(egui::Label::new(RichText::new(shown).monospace().size(12.0)).wrap());
+                            });
+                        }
+                        Item::Note(text, error) => {
+                            let rich = if *error { RichText::new(format!("✖ {text}")).color(err()) } else { RichText::new(text).weak().italics() };
+                            ui.add(egui::Label::new(rich.size(12.5)).wrap());
+                        }
+                        Item::TurnEnd(ms) => turn_footer(ui, t.turn_sum(k), Some(*ms)),
                     }
                 }
                 if !c.busy {
-                    turn_footer(ui, t.turn_sum(items.len()));
+                    if !matches!(items.last(), Some(Item::TurnEnd(_))) {
+                        turn_footer(ui, t.turn_sum(items.len()), None);
+                    }
+                    ui.horizontal(|ui| {
+                        let r = ui.add(egui::Button::new(RichText::new(t!("↶ Revenir en arrière…", "↶ Go back…")).weak().size(12.0)).frame(false));
+                        if r.on_hover_text(t!("Revenir à l'état d'avant un de tes messages : la conversation, les fichiers, ou les deux (/rewind de Claude Code, dans son terminal)", "Go back to before one of your messages: the conversation, the files, or both (Claude Code's /rewind, in its terminal)")).clicked() {
+                            act = Some(ChatAct::Rewind);
+                        }
+                    });
                 }
             });
         });
     });
     act
+}
+
+/// A painted icon of 18 × 18 points, in the line.
+fn icon(ui: &mut egui::Ui, paint: impl FnOnce(&egui::Painter, egui::Pos2)) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
+    paint(ui.painter(), rect.center());
+}
+
+/// Claude's list of tasks while some are not done: ✓ done, ◌ under way, ○ to do.
+fn todo_card(ui: &mut egui::Ui, c: &ClaudeUi) {
+    let Some(t) = &c.transcript else { return };
+    if t.todos.is_empty() || t.todos.iter().all(|(_, s)| s == "completed") && !c.busy {
+        return;
+    }
+    let done = t.todos.iter().filter(|(_, s)| s == "completed").count();
+    egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 4, top: 0, bottom: 6 }).show(ui, |ui| {
+        ui.label(RichText::new(tf!("Tâches · {done}/{}", "Tasks · {done}/{}", t.todos.len())).weak().size(12.0));
+        for (text, status) in &t.todos {
+            let (mark, rich) = match status.as_str() {
+                "completed" => ("✓", RichText::new(text).weak().strikethrough()),
+                "in_progress" => ("◌", RichText::new(text).strong()),
+                _ => ("○", RichText::new(text)),
+            };
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(mark).weak());
+                ui.add(egui::Label::new(rich.size(13.0)).truncate());
+            });
+        }
+    });
 }
 
 /// Claude waits for the user: a permission (Autoriser / Refuser, its keys in the terminal), or a
@@ -101,7 +165,11 @@ fn waiting_card(ui: &mut egui::Ui, c: &ClaudeUi, act: &mut Option<ChatAct>) {
     let tint = crate::highlight::mix(ui.visuals().panel_fill, warn(), 0.10);
     egui::Frame::NONE.fill(tint).stroke(egui::Stroke::new(1.0, crate::highlight::mix(ui.visuals().panel_fill, warn(), 0.45))).corner_radius(8.0).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(t!("⚠ Claude attend ta réponse", "⚠ Claude waits for your answer")).strong());
+        ui.horizontal(|ui| {
+            let accent = ui.visuals().selection.stroke.color;
+            icon(ui, |p, c| crate::icons::paint_shield(p, c, 15.0, accent, Color32::WHITE));
+            ui.label(RichText::new(t!("Claude attend ta réponse", "Claude waits for your answer")).strong());
+        });
         if !message.is_empty() {
             ui.label(message);
         }
@@ -127,6 +195,57 @@ fn waiting_card(ui: &mut egui::Ui, c: &ClaudeUi, act: &mut Option<ChatAct>) {
 fn composer(ui: &mut egui::Ui, c: &mut ClaudeUi, s: crate::highlight::Surfaces, act: &mut Option<ChatAct>) {
     let id = egui::Id::unique("claude_chat").with(("claude_chat_field", c.id));
     let focused = ui.memory(|m| m.has_focus(id));
+    // what is proposed for the `/…` or the `@…` being written: ↑ ↓ choose, Tab or Enter takes it
+    let mut take: Option<String> = None;
+    if focused && !c.mentions.1.is_empty() {
+        let sel_id = id.with("sel");
+        let n = c.mentions.1.len();
+        let mut sel = ui.data(|d| d.get_temp::<usize>(sel_id).unwrap_or(0)).min(n - 1);
+        ui.input_mut(|i| {
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+                sel = (sel + 1) % n;
+            }
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+                sel = (sel + n - 1) % n;
+            }
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::Tab) || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) {
+                take = Some(c.mentions.1[sel].0.clone());
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(sel_id, sel));
+        egui::Frame::NONE.fill(s.surface).stroke(egui::Stroke::new(1.0, s.border)).corner_radius(8.0).inner_margin(4).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                for (k, (insert, detail)) in c.mentions.1.iter().enumerate() {
+                    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), Sense::click());
+                    if k == sel || r.hovered() {
+                        ui.painter().rect_filled(rect, 4.0, s.selected);
+                    }
+                    let font = egui::FontId::monospace(12.5);
+                    let name = ui.painter().text(rect.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, insert.trim_end(), font, ui.visuals().strong_text_color());
+                    if !detail.is_empty() {
+                        ui.painter_at(rect).text(egui::pos2(name.right() + 14.0, rect.center().y), egui::Align2::LEFT_CENTER, detail, egui::FontId::proportional(12.0), ui.visuals().weak_text_color());
+                    }
+                    if r.clicked() {
+                        take = Some(insert.clone());
+                    }
+                }
+            });
+        });
+        ui.add_space(4.0);
+    }
+    if let Some(m) = take {
+        // a command takes the whole field; a file, the `@…` being written
+        if m.starts_with('/') {
+            c.draft = m;
+        } else {
+            let at = c.draft.rfind('@').unwrap_or(c.draft.len());
+            c.draft.truncate(at);
+            c.draft.push_str(&m);
+        }
+        c.mentions = (String::new(), Vec::new());
+        c.focus = true;
+    }
     let enter = focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     egui::Frame::NONE.fill(s.editor).stroke(egui::Stroke::new(1.0, if focused { s.focused } else { s.border })).corner_radius(10.0).inner_margin(egui::Margin { left: 12, right: 8, top: 8, bottom: 8 }).show(ui, |ui| {
         ui.horizontal(|ui| {
@@ -136,7 +255,7 @@ fn composer(ui: &mut egui::Ui, c: &mut ClaudeUi, s: crate::highlight::Surfaces, 
                 .frame(egui::Frame::NONE)
                 .desired_rows(2)
                 .desired_width(ui.available_width() - send_w - 8.0)
-                .hint_text(t!("Écris à Claude…  (Entrée : envoyer · Maj+Entrée : à la ligne)", "Write to Claude…  (Enter: send · Shift+Enter: new line)"));
+                .hint_text(t!("Écris à Claude…  (Entrée : envoyer · Maj+Entrée : à la ligne · / commandes · @ fichiers)", "Write to Claude…  (Enter: send · Shift+Enter: new line · / commands · @ files)"));
             let r = ui.add(field);
             if std::mem::take(&mut c.focus) {
                 r.request_focus();
@@ -152,6 +271,161 @@ fn composer(ui: &mut egui::Ui, c: &mut ClaudeUi, s: crate::highlight::Surfaces, 
     });
 }
 
+/// The `/…` being written: the whole field is a command name, not yet followed by a space.
+pub(super) fn slash_query(draft: &str) -> Option<&str> {
+    draft.strip_prefix('/').filter(|q| !q.contains(char::is_whitespace))
+}
+
+/// Claude Code's own commands that open a menu or a screen of theirs: shown in its terminal.
+pub(super) fn opens_screen(cmd: &str) -> bool {
+    let name = cmd.trim().trim_start_matches('/');
+    let (name, args) = name.split_once(' ').unwrap_or((name, ""));
+    const SCREENS: [&str; 22] = ["config", "resume", "rewind", "mcp", "memory", "agents", "permissions", "hooks", "login", "logout", "doctor", "status", "usage", "help", "output-style", "export", "statusline", "ide", "plugin", "bashes", "add-dir", "terminal-setup"];
+    SCREENS.contains(&name) || name == "model" && args.trim().is_empty()
+}
+
+/// The commands that can be typed in Claude Code: its own (with what they do), the project's
+/// and the user's (`.claude/commands`), their skills, and those Florm gives it.
+pub(super) fn commands(dir: Option<&Path>, account_dir: &Path) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = [
+        ("clear", t!("Nouvelle conversation (oublie tout)", "New conversation (forgets everything)")),
+        ("compact", t!("Résumer la conversation pour libérer du contexte", "Sum up the conversation to free context")),
+        ("context", t!("Ce qui occupe le contexte", "What fills the context")),
+        ("model", t!("Choisir le modèle", "Choose the model")),
+        ("rewind", t!("Revenir avant un message (conversation, fichiers)", "Go back to before a message (conversation, files)")),
+        ("resume", t!("Reprendre une autre conversation", "Resume another conversation")),
+        ("review", t!("Relire les changements", "Review the changes")),
+        ("security-review", t!("Revue de sécurité des changements", "Security review of the changes")),
+        ("init", t!("Écrire le CLAUDE.md du projet", "Write the project's CLAUDE.md")),
+        ("memory", t!("Modifier les mémoires (CLAUDE.md)", "Edit the memories (CLAUDE.md)")),
+        ("usage", t!("Quotas et consommation", "Quotas and usage")),
+        ("cost", t!("Coût de la conversation", "Cost of the conversation")),
+        ("mcp", t!("Serveurs MCP", "MCP servers")),
+        ("agents", t!("Sous-agents", "Sub-agents")),
+        ("permissions", t!("Permissions des outils", "Permissions of the tools")),
+        ("hooks", t!("Hooks", "Hooks")),
+        ("config", t!("Réglages de Claude Code", "Claude Code's settings")),
+        ("add-dir", t!("Ajouter un dossier de travail", "Add a working folder")),
+        ("export", t!("Exporter la conversation", "Export the conversation")),
+        ("status", t!("Version, compte, modèle", "Version, account, model")),
+        ("doctor", t!("Vérifier l'installation", "Check the installation")),
+        ("help", t!("Aide", "Help")),
+    ]
+    .into_iter()
+    .map(|(n, d)| (format!("/{n} "), d.to_string()))
+    .collect();
+    let mut add = |name: String, desc: String| {
+        if !out.iter().any(|(n, _)| n.trim_end() == format!("/{name}")) {
+            out.push((format!("/{name} "), desc));
+        }
+    };
+    let skills_florm = crate::config::data_dir().join("skills-plugin").join("skills");
+    let mut roots: Vec<(PathBuf, &str)> = Vec::new();
+    if let Some(d) = dir {
+        roots.push((d.join(".claude"), ""));
+    }
+    roots.push((account_dir.to_path_buf(), ""));
+    for (root, prefix) in &roots {
+        for (name, file) in md_files(&root.join("commands"), "") {
+            add(format!("{prefix}{name}"), description(&file));
+        }
+        for (name, file) in skill_files(&root.join("skills")) {
+            add(format!("{prefix}{name}"), description(&file));
+        }
+    }
+    for (name, file) in skill_files(&skills_florm) {
+        add(format!("florm:{name}"), description(&file));
+    }
+    out
+}
+
+/// The `.md` files under `dir`, named as Claude Code names their commands (`sub:name`).
+fn md_files(dir: &Path, prefix: &str) -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        let name = e.file_name().to_string_lossy().into_owned();
+        if p.is_dir() {
+            out.extend(md_files(&p, &format!("{prefix}{name}:")));
+        } else if let Some(stem) = name.strip_suffix(".md") {
+            out.push((format!("{prefix}{stem}"), p));
+        }
+    }
+    out
+}
+
+/// The skills under `dir`: each folder with a SKILL.md.
+fn skill_files(dir: &Path) -> Vec<(String, PathBuf)> {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.path().join("SKILL.md"))).filter(|(_, f)| f.is_file()).collect()
+}
+
+/// The `description:` of a command or skill file, on one line.
+fn description(file: &Path) -> String {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().take(40).collect();
+    let Some(k) = lines.iter().position(|l| l.starts_with("description:")) else { return String::new() };
+    let first = lines[k]["description:".len()..].trim();
+    // a text on several lines (`description: >` or `|`): its indented lines
+    let d = if matches!(first, ">" | "|" | ">-" | "|-" | "") {
+        lines[k + 1..].iter().take_while(|l| l.starts_with(' ') || l.starts_with('\t')).map(|l| l.trim()).collect::<Vec<_>>().join(" ")
+    } else {
+        first.trim_matches('"').trim_matches('\'').to_string()
+    };
+    let mut d: String = d.chars().take(90).collect();
+    if d.chars().count() == 90 {
+        d.push('…');
+    }
+    d
+}
+
+/// The `@…` being written at the end of `draft` (what follows the @), if there is one.
+pub(super) fn mention_query(draft: &str) -> Option<String> {
+    let word = draft.rsplit(char::is_whitespace).next()?;
+    let q = word.strip_prefix('@')?;
+    (!q.is_empty() && !q.contains('@')).then(|| q.to_string())
+}
+
+/// Under the field: the model and the mode of permissions, changed in Claude Code (/model,
+/// Shift+Tab).
+fn settings_row(ui: &mut egui::Ui, c: &ClaudeUi, act: &mut Option<ChatAct>) {
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        let model = if c.term_state.model.is_empty() { t!("par défaut", "default").to_string() } else { c.term_state.model.clone() };
+        ui.menu_button(RichText::new(tf!("Modèle : {model} ▾", "Model: {model} ▾")).weak().size(12.0), |ui| {
+            for (label, arg) in [("Opus", "opus"), ("Sonnet", "sonnet"), ("Haiku", "haiku")] {
+                if ui.button(label).clicked() {
+                    *act = Some(ChatAct::Command(format!("/model {arg}")));
+                    ui.close();
+                }
+            }
+        });
+        let mode = c.transcript.as_ref().map_or("", |t| t.mode.as_str());
+        let label = match mode {
+            "acceptEdits" => t!("accepte les modifications", "accepts edits"),
+            "plan" => t!("plan", "plan"),
+            "auto" => t!("auto", "auto"),
+            "bypassPermissions" => t!("sans permissions", "no permissions"),
+            _ => t!("normal", "normal"),
+        };
+        let r = ui.add(egui::Button::new(RichText::new(tf!("Mode : {label} ⇄", "Mode: {label} ⇄")).weak().size(12.0)).frame(false));
+        if r.on_hover_text(t!("Passer au mode suivant (Maj+Tab dans Claude Code) : normal, accepte les modifications, plan…", "Go to the next mode (Shift+Tab in Claude Code): normal, accepts edits, plan…")).clicked() {
+            *act = Some(ChatAct::Keys("\x1b[Z"));
+        }
+        // how full its context is; near the end, /compact proposed
+        let (tokens, window) = c.context;
+        if tokens > 0 && window > 0 {
+            let used = (tokens as f32 / window as f32).min(1.0);
+            let full = used >= 0.8;
+            let color = if full { warn() } else { ui.visuals().weak_text_color() };
+            let r = ui.label(RichText::new(tf!("Contexte {} %", "Context {} %", (used * 100.0).round() as u32)).color(color).size(12.0));
+            r.on_hover_text(tf!("{} k jetons sur {} k lus par sa dernière réponse", "{} k tokens out of {} k read by its last answer", tokens / 1000, window / 1000));
+            if full && ui.add(egui::Button::new(RichText::new(t!("Résumer (/compact)", "Sum up (/compact)")).size(12.0)).frame(false)).on_hover_text(t!("Claude résume la conversation et repart de ce résumé : de la place pour la suite", "Claude sums up the conversation and goes on from the summary: room for what follows")).clicked() {
+                *act = Some(ChatAct::Command("/compact".into()));
+            }
+        }
+    });
+}
+
 fn user_bubble(ui: &mut egui::Ui, text: &str, s: crate::highlight::Surfaces) {
     // a long paste: its beginning
     let mut shown: String = text.lines().take(14).collect::<Vec<_>>().join("\n");
@@ -162,7 +436,10 @@ fn user_bubble(ui: &mut egui::Ui, text: &str, s: crate::highlight::Surfaces) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
         egui::Frame::NONE.fill(s.selected).corner_radius(12.0).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
             ui.set_max_width(max);
-            ui.add(egui::Label::new(shown).wrap_mode(egui::TextWrapMode::Wrap));
+            // the text read from the left, the bubble at the right
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.add(egui::Label::new(shown).wrap_mode(egui::TextWrapMode::Wrap));
+            });
         });
     });
 }
@@ -184,7 +461,11 @@ fn looked(ui: &mut egui::Ui, id: egui::Id, reads: usize, searches: usize, others
         first.make_ascii_uppercase();
     }
     let open = ui.data(|d| d.get_temp::<bool>(id).unwrap_or(false));
-    let r = ui.add(egui::Label::new(RichText::new(format!("{line} {}", if open { "⌄" } else { "›" })).weak()).sense(Sense::click()));
+    let r = ui.horizontal(|ui| {
+        let weak = ui.visuals().weak_text_color();
+        icon(ui, |p, c| crate::icons::paint_search(p, c, weak));
+        ui.add(egui::Label::new(RichText::new(format!("{line} {}", if open { "⌄" } else { "›" })).weak()).sense(Sense::click()))
+    }).inner;
     if r.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -217,7 +498,14 @@ fn edit_card(ui: &mut egui::Ui, id: egui::Id, s: crate::highlight::Surfaces, pat
     card(ui, s, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 8, top: 6, bottom: 6 }).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(if created { "📄" } else { "✏" }).weak());
+                if created {
+                    let bg = ui.visuals().panel_fill;
+                    let light = !ui.visuals().dark_mode;
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
+                    crate::icons::paint_file(ui.painter(), rect, &name, bg, light);
+                } else {
+                    ui.label(RichText::new("✏").color(warn()));
+                }
                 ui.add(egui::Label::new(RichText::new(&name).strong()).truncate()).on_hover_text(path);
                 if !dir.is_empty() {
                     ui.label(RichText::new(&dir).weak().size(12.0));
@@ -283,7 +571,8 @@ fn command_card(ui: &mut egui::Ui, id: egui::Id, s: crate::highlight::Surfaces, 
     card(ui, s, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
             let r = ui.horizontal(|ui| {
-                ui.label(RichText::new("▶").weak().size(11.0));
+                let weak = ui.visuals().weak_text_color();
+                icon(ui, |p, c| crate::icons::paint_terminal(p, c, weak));
                 let title = if desc.is_empty() { t!("Commande", "Command") } else { desc };
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     match failed {
@@ -320,14 +609,62 @@ fn command_card(ui: &mut egui::Ui, id: egui::Id, s: crate::highlight::Surfaces, 
 }
 
 /// « Ce tour : 3 fichiers · +80 −57 », under a turn that changed files.
-fn turn_footer(ui: &mut egui::Ui, sum: crate::transcript::TurnSum) {
-    if sum.files == 0 {
+fn turn_footer(ui: &mut egui::Ui, sum: crate::transcript::TurnSum, ms: Option<u64>) {
+    if sum.files == 0 && ms.is_none() {
         return;
     }
     ui.horizontal(|ui| {
-        ui.label(RichText::new(tf!("Ce tour : {} fichier(s)", "This turn: {} file(s)", sum.files)).weak().size(12.0));
-        ui.label(RichText::new(format!("+{}", sum.added)).color(ok()).size(12.0));
-        ui.label(RichText::new(format!("−{}", sum.removed)).color(err()).size(12.0));
+        if sum.files > 0 {
+            ui.label(RichText::new(tf!("Ce tour : {} fichier(s)", "This turn: {} file(s)", sum.files)).weak().size(12.0));
+            ui.label(RichText::new(format!("+{}", sum.added)).color(ok()).size(12.0));
+            ui.label(RichText::new(format!("−{}", sum.removed)).color(err()).size(12.0));
+        }
+        if let Some(ms) = ms.filter(|ms| *ms >= 1000) {
+            ui.label(RichText::new(format!("{}🕘 {}", if sum.files > 0 { "· " } else { "" }, duration(ms))).weak().size(12.0));
+        }
     });
     ui.separator();
+}
+
+/// « 3 min 36 s », « 12 s », « 1 h 05 ».
+fn duration(ms: u64) -> String {
+    let s = ms / 1000;
+    match s {
+        0..60 => format!("{s} s"),
+        60..3600 => format!("{} min {} s", s / 60, s % 60),
+        _ => format!("{} h {:02}", s / 3600, s % 3600 / 60),
+    }
+}
+
+/// A sub-agent: ✳ what it was asked, working or done.
+fn agent_line(ui: &mut egui::Ui, desc: &str, failed: Option<bool>) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("✳").color(crate::icons::CLAUDE).strong());
+        ui.label(RichText::new(tf!("Agent : {desc}", "Agent: {desc}")).weak());
+        match failed {
+            None => {
+                ui.spinner();
+            }
+            Some(false) => {
+                ui.label(RichText::new("✔").color(ok()));
+            }
+            Some(true) => {
+                ui.label(RichText::new("✖").color(err()));
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_mention_being_written_is_found() {
+        assert_eq!(super::mention_query("regarde @src/ap").as_deref(), Some("src/ap"));
+        assert_eq!(super::mention_query("regarde @src/app.rs "), None);
+        assert_eq!(super::mention_query("a@b"), None);
+        assert_eq!(super::mention_query("@"), None);
+        assert_eq!(super::slash_query("/comp"), Some("comp"));
+        assert_eq!(super::slash_query("/model sonnet"), None);
+        assert!(super::opens_screen("/model") && !super::opens_screen("/model sonnet") && !super::opens_screen("/compact"));
+    }
 }

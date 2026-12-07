@@ -25,6 +25,17 @@ pub enum Item {
     /// A command run (Bash): its description, the command, the end of its output, failed or not
     /// (None: running).
     Command { desc: String, cmd: String, output: String, failed: Option<bool> },
+    /// A sub-agent at work: what it was asked, done or not (None: working).
+    Agent { desc: String, failed: Option<bool> },
+    /// One of Claude Code's commands typed by the user (`/compact`, `/model sonnet`).
+    Slash(String),
+    /// What such a command printed.
+    Output(String),
+    /// Something Claude Code tells (the conversation summed up, an error of the API…), and
+    /// whether it is an error.
+    Note(String, bool),
+    /// The end of a turn and how long it took (milliseconds).
+    TurnEnd(u64),
 }
 
 /// What a turn changed (from a message of the user to the next one).
@@ -46,6 +57,11 @@ pub struct Transcript {
     calls: HashMap<String, usize>,
     /// Grows at each change (to redraw, to scroll down).
     pub version: u64,
+    /// Claude's list of tasks, as it last wrote it (TodoWrite): (text, "pending" / "in_progress" /
+    /// "completed").
+    pub todos: Vec<(String, String)>,
+    /// Its mode of permissions ("default", "acceptEdits", "plan", "auto"…), as it last told it.
+    pub mode: String,
 }
 
 impl Transcript {
@@ -106,6 +122,21 @@ impl Transcript {
         }
         let content = &v["message"]["content"];
         match v["type"].as_str() {
+            Some("system") => match v["subtype"].as_str() {
+                Some("turn_duration") => self.push(Item::TurnEnd(v["durationMs"].as_u64().unwrap_or(0))),
+                Some("compact_boundary") => self.push(Item::Note(crate::t!("Conversation résumée (/compact) : Claude repart de ce résumé", "Conversation summed up (/compact): Claude goes on from this summary").into(), false)),
+                Some("api_error") => {
+                    let e = &v["error"];
+                    let msg = e["formatted"].as_str().or(e["message"].as_str()).unwrap_or("API error");
+                    self.push(Item::Note(msg.to_string(), true));
+                }
+                Some("local_command") => self.user_text(v["content"].as_str().unwrap_or("")),
+                _ => {}
+            },
+            Some("permission-mode") => {
+                self.mode = v["permissionMode"].as_str().unwrap_or("").to_string();
+                self.version += 1;
+            }
             Some("user") => {
                 if let Some(s) = content.as_str() {
                     self.user_text(s);
@@ -139,8 +170,25 @@ impl Transcript {
 
     fn user_text(&mut self, s: &str) {
         let s = s.trim();
-        // what Claude Code adds itself (commands, their outputs, reminders): not the user's words
-        if s.is_empty() || s.starts_with('<') && !s.starts_with("<pasted_content") || s.starts_with("[Request interrupted") || s.starts_with("Caveat:") {
+        // a command of Claude Code typed by the user, and what it printed
+        if let Some(name) = between(s, "<command-name>", "</command-name>") {
+            let args = between(s, "<command-args>", "</command-args>").unwrap_or("").trim();
+            let line = if args.is_empty() { name.trim().to_string() } else { format!("{} {args}", name.trim()) };
+            if !matches!(self.items.last(), Some(Item::Slash(l)) if *l == line) {
+                self.push(Item::Slash(line));
+            }
+            return;
+        }
+        if let Some(out) = between(s, "<local-command-stdout>", "</local-command-stdout>").or_else(|| between(s, "<local-command-stderr>", "</local-command-stderr>")) {
+            let out = without_ansi(out);
+            if !out.trim().is_empty() {
+                self.push(Item::Output(out.trim_end().to_string()));
+            }
+            return;
+        }
+        // what Claude Code adds itself (reminders, notices of tasks): not the user's words
+        const ADDED: [&str; 6] = ["<system-reminder>", "<local-command-caveat>", "<task-notification>", "<command-message>", "<user-memory-input>", "<bash-"];
+        if s.is_empty() || ADDED.iter().any(|t| s.starts_with(t)) || s.starts_with("[Request interrupted") || s.starts_with("Caveat:") {
             return;
         }
         self.push(Item::User(s.to_string()));
@@ -167,7 +215,19 @@ impl Transcript {
                 self.push(Item::Edit { path, lines, added, removed, created: false });
                 self.calls.insert(id, self.items.len() - 1);
             }
-            "TodoWrite" | "TaskCreate" | "TaskUpdate" | "ExitPlanMode" | "EnterPlanMode" | "ToolSearch" => {}
+            "Task" | "Agent" => {
+                self.push(Item::Agent { desc: s("description"), failed: None });
+                self.calls.insert(id, self.items.len() - 1);
+            }
+            "TodoWrite" => {
+                self.todos = input["todos"].as_array().into_iter().flatten().map(|t| {
+                    let status = t["status"].as_str().unwrap_or("pending").to_string();
+                    let text = if status == "in_progress" { t["activeForm"].as_str().or(t["content"].as_str()) } else { t["content"].as_str() };
+                    (text.unwrap_or("").to_string(), status)
+                }).collect();
+                self.version += 1;
+            }
+            "TaskCreate" | "TaskUpdate" | "ExitPlanMode" | "EnterPlanMode" | "ToolSearch" => {}
             _ => {
                 let (reads, searches) = match name {
                     "Read" | "NotebookRead" => (1, 0),
@@ -209,6 +269,7 @@ impl Transcript {
                 *output = tail(&text, 6);
                 *f = Some(failed);
             }
+            Item::Agent { failed: f, .. } => *f = Some(failed),
             Item::Edit { lines, added, removed, created, .. } => {
                 if let Some(hunks) = full["structuredPatch"].as_array().filter(|h| !h.is_empty()) {
                     *lines = Vec::new();
@@ -236,7 +297,7 @@ impl Transcript {
 
     /// What the turn ending at item `end` (excluded) changed, from the user's message before it.
     pub fn turn_sum(&self, end: usize) -> TurnSum {
-        let start = self.items[..end].iter().rposition(|i| matches!(i, Item::User(_))).map_or(0, |k| k + 1);
+        let start = self.items[..end].iter().rposition(|i| matches!(i, Item::User(_) | Item::TurnEnd(_))).map_or(0, |k| k + 1);
         let mut files: Vec<&str> = Vec::new();
         let mut sum = TurnSum::default();
         for i in &self.items[start..end] {
@@ -251,6 +312,34 @@ impl Transcript {
         sum.files = files.len();
         sum
     }
+}
+
+/// The text between `open` and `close` in `s`.
+fn between<'a>(s: &'a str, open: &str, close: &str) -> Option<&'a str> {
+    let from = s.find(open)? + open.len();
+    let to = s[from..].find(close)? + from;
+    Some(&s[from..to])
+}
+
+/// `s` without its escape sequences of colors (ESC [ … letter).
+fn without_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for d in chars.by_ref() {
+                    if d.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// The diff of an edit as asked (before its result gives the real one).
@@ -281,13 +370,14 @@ mod tests {
         let lines = [
             r#"{"type":"user","message":{"role":"user","content":"corrige le diff"}}"#,
             r#"{"type":"user","isMeta":true,"message":{"role":"user","content":"caché"}}"#,
-            r#"{"type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}"#,
+            r#"{"type":"user","message":{"role":"user","content":"<system-reminder>ajouté par Claude Code</system-reminder>"}}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"…"}]}}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Je regarde."}]}}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Read","input":{"file_path":"/p/src/panes.rs"}}]}}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"Grep","input":{"pattern":"diff_view"}}]}}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c","name":"Edit","input":{"file_path":"/p/a.rs","old_string":"x","new_string":"y"}}]}}"#,
             r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"ok"}]},"toolUseResult":{"structuredPatch":[{"lines":[" a","-x","+y","+z"]}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"TodoWrite","input":{"todos":[{"content":"Lire","activeForm":"Lecture","status":"completed"},{"content":"Tester","activeForm":"Tests en cours","status":"in_progress"}]}}]}}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"d","name":"Bash","input":{"command":"cargo test","description":"Tests"}}]}}"#,
             r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"d","content":"a\nb\ntest result: ok","is_error":false}]}}"#,
         ];
@@ -308,7 +398,17 @@ mod tests {
         assert!(t.poll());
         assert!(matches!(&t.items[4], Item::Command { failed: Some(false), output, .. } if output.ends_with("test result: ok")));
         assert_eq!(t.turn_sum(5), TurnSum { files: 1, added: 2, removed: 1 });
+        assert_eq!(t.todos, [("Lire".to_string(), "completed".to_string()), ("Tests en cours".to_string(), "in_progress".to_string())]);
         assert!(!t.poll());
+        // a command, its output, the end of the turn
+        let more = [
+            r#"{"type":"user","message":{"content":"<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>sonnet</command-args>"}}"#,
+            r#"{"type":"user","message":{"content":"<local-command-stdout>Set model to \u001b[1mSonnet\u001b[22m</local-command-stdout>"}}"#,
+            r#"{"type":"system","subtype":"turn_duration","durationMs":216000}"#,
+        ];
+        std::fs::write(&f, lines.join("\n") + "\n" + &more.join("\n") + "\n").unwrap();
+        assert!(t.poll());
+        assert_eq!(t.items[5..], [Item::Slash("/model sonnet".into()), Item::Output("Set model to Sonnet".into()), Item::TurnEnd(216000)]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

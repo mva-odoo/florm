@@ -58,6 +58,10 @@ impl App {
                 JobResult::GitStatus { selected, statuses, remotes, stashes } => self.on_git_status(selected, statuses, remotes, stashes),
                 JobResult::PrList(repo, r) => self.pr_list_loaded(repo, r),
                 JobResult::ClaudeCommits(id, out) => self.claude_commits_loaded(id, out),
+                JobResult::HistContent(q, out) => {
+                    self.history.content_loading = false;
+                    self.history.content = Some((q, Arc::new(out.lines().map(str::to_string).collect())));
+                }
                 JobResult::ClaudeAuth(name, r) => self.claude_auth_loaded(name, r),
                 JobResult::PrCommitFetched(repo, sha, r) => match r {
                     Ok(_) => self.git_show_commit(repo, sha),
@@ -84,6 +88,7 @@ impl App {
                 JobResult::PrCommitDiff(sha, r) => self.pr_commit_diff_loaded(sha, r),
                 JobResult::PrOp { label, result, reload, draft } => self.pr_op_done(label, result, reload, draft),
                 JobResult::PrLog(name, r) => self.pr_log_loaded(name, r),
+                JobResult::PrLogClaude(repo, what, r) => self.pr_log_to_claude(repo, what, r),
                 JobResult::Compare(title, r) => self.compare_loaded(title, r),
                 JobResult::History(repo, gen, r) => self.on_history(repo, gen, r),
                 JobResult::Blame { uid, line, version, result } => self.on_blame(uid, line, version, result),
