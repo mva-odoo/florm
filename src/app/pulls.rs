@@ -390,10 +390,12 @@ impl App {
                     return;
                 }
                 Some(Err(e)) => {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(e).color(err()));
-                    if e == github::not_logged() && ui.button(t!("▶ gh auth login dans un terminal", "▶ gh auth login in a terminal")).clicked() {
-                        *act = Some(PrAct::Login);
+                    // not logged in: a short line here, what to do in the middle of the view
+                    ui.add_space(10.0);
+                    if e == github::not_logged() {
+                        ui.label(RichText::new(t!("Pas connecté à GitHub", "Not logged in to GitHub")).weak());
+                    } else {
+                        ui.label(RichText::new(e).small().color(err()));
                     }
                     return;
                 }
@@ -452,20 +454,29 @@ impl App {
                     }
                     ui.add_space(8.0);
                     let before = (p.state, p.who);
-                    egui::ComboBox::from_id_salt("pr_who").selected_text(t!(github::WHO[p.who].1, github::WHO[p.who].2)).show_ui(ui, |ui| {
-                        for (k, (_, fr, en)) in github::WHO.iter().enumerate() {
-                            ui.selectable_value(&mut p.who, k, t!(*fr, *en));
-                        }
-                    });
-                    egui::ComboBox::from_id_salt("pr_state").selected_text(t!(STATES[p.state].1, STATES[p.state].2)).show_ui(ui, |ui| {
-                        for (k, (_, fr, en)) in STATES.iter().enumerate() {
-                            ui.selectable_value(&mut p.state, k, t!(*fr, *en));
-                        }
+                    // menus as the others of the bars (branch ▾, project ▾), not egui's combo boxes;
+                    // greyed while there is no list to filter
+                    let usable = matches!(p.list, Some(Ok(_)) | None);
+                    ui.add_enabled_ui(usable, |ui| {
+                        ui.menu_button(format!("{} ▾", t!(github::WHO[p.who].1, github::WHO[p.who].2)), |ui| {
+                            for (k, (_, fr, en)) in github::WHO.iter().enumerate() {
+                                if ui.selectable_value(&mut p.who, k, t!(*fr, *en)).clicked() {
+                                    ui.close();
+                                }
+                            }
+                        });
+                        ui.menu_button(format!("{} ▾", t!(STATES[p.state].1, STATES[p.state].2)), |ui| {
+                            for (k, (_, fr, en)) in STATES.iter().enumerate() {
+                                if ui.selectable_value(&mut p.state, k, t!(*fr, *en)).clicked() {
+                                    ui.close();
+                                }
+                            }
+                        });
                     });
                     if before != (p.state, p.who) {
                         act = Some(PrAct::Reload);
                     }
-                    crate::input::add(ui, egui::TextEdit::singleline(&mut p.filter).hint_text(t!("🔍 Filtrer : titre, auteur, branche, numéro…", "🔍 Filter: title, author, branch, number…")).desired_width(240.0));
+                    ui.add_enabled_ui(usable, |ui| crate::input::add(ui, egui::TextEdit::singleline(&mut p.filter).hint_text(t!("🔍 Filtrer : titre, auteur, branche, numéro…", "🔍 Filter: title, author, branch, number…")).desired_width(240.0)));
                     if p.loading || p.busy {
                         spinner(ui);
                     }
@@ -490,6 +501,20 @@ impl App {
                 let d = match &p.detail {
                     None if p.detail_loading => {
                         spinner(ui);
+                        return;
+                    }
+                    None if matches!(&p.list, Some(Err(e)) if *e == github::not_logged()) => {
+                        // nothing to choose yet: say why, and the one thing to do
+                        ui.add_space((ui.available_height() * 0.3).max(20.0));
+                        ui.vertical_centered(|ui| {
+                            ui.label(RichText::new(t!("Pas connecté à GitHub", "Not logged in to GitHub")).size(15.0).strong());
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(t!("Florm lit les pull requests avec la commande gh. Connecte-la une fois, par le navigateur : aucun token à créer.", "Florm reads the pull requests with the gh command. Log it in once, through the browser: no token to create.")).weak());
+                            ui.add_space(12.0);
+                            if ui.add(filled_button(t!("Se connecter (gh auth login)", "Log in (gh auth login)").to_string(), ui.visuals().hyperlink_color)).clicked() {
+                                act = Some(PrAct::Login);
+                            }
+                        });
                         return;
                     }
                     None => {

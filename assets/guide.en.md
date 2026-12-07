@@ -121,7 +121,7 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   name of the view; for the terminal, one tab per terminal (**×** on hover closes it) and **+** for
   another one. **Ctrl+Shift+J** shows or hides the panel.
 - **The title bar**, over the whole width of the window. On the left, the **F** (the menus File, Edit,
-  Git…; at the end of the menu, the version number: a click looks for an update), the **name of the
+  Git…), the **name of the
   project ▾** (a click: switch project, **×** on hover takes a project out of the list; right click:
   new file, new folder, refresh, fold everything…). In the middle, **the views, by their name**:
   **Files** (the editor), **Claude** (a dot of its color while it works or just finished), **Git**
@@ -133,7 +133,7 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   conversations, the list of the pull requests, the search fields and the files found (a
   click goes to their first result); **Ctrl+B** hides it. In Claude, the right column (the changed
   files of the repository) only shows when there are some; the context used by the chosen
-  conversation is a thin line under its row (the details on hover). On the right, Florm's **version number**,
+  conversation is a thin line under its row (the details on hover). On the right, Florm's **version number** (a click looks for an update),
   then the **Preferences** (right click: Languages, Extensions); when there is an update, its icon (an
   arrow into a tray) is at their left (**⟳** once installed: restart). At its end, the window's
   buttons (minimize, maximize, close) on Windows and Linux, round ones on the left on macOS, none
@@ -193,6 +193,8 @@ The `.gitignore` is respected.
 
 ### Text, regex, replacement
 
+- In the left column, the field takes the whole width; **Enter** searches, and its options are on
+  the line under it, with the recent searches and **Replace**.
 - **Aa** matches case, **« »** searches the whole word, **.*** turns on regular expressions:
   `def _compute_\w+` finds all the compute methods, `^\s*import ` the imports.
 - With **Replace** (on the right of **Find**), the replacement shows; in regex `$1`, `$2` take back the groups:
@@ -270,7 +272,9 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   the pointer goes to it. A click on the column also opens the commit in the Git view. The lines changed since the last commit
   say “not committed yet”. One `git blame` per file and per commit (a few seconds on a very long
   history, in the background): typing does not run it again.
-- **Amend the last commit** (box under the message, or branch menu): the message of the last
+- **Above the commits**, the commit message and its button on one line; the files to commit are
+  folded past 3 (**▸** at the right of “Unstaged changes” to see them).
+- **Amend the last commit** (box under the message once you write it, or branch menu): the message of the last
   commit comes back in the field; the button replaces it (with the staged files added). If it
   was already pushed, a push --force-with-lease will be needed.
 - **↕ Sync**: Pull, **Pull --rebase** (your commits replayed on top, no merge commit), Push,
@@ -494,6 +498,9 @@ Problems are underlined in the code and listed in **Problems** (bottom panel):
   nim = { cmd = "nimlangserver", ext = ["nim", "nims"] }
   ```
 
+Above the code, **one banner at a time** (conflicts, file changed on disk, restricted mode, tools
+of a language to install): the next one shows once that one is dealt with.
+
 **🔒 Restricted mode.** A language server, eslint, the flake8 plugins declared by a project or the
 configuration of a git repository (`.git/config`, filters of `.gitattributes`) may run its code. In
 a folder not trusted yet, a bar above the file says so: Git, the language servers, eslint and the
@@ -703,7 +710,8 @@ stop and restart run without a terminal (« … » on the row meanwhile).
 
 Florm goes through the `gh` command: no token to create, you only need to have logged in once
 with `gh auth login` (login through the browser). Without `gh`, the view explains how to install
-it (your system is detected) and comes back by itself as soon as it is found.
+it (your system is detected) and comes back by itself as soon as it is found. Not logged in yet:
+the middle of the view says so, with a **Log in** button that runs `gh auth login` in the terminal.
 
 ### Pull requests
 
@@ -808,8 +816,8 @@ new in it work as they are.
 - **✏ Files changed**, under the conversation shown when it is not in a Git repository (else they
   are on the right): those Claude changed in this conversation.
   A click opens one; right click → **± See its changes** (git diff).
-- **Quotas**, at the bottom of the list, on one line: “5 h · 38 %   7 d · 12 %” (red past 90 %; on
-  hover, when they reset).
+- **Quotas**, at the bottom of the list: “5 h limit” and “7 day limit”, the part used and a thin
+  bar under each (red past 90 %; on hover, when they reset).
 - **What Claude waits for**: when it asks for a permission or a question, its message (“needs your
   permission to use Bash”…) shows on hover over the conversation in the list and over **❓ waiting**
   in the status bar. When Florm is not in front, a notification of the system tells you at

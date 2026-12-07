@@ -756,13 +756,24 @@ impl App {
                     let r = p.text(egui::pos2(r.right() + 10.0, rect.center().y), Align2::LEFT_CENTER, info, egui::FontId::proportional(12.0), ui.visuals().weak_text_color());
                     let r = p.text(egui::pos2(r.right() + 10.0, rect.center().y), Align2::LEFT_CENTER, format!("+{a}"), egui::FontId::monospace(11.5), ok());
                     p.text(egui::pos2(r.right() + 6.0, rect.center().y), Align2::LEFT_CENTER, format!("−{d}"), egui::FontId::monospace(11.5), err());
-                    if resp.on_hover_text(t!("Voir les changements, indexer / désindexer", "See the changes, stage / unstage")).clicked() {
+                    // its files folded past 3 (the commits keep the room), ▸ / ▾ at the right to show them
+                    let open_id = egui::Id::unique(("wip_files_open", is_staged));
+                    let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(list.len() <= 3);
+                    let chev = egui::Rect::from_center_size(egui::pos2(rect.right() - 14.0, rect.center().y), egui::vec2(24.0, 22.0));
+                    let cr = ui.interact(chev, open_id.with("chev"), Sense::click());
+                    if cr.hovered() {
+                        ui.painter().rect_filled(chev, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
+                    }
+                    crate::icons::paint_chevron(ui.painter(), chev.center(), open, ui.visuals().weak_text_color());
+                    if cr.on_hover_text(if open { t!("Replier les fichiers", "Fold the files") } else { t!("Montrer les fichiers", "Show the files") }).clicked() {
+                        ui.data_mut(|d| d.insert_temp(open_id, !open));
+                    } else if resp.on_hover_text(t!("Voir les changements, indexer / désindexer", "See the changes, stage / unstage")).clicked() {
                         wip_pick = Some(is_staged);
                     }
                     // its files, one per row (as in Atom): the state letter, the name, the folder,
                     // + / − to stage or unstage this one
                     const SHOWN: usize = 12;
-                    for e in list.iter().take(SHOWN) {
+                    for e in list.iter().take(if open { SHOWN } else { 0 }) {
                         let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), Sense::click());
                         if resp.hovered() {
                             ui.painter().rect_filled(rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
@@ -809,7 +820,7 @@ impl App {
                             file_jump = Some(e.path.clone());
                         }
                     }
-                    if list.len() > SHOWN {
+                    if open && list.len() > SHOWN {
                         let more = ui.add(egui::Label::new(RichText::new(tf!("      … et {} autre(s) : voir tout", "      … and {} more: see all", list.len() - SHOWN)).small().weak()).sense(Sense::click()));
                         if more.clicked() {
                             wip_pick = Some(is_staged);
@@ -1490,6 +1501,10 @@ fn commit_box(ui: &mut egui::Ui, msg: &mut String, amend: &mut bool, pushed: boo
             let ctrl_enter = resp.has_focus() && ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
             go = can && (clicked || ctrl_enter);
         });
+        // the second line only once a message is being written (or the last commit amended)
+        if msg.is_empty() && !*amend {
+            return;
+        }
         ui.horizontal(|ui| {
             ui.checkbox(amend, t!("Modifier le dernier commit", "Amend the last commit"))
                 .on_hover_text(t!("git commit --amend : remplace le dernier commit (message, et fichiers indexés en plus) au lieu d'en créer un", "git commit --amend: replaces the last commit (message, and staged files added) instead of making a new one"));

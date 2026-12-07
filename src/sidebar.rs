@@ -393,7 +393,7 @@ fn project_rows(ui: &mut Ui, p: &Project, depth: usize, act: &mut Option<TreeAct
         });
         let right_w = right_g.as_ref().map_or(0.0, |g| g.size().x + 14.0);
         let room = (rect.right() - 8.0 - right_w - (x + 18.0)).max(20.0);
-        let mut job = egui::text::LayoutJob::simple_singleline(row.title.clone(), FontId::proportional(14.0), name_color(v));
+        let mut job = egui::text::LayoutJob::simple_singleline(row.title.clone(), FontId::proportional(13.0), name_color(v));
         job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
         let g = painter.layout_job(job);
         painter.galley(Pos2::new(x + 18.0, cy - g.size().y / 2.0), g, name_color(v));
@@ -434,7 +434,7 @@ fn git_color(c: char) -> Option<Color32> {
 pub fn fit_width(ctx: &egui::Context, root: &Node) -> f32 {
     let mut rows = Vec::new();
     root.visible(&mut rows);
-    let font = FontId::proportional(14.0);
+    let font = FontId::proportional(13.0);
     let longest = ctx.fonts_mut(|f| {
         rows.iter()
             .map(|(path, _, _)| {
@@ -690,13 +690,15 @@ fn node_ui(
         *scroll_to = None;
     }
     let v = ui.visuals();
+    // the selection as in every list: a tint of the accent, rounded, a little in from the edges
+    let pill = rect.shrink2(egui::vec2(4.0, 1.0));
     if selected {
-        ui.painter().rect_filled(rect, 0.0, v.widgets.active.bg_fill);
+        ui.painter().rect_filled(pill, 5.0, v.widgets.active.bg_fill);
     } else if r.hovered() {
-        ui.painter().rect_filled(rect, 0.0, v.widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(pill, 5.0, v.widgets.hovered.weak_bg_fill);
     }
     if cursor == Some(node.path.as_path()) {
-        ui.painter().rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.0_f32, v.selection.stroke.color), egui::StrokeKind::Middle);
+        ui.painter().rect_stroke(pill, 5.0, Stroke::new(1.0_f32, v.selection.stroke.color), egui::StrokeKind::Middle);
     }
     let painter = ui.painter().with_clip_rect(rect);
     let cy = rect.center().y;
@@ -713,7 +715,7 @@ fn node_ui(
         .unwrap_or_else(|| name_color(v));
     // the name first; a git repository's branch at the right of the row, in the room left
     // (shortened with "…", or not shown when there is too little)
-    let name = painter.layout_no_wrap(node.name.clone(), FontId::proportional(14.0), color);
+    let name = painter.layout_no_wrap(node.name.clone(), FontId::proportional(13.0), color);
     let mut name_end = x + name.size().x;
     painter.galley(Pos2::new(x, cy - name.size().y / 2.0), name, color);
     if own_rule && !parent_excluded {
@@ -973,7 +975,7 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
         let x = rect.left() + 4.0 + depth(path) as f32 * 14.0;
         icons::paint_chevron(&painter, Pos2::new(x + 5.0, cy), true, v.weak_text_color());
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let g = painter.layout_no_wrap(name, FontId::proportional(14.0), name_color(&v));
+        let g = painter.layout_no_wrap(name, FontId::proportional(13.0), name_color(&v));
         painter.galley(Pos2::new(x + 16.0, cy - g.size().y / 2.0), g, name_color(&v));
         let r = r.on_hover_text_at_pointer(path.display().to_string());
         if r.clicked() {

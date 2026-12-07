@@ -7,9 +7,9 @@ impl App {
     /// Tab strip: every tab (`pane == None`, with the history / split / settings tabs) or those of one panel.
     /// Returns the rectangle of the tab shown, where the editor's card leaves its top border open.
     pub(in crate::app) fn tabs_strip(&mut self, ui: &mut egui::Ui, pane: Option<u8>) -> Option<egui::Rect> {
-        // on the panels' surface, as the tree beside it: the darker bars frame the window
+        // on the bars' color: the tab shown, on the editor's white, stands out of it
         let mut tc = self.hl.tab_colors();
-        tc.bar = self.hl.surfaces().surface;
+        tc.bar = self.hl.surfaces().bar;
         let (mut activate, mut close) = (None, None);
         let (mut drag_start, mut menu_act) = (None, None);
         // a new text tab (a double click on the empty part of the strip)

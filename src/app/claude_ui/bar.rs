@@ -148,7 +148,7 @@ pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
                 }
                 context_menu(ui, c, &mut a);
                 // the account it runs with (its session follows it); always there, to find how to add one
-                ui.menu_button(format!("👤 {account_name}"), |ui| {
+                ui.menu_button(tf!("Compte : {account_name} ▾", "Account: {account_name} ▾"), |ui| {
                     ui.set_min_width(200.0);
                     for x in accounts {
                         if ui.selectable_label(x.name == account_name, &x.name).clicked() && x.name != account_name {

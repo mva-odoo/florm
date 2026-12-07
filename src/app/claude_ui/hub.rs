@@ -384,7 +384,7 @@ impl App {
         // the quotas of the plan at the bottom, on one line: the account's, for every conversation
         let no_limits = Vec::new();
         let limits = self.claude_limits.get(&self.claude_limits_key(&self.claude.account)).unwrap_or(&no_limits);
-        egui::Panel::bottom(egui::Id::unique("claude_quotas").with(hub)).frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 10, top: 6, bottom: 6 })).resizable(false).show_separator_line(true).show(ui, |ui| {
+        egui::Panel::bottom(egui::Id::unique("claude_quotas").with(hub)).frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 6 })).resizable(false).show_separator_line(true).show(ui, |ui| {
             session::quotas_line(ui, limits);
         });
         egui::ScrollArea::vertical().id_salt(("claude_list", hub)).auto_shrink([false, false]).show(ui, |ui| {
@@ -410,10 +410,14 @@ impl App {
                     ui.add_space(8.0);
                 }
                 first = false;
+                // in small capitals, a bit spaced: a title, not one more row
                 let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), 26.0));
                 let p = ui.painter().with_clip_rect(rect);
-                let g = p.text(egui::pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, *name, egui::FontId::proportional(12.0), weak);
-                p.text(egui::pos2(g.right() + 6.0, rect.center().y), Align2::LEFT_CENTER, convs.len().to_string(), egui::FontId::proportional(12.0), weak.gamma_multiply(0.7));
+                let title = format!("{} · {}", name.to_uppercase(), convs.len());
+                let mut job = egui::text::LayoutJob::default();
+                job.append(&title, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(11.0), color: weak, extra_letter_spacing: 0.6, ..Default::default() });
+                let g = p.layout_job(job);
+                p.galley(egui::pos2(rect.left() + 12.0, rect.center().y - g.size().y / 2.0 + 2.0), g, weak);
             for r in convs.iter().copied() {
                 let shown = r.tab == Some(hub);
                 // in the row: its state, its title, its project; the rest in its tooltip
@@ -876,8 +880,8 @@ mod list_tests {
         frame(&app, Vec::new());
         let (_, texts) = frame(&app, Vec::new());
         let has = |texts: &[(String, egui::Rect)], t: &str| texts.iter().any(|(x, _)| x.contains(t));
-        // the quotas on one line, the sections by what waits for you
-        for want in ["5 h · ", "7 j · ", "Au repos"] {
+        // the quotas with their name, the sections by what waits for you
+        for want in ["Limite 5 h", "Limite 7 jours", "AU REPOS"] {
             assert!(has(&texts, want), "{want}: {texts:?}");
         }
         // the row of the other conversation, then its ×, several frames on it, then a click

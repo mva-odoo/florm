@@ -12,13 +12,6 @@ impl App {
         let r = egui::containers::menu::MenuButton::from_button(b)
             .ui(ui, |ui| {
                 menus(ui, km, &mut picked);
-                // the version, quiet, at the end: a click looks for an update
-                ui.separator();
-                let label = tf!("Florm {} · rechercher une mise à jour", "Florm {} · check for an update", crate::update::current());
-                if ui.add(egui::Button::new(RichText::new(label).small().weak())).clicked() {
-                    picked.push(Cmd::CheckUpdate);
-                    ui.close();
-                }
             })
             .0;
         let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("Menus (Fichier, Édition, Git…)", "Menus (File, Edit, Git…)"));
@@ -170,7 +163,5 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
         item(ui, t!("Accueil", "Welcome"), Cmd::ShowWelcome);
         item(ui, t!("Palette de commandes", "Command palette"), Cmd::CommandPalette);
         item(ui, t!("Raccourcis et préférences", "Shortcuts and preferences"), Cmd::OpenSettings);
-        ui.separator();
-        item(ui, t!("Rechercher une mise à jour", "Check for an update"), Cmd::CheckUpdate);
     });
 }

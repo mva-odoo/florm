@@ -67,6 +67,23 @@ impl App {
         self.pending_focus = true;
     }
 
+    /// The banners above the code, one at a time, the most pressing first: the next one shows once
+    /// it is answered.
+    pub(super) fn banners(&mut self, ui: &mut egui::Ui, i: usize, pane: u8) {
+        let before = crate::view_bar::notices(ui.ctx());
+        let shown = |ui: &egui::Ui| crate::view_bar::notices(ui.ctx()) != before;
+        self.conflict_bar(ui, i, pane);
+        if !shown(ui) {
+            self.disk_bar(ui, i, pane);
+        }
+        if !shown(ui) {
+            self.trust_bar(ui, i, pane);
+        }
+        if !shown(ui) {
+            self.pack_bar(ui, i, pane);
+        }
+    }
+
     /// One panel of a split editor: its tabs and its editor.
     pub(super) fn pane_ui(&mut self, ui: &mut egui::Ui, pane: u8) -> Option<egui::Response> {
         self.tabs_strip(ui, Some(pane));
@@ -74,10 +91,7 @@ impl App {
         self.panes.drop_zones.panes.push((pane, rect));
         let i = self.pane_doc(pane)?;
         self.breadcrumbs_ui(ui, i, pane);
-        self.conflict_bar(ui, i, pane);
-        self.disk_bar(ui, i, pane);
-        self.trust_bar(ui, i, pane);
-        self.pack_bar(ui, i, pane);
+        self.banners(ui, i, pane);
         self.md_toolbar_ui(ui, i, pane);
         let focused = pane == self.panes.focused;
         let id = if focused { editor_id() } else { editor_view::other_editor_id() };

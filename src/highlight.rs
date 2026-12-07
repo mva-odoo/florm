@@ -425,13 +425,14 @@ impl Highlighting {
         };
         Surfaces {
             editor: c.bg,
-            // light: #f3f3f3 panels and #e6e6e6 bars beside a white editor, as GitHub's frames
-            surface: step(7, 12),
-            bar: step(19, 25),
-            border: step(30, 30),
-            border_variant: step(14, 20),
-            hover: step(14, 16),
-            selected: step(29, 27),
+            // calm: on a light theme the columns on the editor's white, the bars a breath darker,
+            // thin lines between them; the selection a faint tint of the accent
+            surface: step(5, 0),
+            bar: step(12, 8),
+            border: step(24, 25),
+            border_variant: step(12, 14),
+            hover: step(12, 10),
+            selected: mix(c.bg, c.accent, if light { 0.11 } else { 0.24 }),
             focused: mix(c.accent, c.bg, if light { 0.15 } else { 0.35 }),
         }
     }
@@ -440,7 +441,7 @@ impl Highlighting {
     /// beyond the other borders, so that each part stands apart at a glance.
     pub fn edge(&self) -> Color32 {
         let c = self.colors.bg;
-        let d: i16 = if self.is_light() { -48 } else { 42 };
+        let d: i16 = if self.is_light() { -25 } else { 30 };
         let f = |x: u8| (x as i16 + d).clamp(0, 255) as u8;
         Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
     }
@@ -506,7 +507,7 @@ impl Highlighting {
         v.code_bg_color = s.border_variant;
         v.hyperlink_color = c.accent;
         // the selection: the accent, faint (Zed's 0x3d over the background)
-        v.selection.bg_fill = mix(c.bg, c.accent, 0.26);
+        v.selection.bg_fill = mix(c.bg, c.accent, if light { 0.16 } else { 0.3 });
         v.selection.stroke = Stroke::new(1.0_f32, s.focused);
         v.window_stroke = Stroke::new(1.0_f32, s.border);
         v.window_corner_radius = CornerRadius::same(8);

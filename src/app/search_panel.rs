@@ -131,8 +131,9 @@ impl App {
         let bar = |ui: &mut egui::Ui, s: &mut SearchUi, go: &mut bool, act: &mut Option<SearchAct>| {
         // the fields take the width there is (minus the buttons around them); in the column, one
         // field a line
-        let field_w = if side { (ui.available_width() - 150.0).max(120.0) } else { (ui.available_width() - 520.0).clamp(240.0, 1200.0) };
-        let filter_w = if side { (ui.available_width() - 80.0).max(120.0) } else { ((ui.available_width() - 200.0) / 2.0).clamp(160.0, 700.0) };
+        // in the column: the field on the whole width, its options on the line under it
+        let field_w = if side { (ui.available_width() - 32.0).max(120.0) } else { (ui.available_width() - 520.0).clamp(240.0, 1200.0) };
+        let filter_w = if side { (ui.available_width() - 32.0).max(120.0) } else { ((ui.available_width() - 200.0) / 2.0).clamp(160.0, 700.0) };
 
         // the bar of the search: room around it and between its lines
         egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 10, top: 8, bottom: 4 }).show(ui, |ui| {
@@ -163,16 +164,26 @@ impl App {
                                 s.q.pattern = t;
                             }
                         }
-                        ui.toggle_value(&mut s.q.case, "Aa").on_hover_text(t!("Respecter la casse", "Match case"));
-                        ui.toggle_value(&mut s.q.whole, "« »").on_hover_text(t!("Mot entier", "Whole word"));
-                        ui.toggle_value(&mut s.q.regex, ".*").on_hover_text(t!("Expression régulière", "Regular expression"));
+                        if !side {
+                            ui.toggle_value(&mut s.q.case, "Aa").on_hover_text(t!("Respecter la casse", "Match case"));
+                            ui.toggle_value(&mut s.q.whole, "« »").on_hover_text(t!("Mot entier", "Whole word"));
+                            ui.toggle_value(&mut s.q.regex, ".*").on_hover_text(t!("Expression régulière", "Regular expression"));
+                        }
                         te.has_focus()
                     })
                     .inner
                 });
                 focus_ring(ui, field.response.rect, field.inner);
+                if side {
+                    // Entrée searches: no button; the options, the recent searches, the replacement
+                    ui.end_row();
+                    ui.toggle_value(&mut s.q.case, "Aa").on_hover_text(t!("Respecter la casse", "Match case"));
+                    ui.toggle_value(&mut s.q.whole, "« »").on_hover_text(t!("Mot entier", "Whole word"));
+                    ui.toggle_value(&mut s.q.regex, ".*").on_hover_text(t!("Expression régulière", "Regular expression"));
+                    ui.add_space(8.0);
+                }
                 *go |= history_menu(ui, &st.search_history, &mut s.q.pattern, t!("Recherches récentes", "Recent searches"));
-                if ui.button(t!("Rechercher", "Find")).clicked() {
+                if !side && ui.button(t!("Rechercher", "Find")).clicked() {
                     *go = true;
                 }
                 ui.toggle_value(&mut s.show_replace, t!("Remplacer", "Replace")).on_hover_text(t!("Afficher / masquer le remplacement", "Show / hide the replacement"));
@@ -236,7 +247,9 @@ impl App {
                          florm/*.py, !florm/test — the name of the open project can go in front\n\
                          Help → Florm guide for more examples"
                     ));
-                *go |= history_menu(ui, &st.include_history, &mut s.q.include, t!("Filtres récents", "Recent filters"));
+                if !side {
+                    *go |= history_menu(ui, &st.include_history, &mut s.q.include, t!("Filtres récents", "Recent filters"));
+                }
                 // in the column, the exclusions on their own line
                 if side {
                     ui.end_row();
@@ -261,7 +274,9 @@ impl App {
                      *.min.js, i18n — these files and folders\n\n\
                      E.g.: Files “*.py” + Exclude “test” = the .py files of the project, except the test folder"
                 ));
-                *go |= history_menu(ui, &st.exclude_history, &mut s.q.exclude, t!("Exclusions récentes", "Recent exclusions"));
+                if !side {
+                    *go |= history_menu(ui, &st.exclude_history, &mut s.q.exclude, t!("Exclusions récentes", "Recent exclusions"));
+                }
                 *go |= enter(&inc, ui) || enter(&exc, ui);
             });
 

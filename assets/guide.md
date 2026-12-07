@@ -124,7 +124,7 @@ l'éditeur.
   panneau, le nom de la vue ; pour le terminal, un onglet par terminal (**×** au survol le ferme) et
   **+** pour en ouvrir un autre. **Ctrl+Shift+J** affiche ou masque le panneau.
 - **La barre de titre**, sur toute la largeur de la fenêtre. À gauche, le **F** (les menus Fichier,
-  Édition, Git… ; en bas du menu, le numéro de version : un clic cherche une mise à jour), le **nom du
+  Édition, Git…), le **nom du
   projet ▾** (un clic : changer de projet, **×** au survol d'un projet le retire de la liste ; clic
   droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…). Au milieu, **les vues,
   avec leur nom** : **Fichiers** (l'éditeur), **Claude** (un point de sa couleur quand il travaille ou
@@ -138,7 +138,7 @@ l'éditeur.
   **Ctrl+B** la masque. Dans Claude, la colonne de droite (les fichiers modifiés du dépôt) ne se montre
   que s'il y en a ; le contexte utilisé par la conversation choisie est un trait fin sous sa ligne
   (le détail au survol). À droite, le
-  **numéro de version** de Florm, puis les **Préférences** (clic droit : Langages, Extensions) ;
+  **numéro de version** de Florm (un clic cherche une mise à jour), puis les **Préférences** (clic droit : Langages, Extensions) ;
   quand une mise à jour existe, son icône (une flèche vers un plateau) est à leur gauche (**⟳** une
   fois installée : redémarrer). Au bout, les boutons de la fenêtre (réduire, agrandir, fermer) sous
   Windows et Linux, ronds à gauche sous macOS, aucun sous un gestionnaire de fenêtres en mosaïque
@@ -200,6 +200,8 @@ Le `.gitignore` est respecté.
 
 ### Texte, regex, remplacement
 
+- Dans la colonne de gauche, le champ prend toute la largeur ; **Entrée** cherche, et ses options
+  sont sur la ligne en dessous, avec les recherches récentes et **Remplacer**.
 - **Aa** respecte la casse, **« »** cherche le mot entier, **.*** active les expressions régulières :
   `def _compute_\w+` trouve toutes les méthodes de calcul, `^\s*import ` les imports.
 - Avec **Remplacer** (à droite de **Rechercher**), le remplacement s'affiche ; en regex `$1`, `$2` reprennent les groupes :
@@ -284,7 +286,9 @@ d'habitude.
   reste tant que la souris va vers elle. Un clic sur la colonne ouvre aussi le commit dans la vue Git. Les lignes changées depuis
   le dernier commit disent « pas encore commité ». Un seul `git blame` par fichier et par commit
   (quelques secondes sur un très long historique, en arrière-plan) : la frappe ne le relance pas.
-- **Modifier le dernier commit** (case sous le message, ou menu de la branche) : le message du
+- **Au-dessus des commits**, le message du commit et son bouton sur une ligne ; les fichiers à
+  commiter sont repliés au-delà de 3 (**▸** à droite de « Modifications non indexées » pour les voir).
+- **Modifier le dernier commit** (case sous le message dès qu'on l'écrit, ou menu de la branche) : le message du
   dernier commit revient dans la zone ; le bouton le remplace (avec les fichiers indexés en plus).
   S'il était déjà poussé, il faudra un push --force-with-lease.
 - **↕ Synchroniser** : Pull, **Pull --rebase** (tes commits rejoués par-dessus, sans commit de
@@ -517,6 +521,9 @@ Les problèmes sont soulignés dans le code et listés dans **Problèmes** (pann
   nim = { cmd = "nimlangserver", ext = ["nim", "nims"] }
   ```
 
+Au-dessus du code, **un seul bandeau à la fois** (conflits, fichier changé sur le disque, mode
+restreint, outils d'un langage à installer) : le suivant s'affiche une fois celui-là réglé.
+
 **🔒 Mode restreint.** Un serveur de langage, eslint, les plugins flake8 déclarés par un projet ou la
 configuration d'un dépôt git (`.git/config`, filtres de `.gitattributes`) peuvent exécuter son code.
 Dans un dossier qui n'est pas encore de confiance, une barre au-dessus du fichier le dit : Git, les
@@ -731,7 +738,8 @@ nouveau.
 
 Florm passe par la commande `gh` : pas de token à créer, il suffit de s'être connecté une fois
 avec `gh auth login` (connexion par le navigateur). Sans `gh`, la vue explique comment l'installer
-(le système est détecté) et reprend tout seul dès qu'elle est trouvée.
+(le système est détecté) et reprend tout seul dès qu'elle est trouvée. Pas encore connecté : le
+milieu de la vue le dit, avec un bouton **Se connecter** qui lance `gh auth login` dans le terminal.
 
 ### Pull requests
 
@@ -839,8 +847,8 @@ ses nouveautés marchent tels quels.
   Claude Code. Florm recharge les fichiers et rafraîchit Git dès que Claude les change.
 - **✏ Fichiers modifiés**, sous la conversation affichée quand elle n'est pas dans un dépôt Git
   (sinon ils sont à droite) : ceux que Claude a changés dans cette conversation. Un clic en ouvre un ; clic droit → **± Voir ses changements** (git diff).
-- **Quotas**, en bas de la liste, sur une ligne : « 5 h · 38 %   7 j · 12 % » (en rouge au-delà de
-  90 % ; au survol, quand ils repartent à zéro).
+- **Quotas**, en bas de la liste : « Limite 5 h » et « Limite 7 jours », la part utilisée et une
+  barre fine sous chacune (en rouge au-delà de 90 % ; au survol, quand ils repartent à zéro).
 - **Ce que Claude attend** : quand il demande une permission ou pose une question, son message
   (« veut utiliser Bash »…) s'affiche au survol de la conversation dans la liste et de **❓ attend**
   dans la barre d'état. Si Florm n'est pas au premier plan, une notification du système te prévient

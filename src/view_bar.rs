@@ -75,7 +75,18 @@ pub fn notice<R>(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, 
         });
     let rect = r.response.rect;
     ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, edge));
+    ui.ctx().data_mut(|d| *d.get_temp_mut_or_default::<u64>(notices_id()) += 1);
     r.inner
+}
+
+fn notices_id() -> egui::Id {
+    egui::Id::unique("notices_shown")
+}
+
+/// How many banners (`notice`) were drawn so far: compared before and after a call, it tells
+/// whether that call showed one.
+pub fn notices(ctx: &egui::Context) -> u64 {
+    ctx.data(|d| d.get_temp::<u64>(notices_id()).unwrap_or(0))
 }
 
 /// The right of a header, drawn first in a right-to-left layout: ⋯ at the end, then ⇱ / ⇲ for a
