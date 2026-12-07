@@ -153,72 +153,54 @@ impl App {
                 }
             }
         }
-        // its header as the one of the conversations: as high as the bar of the conversation
+        // none chosen yet: the first one, so that its diff is there at once
+        if self.claude_diff.is_none() {
+            if let Some(e) = st.entries.first() {
+                let stamp = stats_of(&e.path);
+                self.claude_diff_load(&repo, repo.join(&e.path), stamp);
+            }
+        }
+        // its header as the one of the conversations: as high as the bar of the conversation;
+        // how many files, and their lines + − at the right
+        let (adds, dels) = st.entries.iter().filter_map(|e| stats_of(&e.path)).fold((0u32, 0u32), |(a, d), (x, y)| (a + x.unwrap_or(0), d + y.unwrap_or(0)));
         let size = egui::vec2(ui.available_width(), TAB_STRIP_H);
-        let mut back = false;
         let header = ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.set_min_size(size);
-            ui.add_space(6.0);
-            match &self.claude_diff {
-                Some(d) => {
-                    let b = ui.add(egui::Button::new(RichText::new("‹").size(16.0).color(weak)).frame(false).min_size(egui::vec2(22.0, 24.0)));
-                    if b.on_hover_text(t!("Les fichiers modifiés", "The changed files")).clicked() {
-                        back = true;
-                    }
-                    let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let r = ui.add(egui::Label::new(RichText::new(name).size(13.0)).sense(Sense::click()).truncate());
-                    if r.on_hover_text(t!("Clic : ouvrir le fichier", "Click: open the file")).clicked() {
-                        act = Some(ListAct::OpenFile(d.path.clone()));
-                    }
-                }
-                None => {
-                    ui.add_space(4.0);
-                    let n = st.entries.len();
-                    let label = if n == 0 { t!("Aucun fichier modifié", "No file changed").to_string() } else if n == 1 { t!("1 fichier modifié", "1 file changed").to_string() } else { tf!("{n} fichiers modifiés", "{n} files changed") };
-                    ui.label(RichText::new(label).size(12.0).color(weak));
-                }
-            }
+            ui.add_space(12.0);
+            let n = st.entries.len();
+            let label = if n == 1 { t!("1 fichier modifié", "1 file changed").to_string() } else { tf!("{n} fichiers modifiés", "{n} files changed") };
+            ui.label(RichText::new(label).size(12.0).color(weak));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(12.0);
+                ui.label(RichText::new(format!("−{dels}")).size(12.0).color(crate::highlight::red()));
+                ui.label(RichText::new(format!("+{adds}")).size(12.0).color(crate::highlight::green()));
+            });
         });
-        if back {
-            self.claude_diff = None;
-        }
         let line = ui.visuals().widgets.noninteractive.bg_stroke;
         ui.painter().hline(ui.clip_rect().x_range(), header.response.rect.bottom(), line);
-        // the diff of the file chosen, in place of the list
-        if let Some(d) = &self.claude_diff {
-            match &d.lines {
-                None => {
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space(10.0);
-                        spinner(ui);
-                    });
-                }
-                Some(Err(e)) => {
-                    ui.add_space(10.0);
-                    ui.label(RichText::new(e).color(crate::highlight::red()));
-                }
-                Some(Ok(lines)) => {
-                    let id = format!("claude_diff_{uid}");
-                    if let Some(crate::history::DiffClick::Line(i)) = crate::history::diff_view(ui, lines, &id, &[]) {
-                        let line = crate::history::target_line(lines, i);
-                        act = Some(ListAct::OpenFileAt(d.path.clone(), line));
-                    }
-                }
-            }
-            return act;
-        }
+        // the files, the one shown on the selected color (at most a third of the height: the diff
+        // keeps the room)
+        let shown = self.claude_diff.as_ref().map(|d| d.path.clone());
+        let selected = self.hl.surfaces().selected;
         let mut show = None;
-        egui::ScrollArea::vertical().id_salt(("claude_changes", uid)).auto_shrink([false, false]).show(ui, |ui| {
+        let list_h = (st.entries.len() as f32 * 24.0 + 12.0).min(ui.available_height() / 3.0).max(36.0);
+        egui::ScrollArea::vertical().id_salt(("claude_changes", uid)).max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            egui::Frame::NONE.inner_margin(egui::Margin { left: 6, right: 8, top: 4, bottom: 4 }).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin { left: 6, right: 8, top: 6, bottom: 6 }).show(ui, |ui| {
                 for e in &st.entries {
                     let letter = if e.y != ' ' && e.y != '?' { e.y } else if e.x == '?' { '?' } else { e.x };
                     let stats = stats_of(&e.path);
                     let path = repo.join(&e.path);
+                    let bg = ui.painter().add(egui::Shape::Noop);
                     let r = crate::app::git_view::file_row(ui, letter, &e.path, stats);
+                    if shown.as_ref() == Some(&path) {
+                        ui.painter().set(bg, egui::Shape::rect_filled(r.rect.expand2(egui::vec2(6.0, 0.0)), 0.0, selected));
+                    }
                     if r.clicked() {
                         show = Some((path.clone(), stats));
+                    }
+                    if r.double_clicked() {
+                        act = Some(ListAct::OpenFile(path.clone()));
                     }
                     r.context_menu(|ui| {
                         if ui.button(t!("Ouvrir", "Open")).clicked() {
@@ -232,6 +214,46 @@ impl App {
         if let Some((path, stamp)) = show {
             self.claude_diff_load(&repo, path, stamp);
         }
+        // its diff under the list, in a card on the background of the editor: its path at the top
+        // (click: open it), the lines at 12 with one column of numbers
+        let Some(d) = &self.claude_diff else { return act };
+        let (card_bg, border) = (self.hl.colors.bg, ui.visuals().widgets.noninteractive.bg_stroke.color);
+        let rel = d.path.strip_prefix(&repo).unwrap_or(&d.path).to_string_lossy().replace('\\', "/");
+        egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 4, bottom: 12 }).show(ui, |ui| {
+            egui::Frame::NONE.fill(card_bg).stroke(egui::Stroke::new(1.0, border)).corner_radius(6.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.set_min_height(ui.available_height());
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), Sense::click());
+                ui.painter().rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, ui.visuals().faint_bg_color);
+                ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, border));
+                let g = crate::history::elided(ui, &rel, egui::FontId::monospace(12.0), weak, rect.width() - 20.0);
+                ui.painter().galley(egui::pos2(rect.left() + 10.0, rect.center().y - g.size().y / 2.0), g, weak);
+                if resp.on_hover_text(t!("Clic : ouvrir le fichier · double-clic sur une ligne : l'ouvrir à cette ligne", "Click: open the file · double click on a line: open it at that line")).clicked() {
+                    act = Some(ListAct::OpenFile(d.path.clone()));
+                }
+                match &d.lines {
+                    None => {
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(10.0);
+                            spinner(ui);
+                        });
+                    }
+                    Some(Err(e)) => {
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(e).color(crate::highlight::red()));
+                    }
+                    Some(Ok(lines)) => {
+                        let id = format!("claude_diff_{uid}");
+                        ui.style_mut().text_styles.insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.0));
+                        if let Some(crate::history::DiffClick::Line(i)) = crate::history::diff_view(ui, lines, &id, &[]) {
+                            let line = crate::history::target_line(lines, i);
+                            act = Some(ListAct::OpenFileAt(d.path.clone(), line));
+                        }
+                    }
+                }
+            });
+        });
         act
     }
 

@@ -133,8 +133,7 @@ l'éditeur.
   se voient que dans **Fichiers** ; Claude, Git, les pull requests et la recherche prennent toute la
   place. Un clic sur une vue la montre ; un autre, ou **Fichiers**, revient à l'éditeur, sur le
   dernier fichier montré. Sous elle, chaque vue a la même barre (même hauteur, même texte). À gauche
-  de chaque vue, une colonne : l'arborescence, les conversations, les dépôts de `~/src` avec leur
-  branche et leur nombre de fichiers changés (Git, quand le dossier en a plusieurs), la liste des pull
+  des vues Fichiers, Claude, Pull requests et Recherche, une colonne : l'arborescence, les conversations, la liste des pull
   requests, les champs de la recherche et les fichiers trouvés (un clic va à leur premier résultat) ;
   **Ctrl+B** la masque. Dans Claude, la colonne de droite (les fichiers modifiés du dépôt) ne se montre
   que s'il y en a ; le contexte utilisé par la conversation choisie est un trait fin sous sa ligne
@@ -249,9 +248,11 @@ d'habitude.
   **−** le retire de l'index. Sous le message, la longueur de sa première ligne (orange après 50,
   rouge après 72).
   Un clic sur un fichier ouvre ses changements dans la vue des commits.
-- Dans la même vue (**Ctrl+Alt+G** l'ouvre ou la ferme), les commits. À gauche la liste (avec les modifications non indexées
-  et indexées ; **Ctrl+B** la masque), à droite **tous les fichiers du commit choisi et leurs
-  changements, l'un sous l'autre**, comme une pull request GitHub.
+- Dans la même vue (**Ctrl+Alt+G** l'ouvre ou la ferme), les commits. En haut la liste (avec les modifications non indexées
+  et indexées), en dessous **tous les fichiers du commit choisi et leurs
+  changements, l'un sous l'autre**, comme une pull request GitHub. Son hash, son auteur, sa date et
+  ses branches tiennent sur une ligne sous son titre ; la liste de ses fichiers n'apparaît que s'il
+  en a plusieurs.
   - **↑ ↓** : commit précédent / suivant · **← →** : fichier précédent / suivant ·
     **Page ↑ / Page ↓** : faire défiler les changements
   - clic sur l'en-tête d'un fichier : le replier ; les puces au-dessus emmènent à un fichier
@@ -816,10 +817,11 @@ ses nouveautés marchent tels quels.
   continue de travailler dans les autres), clic droit pour la renommer ou la dupliquer. En bas,
   les quotas sur une ligne.
 - **Les fichiers modifiés**, à droite, quand la conversation travaille dans un dépôt Git : comme
-  dans la vue Git, leur lettre, leur nom et leurs lignes **+ −**. Un clic montre son **diff** à la
-  même place, suivi en direct pendant que Claude écrit (**‹** : la liste ; son nom ou un double-clic
-  sur une ligne : l'ouvrir dans l'éditeur) ; clic droit : l'ouvrir. Le bord du panneau se glisse
-  pour l'élargir.
+  dans la vue Git, leur lettre, leur nom et leurs lignes **+ −**, le total en haut. Sous la
+  liste, le **diff** du fichier choisi (le premier au départ, un clic pour un autre), dans une
+  carte avec son chemin, une seule colonne de numéros et sans l'indentation commune aux lignes,
+  suivi en direct pendant que Claude écrit (son chemin ou un double-clic : l'ouvrir dans
+  l'éditeur, à la ligne pour un double-clic dans le diff). Le bord du panneau se glisse pour l'élargir.
 - **Ce que Claude a changé, dans l'éditeur** : un fichier qu'il a modifié s'ouvre avec ses
   changements dans le texte, les lignes ajoutées sur fond vert, les lignes retirées pâles et
   barrées sur fond rouge ; **↺ Revenir** au survol d'un bloc l'annule. En haut à droite des onglets :

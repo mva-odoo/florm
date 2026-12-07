@@ -326,6 +326,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_common_indentation_is_taken_off() {
+        let lines = parse_diff("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n         keep\n-        old\n+            new\n \n");
+        assert_eq!(common_indent(&lines), 8);
+        assert_eq!(dedented("+            new", 8), "+    new");
+        assert_eq!(dedented("-        old", 8), "-old");
+    }
+
+    #[test]
     fn without_a_hunk_or_a_file() {
         let d = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\ndiff --git a/y b/y\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-e\n+f";
         assert_eq!(without(d, 3, false), "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -9 +9 @@\n-c\n+d\ndiff --git a/y b/y\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-e\n+f");
@@ -950,6 +958,28 @@ fn side_len_of(lines: &[DiffLine]) -> usize {
 
 /// Key of a diff for the caches of its views (where its lines are, how many, the first and last
 /// ones), with what else the cache depends on.
+/// The indentation (spaces or tabs after the + / − / space of the diff) that every changed or
+/// context line has, blank lines aside.
+fn common_indent(lines: &[DiffLine]) -> usize {
+    lines
+        .iter()
+        .filter(|l| matches!(l.kind, DiffKind::Context | DiffKind::Added | DiffKind::Removed))
+        .filter_map(|l| {
+            let body = l.text.get(1..).unwrap_or("");
+            let n = body.bytes().take_while(|b| *b == b' ' || *b == b'\t').count();
+            (n < body.len()).then_some(n)
+        })
+        .min()
+        .unwrap_or(0)
+}
+
+/// `text` (a diff line: its + / − / space, then the code) without `n` bytes of indentation.
+fn dedented(text: &str, n: usize) -> std::borrow::Cow<'_, str> {
+    let (sign, body) = text.split_at(text.len().min(1));
+    let cut = body.bytes().take(n).take_while(|b| *b == b' ' || *b == b'\t').count();
+    std::borrow::Cow::Owned(format!("{sign}{}", &body[cut..]))
+}
+
 fn diff_key(lines: &[DiffLine], extra: impl std::hash::Hash) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -1085,7 +1115,11 @@ pub fn diff_view(ui: &mut Ui, lines: &[DiffLine], id: &str, hunk_buttons: &[Diff
     let (row_h, cw) = ui.fonts_mut(|f| (f.row_height(&font) + 2.0, crate::editor_view::char_width(f, &font)));
     let row_h = if hunk_buttons.is_empty() { row_h } else { row_h.max(22.0) };
     let area = ui.available_rect_before_wrap();
-    let side = side_by_side();
+    // a narrow panel (the changes at the right of Claude): one column of line numbers, the
+    // indentation common to the lines taken off, never side by side
+    let compact = area.width() < 640.0;
+    let side = side_by_side() && !compact;
+    let dedent = if compact { common_indent(lines) } else { 0 };
     // built again only when the diff or the layout change (not at each frame)
     let key = diff_key(lines, side);
     let cache_id = egui::Id::unique(id).with("diff_rows");
@@ -1099,9 +1133,9 @@ pub fn diff_view(ui: &mut Ui, lines: &[DiffLine], id: &str, hunk_buttons: &[Diff
             (rows, m, s)
         }
     };
-    let nums_w = cw * 12.0;
+    let nums_w = if compact { cw * 6.0 } else { cw * 12.0 };
     let half = side_width(side_len, cw, area.width());
-    let width = if side { 2.0 * half } else { nums_w + (max_len as f32 + 4.0) * cw };
+    let width = if side { 2.0 * half } else { nums_w + (max_len.saturating_sub(dedent) as f32 + 4.0) * cw };
     let weak = ui.visuals().weak_text_color();
     let fg = ui.visuals().text_color();
     let light = !ui.visuals().dark_mode;
@@ -1135,12 +1169,15 @@ pub fn diff_view(ui: &mut Ui, lines: &[DiffLine], id: &str, hunk_buttons: &[Diff
             }
             let y = rect.center().y;
             let n = |v: Option<usize>| v.map(|v| v.to_string()).unwrap_or_default();
-            if !side {
+            if compact {
+                p.text(Pos2::new(rect.left() + cw * 4.5, y), Align2::RIGHT_CENTER, n(l.new.or(l.old)), font.clone(), weak);
+            } else if !side {
                 p.text(Pos2::new(rect.left() + cw * 5.0, y), Align2::RIGHT_CENTER, n(l.old), font.clone(), weak);
                 p.text(Pos2::new(rect.left() + cw * 10.5, y), Align2::RIGHT_CENTER, n(l.new), font.clone(), weak);
             }
             let text_x = if side { cw * 7.0 } else { nums_w };
-            p.text(Pos2::new(rect.left() + text_x, y), Align2::LEFT_CENTER, &l.text, font.clone(), color);
+            let text = if dedent > 0 && matches!(l.kind, DiffKind::Context | DiffKind::Added | DiffKind::Removed) { dedented(&l.text, dedent) } else { std::borrow::Cow::Borrowed(l.text.as_str()) };
+            p.text(Pos2::new(rect.left() + text_x, y), Align2::LEFT_CENTER, text, font.clone(), color);
             if l.kind == DiffKind::Hunk && !hunk_buttons.is_empty() {
                 // buttons on the right of the visible area
                 let right = rect.right().min(visible_right) - 6.0;
@@ -1154,7 +1191,9 @@ pub fn diff_view(ui: &mut Ui, lines: &[DiffLine], id: &str, hunk_buttons: &[Diff
             }
         }
     });
-    side_toggle(ui, area);
+    if !compact {
+        side_toggle(ui, area);
+    }
     click
 }
 

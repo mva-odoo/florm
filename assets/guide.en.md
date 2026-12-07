@@ -129,9 +129,8 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   place. **Each view has the window to itself**: the tree and the tabs of the files only show in
   **Files**; Claude, Git, the pull requests and the search take all the room. A click on a view shows
   it; another one, or **Files**, goes back to the editor, on the last file shown. Under it, every view
-  has the same bar (same height, same text). At the left of every view, a column: the tree, the
-  conversations, the repositories of `~/src` with their branch and number of changed files (Git, when
-  the folder has several), the list of the pull requests, the search fields and the files found (a
+  has the same bar (same height, same text). At the left of the Files, Claude, Pull requests and Search views, a column: the tree, the
+  conversations, the list of the pull requests, the search fields and the files found (a
   click goes to their first result); **Ctrl+B** hides it. In Claude, the right column (the changed
   files of the repository) only shows when there are some; the context used by the chosen
   conversation is a thin line under its row (the details on hover). On the right, Florm's **version number**,
@@ -239,9 +238,10 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   the +/− lines; on hover, **+** stages the file, **−** unstages it. Under the message, the length of
   its first line (orange past 50, red past 72).
   A click on a file opens its changes in the commits view.
-- In the same view (**Ctrl+Alt+G** opens or closes it), the commits. On the left the list (with the unstaged and staged
-  changes; **Ctrl+B** hides it), on the right **all the files of the chosen commit and their
-  changes, one under the other**, like a GitHub pull request.
+- In the same view (**Ctrl+Alt+G** opens or closes it), the commits. At the top the list (with the unstaged and staged
+  changes), below **all the files of the chosen commit and their
+  changes, one under the other**, like a GitHub pull request. Its hash, author, date and branches
+  fit on one line under its title; the list of its files only shows when it has several.
   - **↑ ↓**: previous / next commit · **← →**: previous / next file ·
     **Page ↑ / Page ↓**: scroll the changes
   - click the header of a file: fold it; the chips above take you to a file
@@ -787,9 +787,11 @@ new in it work as they are.
   **+** starts a new one, a click goes from one to another (Claude keeps working in the others),
   right click to rename or duplicate it. At the bottom, the quotas on one line.
 - **The changed files**, on the right, when the conversation works in a Git repository: as in the
-  Git view, their letter, their name and their lines **+ −**. A click shows its **diff** in the same
-  place, followed live while Claude writes (**‹**: the list; its name or a double click on a line:
-  open it in the editor); right click: open it. Drag the edge of the panel to widen it.
+  Git view, their letter, their name and their lines **+ −**, the total at the top. Under the
+  list, the **diff** of the chosen file (the first one at first, a click for another), in a card
+  with its path, one column of line numbers and without the indentation common to the lines,
+  followed live while Claude writes (its path or a double click: open it in the editor, at the
+  line for a double click in the diff). Drag the edge of the panel to widen it.
 - **What Claude changed, in the editor**: a file it modified opens with its changes in the text,
   the added lines on green, the removed lines faint and struck through on red; **↺ Revert** on
   hovering a block undoes it. At the top right of the tabs: “changed by Claude · ‹ 2 / 3 › · ↺ undo”:

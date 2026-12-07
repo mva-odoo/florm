@@ -178,9 +178,11 @@ impl App {
                 // the files changed in its repository, at the right (none changed, or not in a Git repository: no panel)
                 let changes = self.claude_repo_status(uid).is_some_and(|(_, st)| !st.entries.is_empty());
                 if changes {
+                    // the files and the diff of one under them: a third of the width at first
+                    let full = ui.available_width();
                     egui::Panel::right(egui::Id::unique("claude_changes").with(uid))
                         .resizable(true)
-                        .default_size(420.0)
+                        .default_size((full * 0.32).max(420.0))
                         .size_range(220.0..=1000.0)
                         .show_separator_line(false)
                         .frame(egui::Frame::NONE.fill(fill))
@@ -204,22 +206,6 @@ impl App {
                 None
             }
             document::View::Git => {
-                // the repositories of the folder at the left, as the tree (Ctrl+B hides them)
-                if self.show_sidebar && self.repos.len() > 1 {
-                    let (fill, edge) = (self.hl.surfaces().surface, self.hl.edge());
-                    let mut chosen = None;
-                    egui::Panel::left("git_repos").frame(egui::Frame::NONE.fill(fill)).show_separator_line(false).resizable(true).default_size(260.0).size_range(180.0..=480.0).show(ui, |ui| {
-                        let r = ui.max_rect();
-                        ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
-                        chosen = self.git_repos_ui(ui);
-                    });
-                    if let Some(r) = chosen {
-                        self.select_repo(r.clone());
-                        if self.history.repo.as_ref() != Some(&r) {
-                            self.load_history();
-                        }
-                    }
-                }
                 crate::view_bar::header(egui::Id::unique("git_bar").with(self.docs[i].uid), ui).show(ui, |ui| {
                     crate::view_bar::style(ui);
                     self.git_bar(ui);

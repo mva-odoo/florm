@@ -615,8 +615,6 @@ impl App {
         let (mut ai_start, mut ai_fix, mut ai_act, mut explain_start) = (false, false, None, false);
         let ai = &mut self.git.ai;
         let cache = &mut self.md_cache;
-        let side = self.show_sidebar;
-        let (fill, edge) = (self.hl.surfaces().surface, self.hl.edge());
         let h = &mut self.history;
         // messages and operations in progress, above the list (nothing when there are none)
         let mut banner = h.notice.is_some() || op_banner.is_some() || bisecting || h.graph.as_ref().is_some_and(|g| g.rebasing);
@@ -898,30 +896,31 @@ impl App {
                 }
             });
         } else {
-            // the commits at the left, as the tree of the files (Ctrl+B hides them), the detail at the right
-            if maxed != Some("detail") && side {
-                let avail = ui.available_width();
-                egui::Panel::left("history_list_panel")
-                    .frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin { left: 6, right: 6, top: 4, bottom: 0 }))
-                    .show_separator_line(false)
+            // the commits above, the commit chosen below
+            if maxed != Some("detail") {
+                let avail = ui.available_height();
+                egui::Panel::top("history_list_panel")
+                    .frame(crate::app::work_side(ui))
                     .resizable(true)
-                    .default_size((avail * 0.42).max(320.0))
-                    .size_range(260.0..=(avail - 360.0).max(300.0))
+                    .default_size((avail * 0.36).max(140.0))
+                    .size_range(100.0..=(avail - 160.0).max(120.0))
                     .show(ui, |ui| {
-                        let r = ui.max_rect().expand2(egui::vec2(6.0, 0.0));
-                        ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
                         list(ui);
                         maximize::corner(ui, view, "list");
                     });
             }
 
-            // ------------------------------------------------ at the right: what is selected, then its changes (like a pull request)
+            // ------------------------------------------------ below: what is selected, then its changes (like a pull request)
             crate::app::work_panel(ui).show(ui, |ui| {
                 ui.add_space(4.0);
                 let r = ui.max_rect();
                 if h.rebase.is_none() {
+                    // drawn over the corner, not in the layout: the title stays on the first line
                     let at = egui::Rect::from_min_size(egui::pos2(r.right() - 26.0, r.top() + 2.0), egui::vec2(24.0, 24.0));
-                    if ui.put(at, egui::Button::new(RichText::new("×").size(16.0)).frame(false)).on_hover_text(t!("Fermer le détail (Échap)", "Close the details (Escape)")).clicked() {
+                    let x = ui.interact(at, ui.scope_id().with("close_detail"), Sense::click());
+                    let color = if x.hovered() { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
+                    ui.painter().text(at.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(16.0), color);
+                    if x.on_hover_text(t!("Fermer le détail (Échap)", "Close the details (Escape)")).clicked() {
                         close_detail = true;
                     }
                 }
@@ -1090,33 +1089,29 @@ impl App {
                                     });
                                 });
                             });
-                            // hash, author, date in a small table (as in the git clients), then the
-                            // branches and pull requests of the commit
-                            ui.add_space(4.0);
-                            egui::Grid::new("commit_meta").num_columns(2).spacing([18.0, 3.0]).show(ui, |ui| {
+                            // hash, author, date, then the branches and pull requests of the commit:
+                            // one line
+                            ui.add_space(2.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
                                 let key = |ui: &mut egui::Ui, k: &str| {
                                     ui.label(RichText::new(k).small().weak());
                                 };
                                 key(ui, "Hash");
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new(&c.hash).monospace().small());
-                                    super::md::copy_button(ui, &c.hash, t!("Copier", "Copy"));
-                                });
-                                ui.end_row();
+                                ui.label(RichText::new(&c.hash[..c.hash.len().min(12)]).monospace().small()).on_hover_text(&c.hash);
+                                super::md::copy_button(ui, &c.hash, t!("Copier", "Copy"));
+                                ui.add_space(10.0);
                                 key(ui, t!("Auteur", "Author"));
                                 ui.label(RichText::new(d.author.split(" <").next().unwrap_or(&d.author)).small());
-                                ui.end_row();
+                                ui.add_space(10.0);
                                 key(ui, "Date");
                                 ui.label(RichText::new(&d.date).small());
-                                ui.end_row();
-                            });
-                            ui.horizontal_wrapped(|ui| {
-                                ui.spacing_mut().item_spacing.x = 4.0;
                                 if !c.refs.is_empty() {
+                                    ui.add_space(10.0);
                                     // as wide as the chips: the pull requests follow on the same line
                                     let font = egui::FontId::proportional(11.0);
                                     let w: f32 = c.refs.iter().map(|r| ui.fonts_mut(|f| f.layout_no_wrap(r.strip_prefix("HEAD -> ").or_else(|| r.strip_prefix("tag: ")).unwrap_or(r).to_string(), font.clone(), Color32::WHITE).size().x) + 16.0).sum();
-                                    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), Sense::hover());
+                                    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 20.0), Sense::hover());
                                     history::paint_refs(ui, rect.left(), rect.center().y, &c.refs, &font);
                                 }
                                 for pr in &commit_links {
