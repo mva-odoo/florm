@@ -727,9 +727,17 @@ palette).
   are sorted by what they wait for: **Changes requested**, **Approved**, **Waiting for review**,
   **Drafts**.
 - A PR you just created opens as soon as GitHub knows it (a few seconds).
-- **The view is for reading**: to write (comment, reply, approve, resolve a conversation),
-  **Open on GitHub** in the header. Claude's help stays (✳ AI review, 🗺 Explain, ✳ Send to
-  Claude), and so does applying suggestions.
+- **The view is mostly for reading**, with the essentials to write, and no field until you need
+  one:
+  - under each conversation on the code (in Conversation and in Files): **↩ Reply** opens a
+    field (**Ctrl+Enter** or **Send** sends it, **Escape** or **Cancel** closes it), and
+    **✔ Resolve** / **Reopen**;
+  - above the merge box, on someone else's PR: **Your review: ✔ Approve** (optional message) or
+    **✖ Request changes** (the message says what).
+
+  If sending fails, the text stays in the field. For the rest (general comment, new comment on a
+  line, edit or delete), **Open on GitHub** in the header. Claude's help stays (✳ AI review,
+  🗺 Explain, ✳ Send to Claude), and so does applying suggestions.
 - **Conversation**: the description on top, then everything that happened from the oldest to the
   newest: the comments and reviews (in a box “bob commented 2 days ago”), the **comments on the
   code** (clickable file:line, the commented code, the replies) and the commits (a click shows
@@ -748,7 +756,7 @@ palette).
   **double-click** (or **Show in the Git view ↗**, or right click) opens it selected in the
   graph of the Git view (the commits of the PR are first fetched into `remote/pr/N` when they
   are not in your repository). **Files**: the whole diff of the
-  PR, the conversations **under the commented lines** like on GitHub (apply a suggestion), and
+  PR, the conversations **under the commented lines** like on GitHub (reply, resolve, apply a suggestion), and
   **double-click a line** to open the file there.
 - A box before each file marks it **viewed**: it folds and GitHub remembers it for your review
   (“3/10 viewed” on top).

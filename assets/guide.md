@@ -752,9 +752,18 @@ milieu de la vue le dit, avec un bouton **Se connecter** qui lance `gh auth logi
   ouvertes sont rangées par ce qu'elles attendent : **Changements demandés**, **Approuvées**,
   **En attente de relecture**, **Brouillons**.
 - Une PR que tu viens de créer s'ouvre dès que GitHub la connaît (quelques secondes).
-- **La vue sert à lire** : pour écrire (commenter, répondre, approuver, résoudre une
-  conversation), **Ouvrir sur GitHub** dans l'en-tête. Les aides de Claude restent (✳ Revue IA,
-  🗺 Expliquer, ✳ Envoyer à Claude), ainsi que l'application des suggestions.
+- **La vue sert surtout à lire**, avec l'essentiel pour écrire, sans champ tant qu'on n'en a pas
+  besoin :
+  - sous chaque conversation sur le code (dans Conversation et dans Fichiers) : **↩ Répondre**
+    ouvre un champ (**Ctrl+Entrée** ou **Envoyer** l'envoie, **Échap** ou **Annuler** le
+    referme), et **✔ Résoudre** / **Rouvrir** ;
+  - au-dessus du cadre de fusion, sur la PR de quelqu'un d'autre : **Ta revue : ✔ Approuver**
+    (message facultatif) ou **✖ Demander des changements** (le message dit quoi).
+
+  Si l'envoi échoue, le texte reste dans le champ. Pour le reste (commentaire général, nouveau
+  commentaire sur une ligne, modifier ou supprimer), **Ouvrir sur GitHub** dans l'en-tête. Les
+  aides de Claude restent (✳ Revue IA, 🗺 Expliquer, ✳ Envoyer à Claude), ainsi que
+  l'application des suggestions.
 - **Conversation** : la description en haut, puis tout ce qui s'est passé du plus ancien au plus
   récent : les commentaires et revues (dans un cadre « bob a commenté il y a 2 jours »), les
   **commentaires sur le code** (fichier:ligne cliquable, le code commenté, les réponses) et les
@@ -773,8 +782,8 @@ milieu de la vue le dit, avec un bouton **Se connecter** qui lance `gh auth logi
   **double-clic** (ou **Voir dans la vue Git ↗**, ou clic droit) l'ouvre sélectionné dans le
   graphe de la vue Git (les commits de la PR sont d'abord récupérés dans `remote/pr/N` s'ils ne
   sont pas dans ton dépôt). **Fichiers** : tout le
-  diff de la PR, les conversations **sous les lignes commentées** comme sur GitHub (appliquer
-  une suggestion), et **double-clic sur une ligne** pour ouvrir le fichier là.
+  diff de la PR, les conversations **sous les lignes commentées** comme sur GitHub (répondre,
+  résoudre, appliquer une suggestion), et **double-clic sur une ligne** pour ouvrir le fichier là.
 - Une case avant chaque fichier le marque **vu** : il se replie et GitHub s'en souvient pour
   ta revue (« 3/10 vu(s) » en haut).
 - **✳ Revue IA** : Claude relit la PR et propose des remarques sous les lignes du diff ; rien

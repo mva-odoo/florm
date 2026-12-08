@@ -302,6 +302,8 @@ pub struct PrDetail {
     pub checks: Vec<Check>,
     /// Files marked as viewed by me, by path.
     pub viewed: HashSet<String>,
+    /// My login (GitHub does not let one review their own pull request).
+    pub me: String,
 }
 
 impl PrDetail {
@@ -435,6 +437,7 @@ reviewDecision,mergeable,mergeStateStatus,reviewRequests,assignees,labels,status
         labels: v.labels.into_iter().map(|l| l.name).collect(),
         checks: parse_checks(&v.status_check_rollup),
         viewed,
+        me: extra["data"]["viewer"]["login"].as_str().unwrap_or("").to_string(),
         number: v.number,
         title: v.title,
         body: v.body,
@@ -666,6 +669,27 @@ fn graphql(dir: &Path, query: &str, vars: &[(&str, &str)]) -> Result<String, Str
         a.extend(["-f".into(), format!("{k}={v}")]);
     }
     run(dir, &a).map(|_| String::new())
+}
+
+/// A reply in a conversation on lines (its GraphQL id).
+pub fn reply(dir: &Path, thread_id: &str, body: &str) -> Result<String, String> {
+    let q = "mutation($id:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$b}){comment{id}}}";
+    graphql(dir, q, &[("id", thread_id), ("b", body)])
+}
+
+/// A conversation on lines marked as resolved (or not any more).
+pub fn resolve(dir: &Path, thread_id: &str, resolved: bool) -> Result<String, String> {
+    let m = if resolved { "resolveReviewThread" } else { "unresolveReviewThread" };
+    graphql(dir, &format!("mutation($id:ID!){{{m}(input:{{threadId:$id}}){{thread{{isResolved}}}}}}"), &[("id", thread_id)])
+}
+
+/// A review: "approve" or "request-changes", with its message (needed to ask for changes).
+pub fn review_args(n: u64, event: &str, body: &str) -> Vec<String> {
+    let mut a = pr_args("review", n, &[&format!("--{event}")]);
+    if !body.is_empty() {
+        a.extend(["--body".into(), body.into()]);
+    }
+    a
 }
 
 /// A file of the pull request marked as viewed (or not any more), like the box of GitHub.

@@ -136,6 +136,15 @@ pub(super) enum PrAct {
     Explain,
     /// 🗺 A conversation (its id) explained.
     ExplainThread(String),
+    /// A reply sent in a conversation on lines (its id, the text).
+    Reply(String, String),
+    /// A conversation on lines marked as resolved (true) or reopened.
+    Resolve(String, bool),
+}
+
+/// Where the text being written is kept (a reply, a review) until GitHub took it: an error keeps it.
+fn draft_id(key: &str) -> egui::Id {
+    egui::Id::unique("pr_draft").with(key)
 }
 
 /// 🗺 under a conversation: Claude explains it step by step.
@@ -316,6 +325,13 @@ impl App {
                 // the kept remarks of the AI review, published: they go
                 if draft.as_deref() == Some(DRAFT_AI) {
                     self.pr.ai.notes.retain(|n| !n.keep);
+                }
+                // a reply or a review sent: its field closes
+                if let Some(key) = draft.as_deref().filter(|k| *k != DRAFT_AI) {
+                    self.egui_ctx.data_mut(|d| {
+                        d.remove_temp::<String>(draft_id(key));
+                        d.remove_temp::<(String, String)>(draft_id(key));
+                    });
                 }
                 if let Some(n) = reload.filter(|n| self.pr.selected == Some(*n)) {
                     self.load_pr(n);
@@ -743,7 +759,7 @@ impl App {
                                                     to_claude_tick(ui, &mut p.to_claude, &t.id);
                                                 }
                                                 ui.vertical(|ui| {
-                                                    thread_ui(ui, t, cache, &p.applied, &p.shifts, checked_out, accent, false, &mut act);
+                                                    thread_ui(ui, t, cache, &p.applied, &p.shifts, checked_out, accent, false, p.busy, &mut act);
                                                     if crate::features::on(crate::features::Feature::Claude) && explain_button(ui) {
                                                         act = Some(PrAct::ExplainThread(t.id.clone()));
                                                     }
@@ -778,7 +794,8 @@ impl App {
                                         }
                                     }
                                 }
-                                // what it takes to merge it (reading here, writing on GitHub)
+                                // my review, then what it takes to merge it
+                                review_row(ui, d, p.busy, &mut act);
                                 ui.add_space(12.0);
                                 merge_box(ui, d, &mut p.merge_method, &mut p.delete_branch, &mut p.all_checks, p.busy, accent, &mut act);
                                 ui.add_space(20.0);
@@ -894,7 +911,7 @@ impl App {
                             }
                         }
                         let lines: HashSet<usize> = at.keys().chain(ai_at.keys()).copied().collect();
-                        let (applied, shifts, ai_notes, to_claude) = (&p.applied, &p.shifts, &mut p.ai.notes, &mut p.to_claude);
+                        let (applied, shifts, ai_notes, to_claude, busy) = (&p.applied, &p.shifts, &mut p.ai.notes, &mut p.to_claude, p.busy);
                         let mut line_act = None;
                         let mut show = |ui: &mut egui::Ui, i: usize| {
                             for &k in at.get(&i).map_or(&[][..], |v| &v[..]) {
@@ -902,7 +919,7 @@ impl App {
                                 if !t.resolved && crate::features::on(crate::features::Feature::Claude) {
                                     to_claude_tick(ui, to_claude, &t.id);
                                 }
-                                thread_ui(ui, t, cache, applied, shifts, checked_out, accent, true, &mut line_act);
+                                thread_ui(ui, t, cache, applied, shifts, checked_out, accent, true, busy, &mut line_act);
                                 if crate::features::on(crate::features::Feature::Claude) && explain_button(ui) {
                                     line_act = Some(PrAct::ExplainThread(t.id.clone()));
                                 }
@@ -1050,6 +1067,14 @@ impl App {
                 if let Some(Ok(d)) = self.pr.detail.clone() {
                     self.explain_thread(repo, &d, &id);
                 }
+            }
+            Some(PrAct::Reply(id, body)) => {
+                let draft = format!("reply:{id}");
+                self.pr_job(t!("Réponse envoyée", "Reply sent").into(), Some(n), Some(draft), move || github::reply(&repo, &id, &body));
+            }
+            Some(PrAct::Resolve(id, yes)) => {
+                let label = if yes { t!("Conversation résolue", "Conversation resolved") } else { t!("Conversation rouverte", "Conversation reopened") };
+                self.pr_job(label.into(), Some(n), None, move || github::resolve(&repo, &id, yes));
             }
             None => {}
         }
@@ -1838,6 +1863,7 @@ fn thread_ui(
     checked_out: bool,
     accent: Color32,
     in_diff: bool,
+    busy: bool,
     act: &mut Option<PrAct>,
 ) {
     let line = t.line.or(t.original_line).unwrap_or(1);
@@ -1899,8 +1925,127 @@ fn thread_ui(
                         }
                     });
                 }
+                ui.add_space(8.0);
+                thread_reply(ui, t, busy, act);
             });
         });
+}
+
+/// Under a conversation: « ↩ Répondre » (a field shows only then) and « ✔ Résoudre » / « Rouvrir ».
+fn thread_reply(ui: &mut egui::Ui, t: &github::Thread, busy: bool, act: &mut Option<PrAct>) {
+    let key = format!("reply:{}", t.id);
+    let id = draft_id(&key);
+    let mut draft: Option<String> = ui.data(|d| d.get_temp(id));
+    let mut close = false;
+    match &mut draft {
+        None => {
+            ui.horizontal(|ui| {
+                if ui.add_enabled(!busy, egui::Button::new(t!("↩ Répondre", "↩ Reply")).small()).clicked() {
+                    draft = Some(String::new());
+                    ui.data_mut(|d| d.insert_temp(id.with("focus"), true));
+                }
+                let (label, tip) = if t.resolved {
+                    (t!("Rouvrir", "Reopen"), t!("Marquer la conversation comme non résolue", "Mark the conversation as unresolved"))
+                } else {
+                    (t!("✔ Résoudre", "✔ Resolve"), t!("Marquer la conversation comme résolue", "Mark the conversation as resolved"))
+                };
+                if ui.add_enabled(!busy, egui::Button::new(label).small()).on_hover_text(tip).clicked() {
+                    *act = Some(PrAct::Resolve(t.id.clone(), !t.resolved));
+                }
+            });
+        }
+        Some(text) => {
+            if let Some(body) = write_box(ui, id, text, t!("Ta réponse…   (Ctrl+Entrée envoie)", "Your reply…   (Ctrl+Enter sends)"), t!("Envoyer", "Send"), busy, &mut close) {
+                *act = Some(PrAct::Reply(t.id.clone(), body));
+            }
+        }
+    }
+    ui.data_mut(|d| match draft.filter(|_| !close) {
+        Some(text) => drop(d.insert_temp(id, text)),
+        None => drop(d.remove_temp::<String>(id)),
+    });
+}
+
+/// A field shown on demand (reply, review): Ctrl+Enter or the button sends its text (`Some`),
+/// « Annuler » or Escape sets `close`. `required`: the button needs a text.
+fn write_box(ui: &mut egui::Ui, id: egui::Id, text: &mut String, hint: &str, button: &str, busy: bool, close: &mut bool) -> Option<String> {
+    write_box_with(ui, id, text, hint, button, busy, true, close)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_box_with(ui: &mut egui::Ui, id: egui::Id, text: &mut String, hint: &str, button: &str, busy: bool, required: bool, close: &mut bool) -> Option<String> {
+    let field_id = id.with("field");
+    let focused = ui.memory(|m| m.has_focus(field_id));
+    // taken before the field sees it (Enter goes to the line)
+    let enter = focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
+    let r = ui.add(egui::TextEdit::multiline(text).id(field_id).hint_text(hint).desired_rows(3).desired_width(f32::INFINITY));
+    if ui.data_mut(|d| d.remove_temp::<bool>(id.with("focus"))).is_some() {
+        r.request_focus();
+    }
+    if r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        *close = true;
+    }
+    let mut sent = None;
+    ui.horizontal(|ui| {
+        let can = !busy && (!required || !text.trim().is_empty());
+        if ui.add_enabled(can, egui::Button::new(button)).clicked() || (enter && can) {
+            sent = Some(text.trim().to_string());
+        }
+        if ui.button(t!("Annuler", "Cancel")).clicked() {
+            *close = true;
+        }
+        if busy {
+            super::spinner(ui);
+        }
+    });
+    sent
+}
+
+/// My review of someone else's open pull request: « ✔ Approuver » or « ✖ Demander des
+/// changements », then a field for the message (needed to ask for changes).
+fn review_row(ui: &mut egui::Ui, d: &github::PrDetail, busy: bool, act: &mut Option<PrAct>) {
+    if d.state != "OPEN" || d.me.is_empty() || d.me == d.author {
+        return;
+    }
+    let key = format!("review:{}", d.number);
+    let id = draft_id(&key);
+    let mut draft: Option<(String, String)> = ui.data(|x| x.get_temp(id));
+    let mut close = false;
+    ui.add_space(8.0);
+    match &mut draft {
+        None => {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(t!("Ta revue :", "Your review:")).weak());
+                let approve = ui
+                    .add_enabled(!busy, egui::Button::new(RichText::new(t!("✔ Approuver", "✔ Approve")).color(ok())).small())
+                    .on_hover_text(t!("Approuver la PR, avec un message si tu veux", "Approve the PR, with a message if you like"));
+                let changes = ui
+                    .add_enabled(!busy, egui::Button::new(RichText::new(t!("✖ Demander des changements", "✖ Request changes")).color(err())).small())
+                    .on_hover_text(t!("Dire ce qui doit changer avant la fusion", "Say what must change before merging"));
+                for (r, event) in [(approve, "approve"), (changes, "request-changes")] {
+                    if r.clicked() {
+                        draft = Some((event.to_string(), String::new()));
+                        ui.data_mut(|x| x.insert_temp(id.with("focus"), true));
+                    }
+                }
+            });
+        }
+        Some((event, text)) => {
+            let approve = event == "approve";
+            let (hint, button, label) = if approve {
+                (t!("Un message (facultatif)…   (Ctrl+Entrée approuve)", "A message (optional)…   (Ctrl+Enter approves)"), t!("✔ Approuver", "✔ Approve"), t!("PR approuvée", "PR approved"))
+            } else {
+                (t!("Ce qui doit changer…   (Ctrl+Entrée envoie)", "What must change…   (Ctrl+Enter sends)"), t!("✖ Demander des changements", "✖ Request changes"), t!("Changements demandés", "Changes requested"))
+            };
+            if let Some(body) = write_box_with(ui, id, text, hint, button, busy, !approve, &mut close) {
+                *act = Some(PrAct::Gh { label: label.into(), cmds: vec![github::review_args(d.number, event, &body)], draft: Some(key.clone()) });
+            }
+        }
+    }
+    ui.data_mut(|x| match draft.filter(|_| !close) {
+        Some(v) => drop(x.insert_temp(id, v)),
+        None => drop(x.remove_temp::<(String, String)>(id)),
+    });
 }
 
 /// A suggested replacement: the lines now (red) and proposed (green), and the button to apply it.
@@ -2129,6 +2274,53 @@ mod render_check {
         for want in ["Checks", "CI / tests", "Logs", "17.0", "alice", "✔", "bob", "salut"] {
             assert!(t.contains(want), "{want}: {t}");
         }
+    }
+
+    /// Writing stays discreet: « ↩ Répondre » and « ✔ Résoudre » under a conversation, its field
+    /// only after a click; « Ta revue » on someone else's open pull request, never on mine.
+    #[test]
+    fn reply_resolve_and_review() {
+        let t = github::Thread {
+            id: "PRRT_1".into(),
+            path: "x.py".into(),
+            line: Some(3),
+            start_line: None,
+            original_line: Some(3),
+            side: "RIGHT".into(),
+            resolved: false,
+            outdated: false,
+            comments: vec![github::LineComment { id: "c1".into(), author: "bob".into(), body: "pourquoi ?".into(), created_at: String::new(), diff_hunk: String::new() }],
+        };
+        let theirs = github::PrDetail { number: 7, author: "bob".into(), me: "alice".into(), state: "OPEN".into(), ..Default::default() };
+        let mine = github::PrDetail { author: "alice".into(), ..theirs.clone() };
+        let ctx = egui::Context::default();
+        let draw = |d: &github::PrDetail, open_reply: bool| {
+            if open_reply {
+                ctx.data_mut(|x| x.insert_temp(draft_id("reply:PRRT_1"), String::from("ok, corrigé")));
+            }
+            let mut shapes = Vec::new();
+            for _ in 0..3 {
+                let out = crate::run_ui(&ctx, egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 800.0))), ..Default::default() }, |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let mut act = None;
+                        let mut cache = egui_commonmark::CommonMarkCache::default();
+                        thread_ui(ui, &t, &mut cache, &HashSet::new(), &HashMap::new(), false, Color32::BLUE, false, false, &mut act);
+                        review_row(ui, d, false, &mut act);
+                    });
+                });
+                shapes = out.shapes;
+            }
+            texts(&shapes)
+        };
+        let out = draw(&theirs, false);
+        for want in ["pourquoi ?", "↩ Répondre", "✔ Résoudre", "Ta revue", "✔ Approuver", "✖ Demander des changements"] {
+            assert!(out.contains(want), "{want}: {out}");
+        }
+        assert!(!out.contains("Envoyer"), "{out}");
+        assert!(!draw(&mine, false).contains("Ta revue"));
+        // the reply opened: its field and its button, the buttons of the conversation gone
+        let out = draw(&theirs, true);
+        assert!(out.contains("ok, corrigé") && out.contains("Envoyer") && !out.contains("↩ Répondre"), "{out}");
     }
 
     /// The column of the reviewers, as in the view: its texts wrap inside it, none goes past its
