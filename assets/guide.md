@@ -22,7 +22,7 @@ Tous les raccourcis se changent dans **Préférences → Raccourcis** (Ctrl+,).
 | **Alt+-** / **Alt++** | Revenir à la position précédente du curseur / aller à la suivante (aussi d'un fichier à l'autre, et vers Git, Claude, les Préférences…) |
 | **Ctrl+Tab** / **Ctrl+Maj+Tab** | L'onglet suivant / précédent, dans l'ordre de la barre (les vues de la barre de titre, Git, Claude…, et l'autre côté d'un éditeur divisé n'en font pas partie) |
 | **Ctrl+Alt+P** | Changer de projet (chaque dossier ouvert en est un, retrouvé comme tu l'as laissé ; × le retire de la liste) |
-| **Ctrl+\** | Diviser l'éditeur : le fichier courant à droite ; **Ctrl+1** passe d'un côté à l'autre |
+| **Ctrl+\** | Diviser l'éditeur : le fichier courant à droite ; **Ctrl+1** passe d'un côté à l'autre ; **⇲**, en haut à droite du second panneau, les fusionne |
 
 Le fil d'Ariane au-dessus du code est cliquable : un dossier montre son contenu, le fichier
 liste ses symboles, une classe ou une fonction y emmène. L'icône à sa droite copie le chemin du

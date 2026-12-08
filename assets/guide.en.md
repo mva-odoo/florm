@@ -22,7 +22,7 @@ Every shortcut can be changed in **Preferences → Shortcuts** (Ctrl+,).
 | **Alt+-** / **Alt++** | Go back to the previous cursor position / forward to the next one (across files too, and to Git, Claude, the Preferences…) |
 | **Ctrl+Tab** / **Ctrl+Shift+Tab** | The next / previous tab, in the order of the bar (the views of the title bar, Git, Claude…, and the other side of a split editor are not part of it) |
 | **Ctrl+Alt+P** | Switch project (each open folder is one, found again as you left it; × takes it out of the list) |
-| **Ctrl+\** | Split the editor: the current file on the right; **Ctrl+1** goes from one side to the other |
+| **Ctrl+\** | Split the editor: the current file on the right; **Ctrl+1** goes from one side to the other; **⇲**, at the top right of the second pane, merges them |
 
 The breadcrumbs above the code are clickable: a folder shows its content, the file lists its
 symbols, a class or a function takes you there. The icon on its right copies the path of the

@@ -39,6 +39,8 @@ impl App {
 
     /// Sends tab `i` to the other panel (creating the split in `dir` if needed) and focuses it.
     pub(super) fn split_tab(&mut self, i: usize, dir: Option<SplitDir>) {
+        // a tab opened since the last frame has no panel yet (NO_PANE)
+        self.normalize_panes();
         let Some(d) = self.docs.get(i) else { return };
         let pane = d.pane;
         let alone = self.docs.iter().filter(|x| x.pane == pane).count() == 1;

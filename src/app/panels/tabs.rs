@@ -21,6 +21,7 @@ impl App {
         }
         let mut scrolled = None;
         let mut claude_act = None;
+        let mut merge = false;
         let mut shown_rect = None;
         let mut strip = (egui::Rect::NOTHING, Vec::new());
         let panel_id = egui::Id::unique("tabs").with(pane);
@@ -37,6 +38,13 @@ impl App {
                 if let Some(a) = self.claude_file_bar(ui, &mut scroll, &tc) {
                     claude_act = Some(a);
                 }
+            }
+            // the second panel: ⇲ at the right merges the panels again (else only in the menu of a tab)
+            if pane == Some(1) {
+                let r = egui::Rect::from_min_max(egui::pos2(scroll.max.x - 32.0, bar.min.y), egui::pos2(scroll.max.x, bar.max.y));
+                scroll.max.x -= 32.0;
+                let b = egui::Button::new(RichText::new("⇲").color(ui.visuals().weak_text_color())).frame(false);
+                merge = ui.put(r, b).on_hover_text(t!("Fusionner les panneaux : tous les onglets reviennent dans un seul", "Merge the panes: all the tabs come back into one")).clicked();
             }
             // too many tabs for the strip: ‹ › at the left, and the list of all of them in the ▾ menu
             let (over_id, offset_id) = (panel_id.with("over"), panel_id.with("offset"));
@@ -171,6 +179,9 @@ impl App {
         }
         if new_text {
             self.pending.push(Cmd::NewFile);
+        }
+        if merge {
+            self.unsplit();
         }
         match menu_act {
             Some(TabAct::Split(i, dir)) => self.split_tab(i, Some(dir)),
