@@ -108,7 +108,6 @@ impl App {
                 let tests = self.test_marks(i);
                 let (debug, exec_line) = self.debug_marks(i);
                 let matches: &[(usize, usize)] = if focused && self.find.open { &self.find.matches } else { &[] };
-                let vim_block = self.settings.vim_mode && self.vim.mode != crate::vim::Mode::Insert;
                 // a file Claude changed: its changes in green and red in the text, as in a diff
                 let by_claude = self.docs.get(i).and_then(|d| d.path.as_deref()).is_some_and(|p| self.claude_changed_files().iter().any(|c| c == p));
                 let doc = self.docs.get_mut(i)?;
@@ -129,7 +128,7 @@ impl App {
                     debug,
                     exec_line,
                     blame_gutter: self.blame.gutter && doc.path.is_some(),
-                    cursor_shape: if vim_block { "block" } else { &s.cursor_shape },
+                    cursor_shape: &s.cursor_shape,
                     cursor_blink: s.cursor_blink,
                     line_numbers: s.line_numbers,
                     relative_numbers: s.relative_line_numbers,

@@ -530,12 +530,6 @@ impl App {
                 }
             },
             ClaudeInlineEdit => self.inline_ai_open(String::new()),
-            ToggleVim => {
-                self.settings.vim_mode = !self.settings.vim_mode;
-                self.vim = crate::vim::Vim::new();
-                self.persist("vim_mode", self.settings.vim_mode.to_string());
-                self.set_status(if self.settings.vim_mode { t!("Mode Vim activé (:w, :q, i pour écrire, Échap pour revenir)", "Vim mode on (:w, :q, i to type, Escape to come back)") } else { t!("Mode Vim désactivé", "Vim mode off") });
-            }
             EmmetExpand => {
                 let ext = self.active_ext();
                 if crate::emmet::flavor(&ext).is_none() {

@@ -1123,7 +1123,7 @@ impl App {
 
     /// Up / Down / Enter / Tab / Escape go to the suggestion list while it is open.
     pub(super) fn completion_keys(&mut self, ctx: &egui::Context) {
-        if !ctx.memory(|m| m.has_focus(editor_id())) || self.vim_normal() {
+        if !ctx.memory(|m| m.has_focus(editor_id())) {
             return;
         }
         self.tab_expands_trigger(ctx);

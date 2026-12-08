@@ -62,16 +62,6 @@ sidebar shown or not.
   typescript-language-server, gopls, clangd), the inferred types and the names of the parameters
   are shown in grey in the code (`let x: i32`, `f(a: 1)`). They are not part of the file; turned
   off in Preferences → Editor.
-- **Vim mode** (Preferences → Editor, or “Vim mode” in the palette): normal, insert (**i**,
-  **a**, **o**…) and visual (**v**, **V**) modes, motions (`w b e 0 ^ $ gg G f t % { }`, with a
-  count: `3w`), the operators `d c y > <` with a motion or a text object (`ciw`, `di"`, `ca(`,
-  `yap`), `dd cc yy x p P u` **Ctrl+R** `.` `J ~ r`, the search `/ n N * #` and the command line
-  `:w :q :wq :42 :%s/a/b/g`. Also the registers (`"ayy`, `"Ayy` appends, `"ap`, `"0p` the last
-  yank, `"+p` the clipboard, `"_d` keeping nothing), macros (`qa` … `q`, `@a`, `@@`), marks (`ma`,
-  `'a`, `` `a ``, also with an operator: `d'a`) and the visual block (**Ctrl+V**, then `I` / `A` to
-  type on all the lines, `c`, `d`, `y`, `r`, `~`, `>`). The mode is shown in the status bar. The
-  shortcuts with Ctrl stay Florm's (Ctrl+S, Ctrl+P…), except in normal mode Ctrl+R, Ctrl+D, Ctrl+U,
-  Ctrl+F, Ctrl+B and Ctrl+V, which are Vim's (redo, scroll, visual block).
 - **Semantic highlighting**: the language server colors what the syntax alone cannot tell apart
   (parameters, properties, types, constants, `self`), with the colors of the theme.
 - **Code lenses**: what the server offers on a line (“▶ Run”, “3 implementations”…), in grey at the

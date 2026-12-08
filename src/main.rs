@@ -58,7 +58,6 @@ mod spell;
 mod stat_cache;
 mod update;
 mod view_bar;
-mod vim;
 mod symbols;
 mod syntax_tree;
 mod templates;

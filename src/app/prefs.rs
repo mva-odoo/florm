@@ -606,9 +606,6 @@ impl App {
                 pref_row(ui, rc, t!("Indications dans le code", "Inlay hints"), t!("Les types et les noms des paramètres donnés par le serveur de langage, en gris dans le code (rust-analyzer, basedpyright, typescript-language-server, gopls, clangd).", "The types and the names of the parameters given by the language server, in grey in the code (rust-analyzer, basedpyright, typescript-language-server, gopls, clangd)."), |ui| {
                     toggle_switch(ui, &mut s.inlay_hints);
                 });
-                pref_row(ui, rc, t!("Mode Vim", "Vim mode"), t!("Les touches de Vim dans l'éditeur : modes normal, insertion et visuel, mouvements, opérateurs (d, c, y…), objets de texte (ciw, di\"…), . pour répéter, / et n pour chercher, :w, :q, :%s/a/b/g. Les raccourcis avec Ctrl restent ceux de Florm.", "The keys of Vim in the editor: normal, insert and visual modes, motions, operators (d, c, y…), text objects (ciw, di\"…), . to repeat, / and n to search, :w, :q, :%s/a/b/g. The shortcuts with Ctrl stay Florm's."), |ui| {
-                    toggle_switch(ui, &mut s.vim_mode);
-                });
                 pref_row(ui, rc, t!("Coloration sémantique", "Semantic highlighting"), t!("Le serveur de langage colore ce que la syntaxe seule ne distingue pas : paramètres, propriétés, types, constantes, self (couleurs du thème).", "The language server colors what the syntax alone cannot tell apart: parameters, properties, types, constants, self (colors of the theme)."), |ui| {
                     toggle_switch(ui, &mut s.semantic_highlighting);
                 });
@@ -1273,7 +1270,6 @@ impl App {
             ("semantic_highlighting", s.semantic_highlighting, before.semantic_highlighting),
             ("code_lens", s.code_lens, before.code_lens),
             ("emmet", s.emmet, before.emmet),
-            ("vim_mode", s.vim_mode, before.vim_mode),
             ("show_completions_on_input", s.show_completions_on_input, before.show_completions_on_input),
             ("smartcase_search", s.smartcase_search, before.smartcase_search),
             ("git_gutter", s.git_gutter, before.git_gutter),

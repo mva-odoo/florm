@@ -171,8 +171,6 @@ pub struct Settings {
     pub code_lens: bool,
     /// Tab after an Emmet abbreviation (`ul>li*3`) in HTML, JSX or XML writes its tags.
     pub emmet: bool,
-    /// The keys of Vim in the editor (normal, insert, visual modes; :w, :q…).
-    pub vim_mode: bool,
     /// The completion list opens by itself while typing (else Ctrl+Space).
     pub show_completions_on_input: bool,
     /// « Après une pause » of auto_save: milliseconds after the last keystroke.
@@ -380,7 +378,6 @@ impl Default for Settings {
             semantic_highlighting: true,
             code_lens: true,
             emmet: true,
-            vim_mode: false,
             show_completions_on_input: true,
             auto_save_delay_ms: 1000,
             smartcase_search: false,
@@ -533,8 +530,6 @@ semantic_highlighting = true
 code_lens = true
 # Tab après une abréviation Emmet (ul>li*3, field[name=partner_id]) en HTML, JSX ou XML : ses balises
 emmet = true
-# les touches de Vim dans l'éditeur (modes normal, insertion, visuel ; :w, :q…)
-vim_mode = false
 show_completions_on_input = true
 # enregistrement automatique « après une pause » : millisecondes après la dernière frappe
 auto_save_delay_ms = 1000

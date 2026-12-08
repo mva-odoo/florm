@@ -119,16 +119,6 @@ impl App {
             ui.visuals_mut().override_text_color = Some(muted);
             ui.horizontal_centered(|ui| {
                 let text_doc = self.docs.get(self.active).filter(|d| d.view == crate::document::View::Text).is_some();
-                if self.settings.vim_mode && text_doc {
-                    let v = &self.vim;
-                    ui.label(RichText::new(format!("-- {} --", v.mode.label())).strong().color(self.hl.colors.accent));
-                    if let Some(r) = v.recording() {
-                        ui.label(RichText::new(tf!("enregistre @{r}", "recording @{r}")).color(highlight::red()));
-                    }
-                    if !v.pending.is_empty() {
-                        ui.label(RichText::new(&v.pending).monospace());
-                    }
-                }
                 // what changed (a click: the Git view); no branch: a folder holds several repositories
                 let mut go_git = false;
                 if let Some(st) = self.git.status.clone() {

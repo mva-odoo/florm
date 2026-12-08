@@ -63,17 +63,6 @@ bas ouvert et la barre latérale affichée ou non.
   basedpyright, typescript-language-server, gopls, clangd), les types déduits et les noms des
   paramètres s'affichent en gris dans le code (`let x: i32`, `f(a: 1)`). Elles ne font pas partie
   du fichier ; à couper dans Préférences → Éditeur.
-- **Mode Vim** (Préférences → Éditeur, ou « Mode Vim » dans la palette) : modes normal, insertion
-  (**i**, **a**, **o**…), visuel (**v**, **V**), mouvements (`w b e 0 ^ $ gg G f t % { }`, avec un
-  nombre : `3w`), opérateurs `d c y > <` avec un mouvement ou un objet de texte (`ciw`, `di"`,
-  `ca(`, `yap`), `dd cc yy x p P u` **Ctrl+R** `.` `J ~ r`, la recherche `/ n N * #` et la ligne
-  de commande `:w :q :wq :42 :%s/a/b/g`. Aussi les registres (`"ayy`, `"Ayy` ajoute, `"ap`, `"0p`
-  le dernier copié, `"+p` le presse-papiers, `"_d` sans rien garder), les macros (`qa` … `q`, `@a`,
-  `@@`), les marques (`ma`, `'a`, `` `a ``, aussi avec un opérateur : `d'a`) et le bloc visuel
-  (**Ctrl+V**, puis `I` / `A` pour écrire sur toutes les lignes, `c`, `d`, `y`, `r`, `~`, `>`).
-  Le mode est affiché dans la barre d'état. Les raccourcis
-  avec Ctrl restent ceux de Florm (Ctrl+S, Ctrl+P…), sauf en mode normal Ctrl+R, Ctrl+D, Ctrl+U,
-  Ctrl+F, Ctrl+B et Ctrl+V, qui sont ceux de Vim (rétablir, défiler, bloc visuel).
 - **Coloration sémantique** : le serveur de langage colore ce que la syntaxe seule ne distingue pas
   (paramètres, propriétés, types, constantes, `self`), avec les couleurs du thème.
 - **Actions en bout de ligne (CodeLens)** : ce que le serveur propose sur une ligne (« ▶ Run »,

@@ -239,7 +239,6 @@ impl App {
                 Prompt::OpenFile => t!("Ouvrir le fichier", "Open the file").into(),
                 Prompt::CompareWith => t!("Comparer le fichier avec   (un fichier, ou un dossier pour comparer son dossier ; Tab complète)", "Compare the file with   (a file, or a folder to compare its folder; Tab completes)").into(),
                 Prompt::BreakpointCondition(_, l) => tf!("Condition du point d'arrêt ligne {}   (ex. partner.id == 42 ; « log: total = {{total}} » écrit sans s'arrêter ; vide : toujours)", "Condition of the breakpoint line {}   (e.g. partner.id == 42; “log: total = {{total}}” writes without stopping; empty: always)", l + 1),
-                Prompt::VimCommand => t!(":   (w enregistrer, q fermer, wq, 42 aller à la ligne, s/a/b/g sur la ligne, %s/a/b/g partout)", ":   (w save, q close, wq, 42 go to line, s/a/b/g on the line, %s/a/b/g everywhere)").into(),
                 Prompt::TestTags(_) => t!("Tests à lancer   (une commande : pytest …, cargo test …, go test …, npx jest … ; Entrée lance)", "Tests to run   (a command: pytest …, cargo test …, go test …, npx jest …; Enter runs)").into(),
                 Prompt::SaveAs => t!("Enregistrer sous", "Save as").into(),
                 Prompt::NewFile(d) => tf!("Nouveau fichier dans {}", "New file in {}", d.display()),
@@ -740,7 +739,6 @@ impl App {
                 self.open_path(path);
             }
             Prompt::TestTags(_) => self.run_tests(text),
-            Prompt::VimCommand => self.vim_command(&text),
             Prompt::BreakpointCondition(uid, line) => {
                 if let Some(d) = self.docs.iter_mut().find(|d| d.uid == uid) {
                     d.set_breakpoint_condition(line, &text);
