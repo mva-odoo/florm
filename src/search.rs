@@ -368,6 +368,41 @@ fn unescape(replacement: &str, regex_mode: bool) -> String {
 mod tests {
     use super::*;
 
+    /// Time of a search in a big project (Florm's own repository by default):
+    /// `FLORM_BENCH=1 [FLORM_BENCH_DIR=~/src/odoo] cargo test --release bench_search -- --nocapture`.
+    /// Each search runs once to warm the disk cache, then 3 times; the best time is shown.
+    #[test]
+    fn bench_search() {
+        if std::env::var_os("FLORM_BENCH").is_none() {
+            return;
+        }
+        let root = std::env::var_os("FLORM_BENCH_DIR").map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
+        let gen = Arc::new(AtomicU64::new(1));
+        let ex = crate::walk::Exclusions::none();
+        let cases: [(&str, Query); 6] = [
+            ("mot rare", Query { pattern: "_compute_amount_untaxed".into(), ..Default::default() }),
+            ("mot courant", Query { pattern: "self".into(), ..Default::default() }),
+            ("casse respectée", Query { pattern: "ValidationError".into(), case: true, ..Default::default() }),
+            ("mot entier", Query { pattern: "partner_id".into(), whole: true, ..Default::default() }),
+            ("regex", Query { pattern: r"def _compute_\w+\(".into(), regex: true, ..Default::default() }),
+            ("*.py, !tests", Query { pattern: "partner_id".into(), include: "*.py, !tests".into(), ..Default::default() }),
+        ];
+        eprintln!("{}", root.display());
+        for (name, q) in cases {
+            let first = run(&root, &q, &ex, 1, &gen);
+            let mut best = first.millis;
+            for _ in 0..3 {
+                best = best.min(run(&root, &q, &ex, 1, &gen).millis);
+            }
+            let hits: usize = first.files.iter().map(|f| f.hits.len()).sum();
+            let cut = if first.truncated { " (coupé)" } else { "" };
+            eprintln!(
+                "{name:<16} {best:>6} ms  (1re {:>6} ms)  {:>6} fichiers lus  {hits:>6} résultats{cut}",
+                first.millis, first.scanned
+            );
+        }
+    }
+
     #[test]
     fn finds_hits_with_filters() {
         let dir = std::env::temp_dir().join(format!("florm_search_{}", std::process::id()));
