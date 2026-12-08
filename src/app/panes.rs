@@ -984,3 +984,57 @@ fn padded<R>(ui: &mut egui::Ui, pad: f32, top: f32, bottom: f32, add: impl FnOnc
     ui.add_space(bottom);
     res
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A click on ⇲ of the second panel merges the panels; two quick clicks on ‹ › never open an
+    /// empty tab.
+    #[test]
+    fn the_merge_button_merges_the_panels() {
+        let dir = std::env::temp_dir().join(format!("florm_merge_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &dir);
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let ctx = egui::Context::default();
+        let mut app = App::with_ctx(&ctx, Some(root.clone()));
+        app.open_path(root.join("src/main.rs"));
+        app.open_path(root.join("src/app.rs"));
+        app.split_tab(app.active, Some(SplitDir::Right));
+        assert!(app.is_split());
+        let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 800.0)));
+        let mut time = 0.0;
+        let mut frame = |app: &mut App, events: Vec<egui::Event>| {
+            time += 0.05;
+            let out = crate::run_ui(&ctx, egui::RawInput { screen_rect: screen, events, time: Some(time), ..Default::default() }, |ui| app.central(ui));
+            let mut at = None;
+            fn walk(s: &egui::Shape, f: &mut Option<egui::Pos2>) {
+                match s {
+                    egui::Shape::Text(t) if t.galley.text() == "⇲" => *f = Some(t.pos + t.galley.rect.center().to_vec2()),
+                    egui::Shape::Vec(v) => v.iter().for_each(|x| walk(x, f)),
+                    _ => {}
+                }
+            }
+            out.shapes.iter().for_each(|c| walk(&c.shape, &mut at));
+            at
+        };
+        let mut at = None;
+        for _ in 0..4 {
+            at = frame(&mut app, Vec::new()).or(at);
+        }
+        let at = at.expect("⇲ on the second panel");
+        let n = app.docs.len();
+        let click = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        frame(&mut app, vec![egui::Event::PointerMoved(at)]);
+        frame(&mut app, vec![click(true)]);
+        frame(&mut app, vec![click(false)]);
+        frame(&mut app, Vec::new());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!app.is_split(), "merged");
+        assert_eq!(app.docs.len(), n, "no new tab");
+    }
+}

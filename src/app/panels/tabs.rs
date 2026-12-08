@@ -32,6 +32,9 @@ impl App {
             // as in Zed: a line under the strip but not under the active tab, which opens onto
             // the path and the text (the other tabs draw it again over their fill)
             ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, tc.border));
+            // its empty part, under everything put on the strip after it (⇲, ‹ ›, the tabs: it took
+            // their clicks when made after them)
+            let empty = ui.interact(bar, panel_id.with("empty"), egui::Sense::click());
             let mut scroll = bar;
             // a file Claude changed: said at the right, ‹ › to the others, ↺ to undo
             if pane.is_none_or(|p| p == 0) {
@@ -50,8 +53,10 @@ impl App {
             let (over_id, offset_id) = (panel_id.with("over"), panel_id.with("offset"));
             let over = ui.ctx().data(|d| d.get_temp::<bool>(over_id)).unwrap_or(false);
             let (offset, width) = ui.ctx().data(|d| d.get_temp::<(f32, f32)>(offset_id)).unwrap_or((0.0, 0.0));
-            // a double click on its empty part: a new text tab (Ctrl+N)
-            if ui.interact(bar, panel_id.with("empty"), egui::Sense::click()).double_clicked() {
+            // a double click on its empty part: a new text tab (Ctrl+N); not on ‹ › (two quick
+            // clicks to go through the tabs opened an empty file)
+            let on_arrows = over && empty.interact_pointer_pos().is_some_and(|p| p.x < scroll.min.x + ARROWS_W);
+            if empty.double_clicked() && !on_arrows && empty.interact_pointer_pos().is_some_and(|p| p.x < scroll.max.x) {
                 new_text = true;
             }
             const ARROWS_W: f32 = 50.0;
