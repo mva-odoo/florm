@@ -285,7 +285,8 @@ d'habitude.
   (quelques secondes sur un très long historique, en arrière-plan) : la frappe ne le relance pas.
 - **Au-dessus des commits**, le message du commit et son bouton sur une ligne ; les fichiers à
   commiter sont repliés au-delà de 3 (**▸** à droite de « Modifications non indexées » pour les voir).
-- **Modifier le dernier commit** (case sous le message dès qu'on l'écrit, ou menu de la branche) : le message du
+- **Modifier le dernier commit** (case sous le message, clic droit sur le dernier commit →
+  **✏ Modifier ce commit**, ou menu de la branche) : le message du
   dernier commit revient dans la zone ; le bouton le remplace (avec les fichiers indexés en plus).
   S'il était déjà poussé, il faudra un push --force-with-lease.
 - **↕ Synchroniser** : Pull, **Pull --rebase** (tes commits rejoués par-dessus, sans commit de

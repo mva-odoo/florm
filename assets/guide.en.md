@@ -272,7 +272,8 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   history, in the background): typing does not run it again.
 - **Above the commits**, the commit message and its button on one line; the files to commit are
   folded past 3 (**▸** at the right of “Unstaged changes” to see them).
-- **Amend the last commit** (box under the message once you write it, or branch menu): the message of the last
+- **Amend the last commit** (box under the message, right click on the last commit → **✏ Amend
+  this commit**, or branch menu): the message of the last
   commit comes back in the field; the button replaces it (with the staged files added). If it
   was already pushed, a push --force-with-lease will be needed.
 - **↕ Sync**: Pull, **Pull --rebase** (your commits replayed on top, no merge commit), Push,

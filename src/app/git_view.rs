@@ -1344,6 +1344,7 @@ impl App {
                 (HistAct::BranchAt(hash), _) => {
                     self.open_overlay_with(Mode::Prompt(Prompt::BranchAt(hash)), Vec::new(), String::new())
                 }
+                (HistAct::Amend, _) => self.start_amend(),
                 (HistAct::Copy(text), _) => {
                     ui.ctx().copy_text(text.clone());
                     self.set_status(tf!("Copié : {text}", "Copied: {text}"));
@@ -1531,10 +1532,7 @@ fn commit_box(ui: &mut egui::Ui, msg: &mut String, amend: &mut bool, pushed: boo
             let ctrl_enter = resp.has_focus() && ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
             go = can && (clicked || ctrl_enter);
         });
-        // the second line only once a message is being written (or the last commit amended)
-        if msg.is_empty() && !*amend {
-            return;
-        }
+        // « Modifier le dernier commit » always at hand
         ui.horizontal(|ui| {
             ui.checkbox(amend, t!("Modifier le dernier commit", "Amend the last commit"))
                 .on_hover_text(t!("git commit --amend : remplace le dernier commit (message, et fichiers indexés en plus) au lieu d'en créer un", "git commit --amend: replaces the last commit (message, and staged files added) instead of making a new one"));

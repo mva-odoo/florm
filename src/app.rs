@@ -2237,6 +2237,8 @@ fn tab_menu(ui: &mut egui::Ui, i: usize, d: &Document, split: bool, alone: bool,
 
 /// Action chosen in the commit graph (right click or details buttons).
 enum HistAct {
+    /// The last commit changed (`--amend`): its message in the box of the commit.
+    Amend,
     /// `git checkout <target>`: a branch name, or a hash (detached HEAD).
     Checkout(String),
     BranchAt(String),
@@ -2290,6 +2292,10 @@ fn commit_menu(ui: &mut egui::Ui, c: &history::Commit, m: &MenuCtx, selected: Op
     if c.refs.iter().any(|r| r.starts_with("HEAD")) && c.parents.len() == 1 {
         if ui.button(t!("↶ Annuler ce commit (garder les changements)", "↶ Undo this commit (keep the changes)")).on_hover_text(t!("git reset --soft HEAD~1 : le commit disparaît, ses changements restent dans tes fichiers, indexés. S'il était déjà poussé, il faudra forcer le push", "git reset --soft HEAD~1: the commit goes away, its changes stay in your files, staged. If it was already pushed, the push will have to be forced")).clicked() {
             *act = Some(HistAct::Reset(c.parents[0].clone(), "--soft"));
+            ui.close();
+        }
+        if ui.button(t!("✏ Modifier ce commit (amend)…", "✏ Amend this commit…")).on_hover_text(t!("git commit --amend : son message dans la case du commit, à changer ; les fichiers indexés s'y ajoutent", "git commit --amend: its message in the commit box, to change; the staged files join it")).clicked() {
+            *act = Some(HistAct::Amend);
             ui.close();
         }
         ui.separator();
