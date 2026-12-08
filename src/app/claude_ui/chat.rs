@@ -65,11 +65,28 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
             return;
         }
         let t = c.transcript.as_ref().unwrap();
-        egui::ScrollArea::vertical().auto_shrink(false).stick_to_bottom(true).show(ui, |ui| {
-            egui::Frame::NONE.inner_margin(egui::Margin { left: side, right: side, top: 14, bottom: 10 }).show(ui, |ui| {
-                ui.set_max_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 10.0;
-                for (k, item) in items.iter().enumerate() {
+        // only what is near the screen is drawn: the others take the room they took when last
+        // drawn (a long conversation has hundreds of messages, each laid out at every frame)
+        egui::ScrollArea::vertical().auto_shrink(false).stick_to_bottom(true).show_viewport(ui, |ui, viewport| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let width = ui.available_width();
+            let key = egui::Id::unique("claude_chat_heights").with((c.id, width.round() as i32));
+            let mut heights: Vec<f32> = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+            heights.resize(items.len(), 60.0);
+            let near = viewport.expand2(egui::vec2(0.0, viewport.height()));
+            let top = ui.min_rect().top();
+            let margin = |bottom: i8| egui::Frame::NONE.inner_margin(egui::Margin { left: side, right: side, top: 0, bottom });
+            ui.add_space(14.0);
+            for (k, item) in items.iter().enumerate() {
+                let y = ui.cursor().top() - top;
+                if y + heights[k] < near.min.y || y > near.max.y {
+                    ui.add_space(heights[k]);
+                    continue;
+                }
+                let start = ui.cursor().top();
+                margin(10).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 10.0;
                     // the end of a turn: said by Claude Code (with its time), else before the next message
                     if matches!(item, Item::User(_)) && k > 0 && !matches!(items[k - 1], Item::TurnEnd(_)) {
                         turn_footer(ui, t.turn_sum(k), None);
@@ -108,8 +125,14 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
                         }
                         Item::TurnEnd(ms) => turn_footer(ui, t.turn_sum(k), Some(*ms)),
                     }
-                }
-                if !c.busy {
+                });
+                heights[k] = ui.cursor().top() - start;
+            }
+            ui.data_mut(|d| d.insert_temp(key, heights));
+            if !c.busy {
+                margin(10).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 10.0;
                     if !matches!(items.last(), Some(Item::TurnEnd(_))) {
                         turn_footer(ui, t.turn_sum(items.len()), None);
                     }
@@ -119,8 +142,8 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
                             act = Some(ChatAct::Rewind);
                         }
                     });
-                }
-            });
+                });
+            }
         });
     });
     act

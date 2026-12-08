@@ -272,13 +272,21 @@ impl App {
             }
             let st = claude_term::read(&file);
             // the conversation shown, drawn from its file of messages as it grows
+            // (its first reading, megabytes, on a thread; then what was added, here)
             if k == 0 && !st.transcript.is_empty() {
                 let path = PathBuf::from(&st.transcript);
-                if c.transcript.as_ref().is_none_or(|t| t.path != path) {
-                    c.transcript = Some(crate::transcript::Transcript::new(path));
-                }
-                if c.transcript.as_mut().is_some_and(|t| t.poll()) {
-                    self.egui_ctx.request_repaint();
+                if c.transcript.as_ref().is_some_and(|t| t.path == path) {
+                    if c.transcript.as_mut().is_some_and(|t| t.poll()) {
+                        self.egui_ctx.request_repaint();
+                    }
+                } else if c.transcript_loading.as_ref() != Some(&path) {
+                    c.transcript_loading = Some(path.clone());
+                    let id = c.id;
+                    self.jobs.spawn(move || {
+                        let mut t = crate::transcript::Transcript::new(path);
+                        t.poll();
+                        JobResult::ClaudeTranscript(id, t)
+                    });
                 }
             }
             if st == c.term_state {

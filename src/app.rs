@@ -3090,6 +3090,21 @@ mod font_tests {
         app.file_history(root.clone(), "src/app.rs".into());
         wait(&mut app, &|a| a.line_history.as_ref().is_some_and(|l| !l.loading));
         run(&mut app, "historique du fichier", 60, &hover);
+        // the conversation with Claude drawn from a long session (`FLORM_BENCH_TRANSCRIPT`)
+        if let Some(t) = std::env::var_os("FLORM_BENCH_TRANSCRIPT") {
+            app.exec(&ctx, crate::commands::by_id("claude").unwrap());
+            let argv: Vec<String> = ["sh", "-c", "sleep 60"].iter().map(|s| s.to_string()).collect();
+            app.claude.term = app.term.open_embedded(&ctx, &argv, root.clone(), &[]).ok();
+            app.claude.dir = Some(root.clone());
+            let mut tr = crate::transcript::Transcript::new(t.into());
+            let start = Instant::now();
+            tr.poll();
+            eprintln!("{:<28} {:>6.0} ms ({} éléments)", "lire la session", start.elapsed().as_secs_f64() * 1000.0, tr.items.len());
+            app.claude.transcript = Some(tr);
+            app.claude.wish = Some("…".into());
+            run(&mut app, "Claude, conversation", 60, &none);
+            run(&mut app, "Claude, défilement", 160, &wheel);
+        }
         // extreme files: a minified line of 2 MB (as it is, then wrapped), a log of 40 MB
         let typing = move |k: usize| {
             let e = if k % 2 == 0 { egui::Event::Text("a".into()) } else { key(egui::Key::Backspace) };

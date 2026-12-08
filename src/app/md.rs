@@ -539,7 +539,8 @@ pub(super) fn markdown(ui: &mut egui::Ui, cache: &mut egui_commonmark::CommonMar
         );
         PARTS.with(|p| {
             let mut p = p.borrow_mut();
-            if p.len() > 200 {
+            // a long conversation with Claude shows hundreds of texts: kept for all of them
+            if p.len() > 2000 {
                 p.clear();
             }
             p.insert(text.to_string(), parts.clone());

@@ -98,6 +98,8 @@ pub(super) struct ClaudeUi {
     /// Its file of messages, read as it grows (the conversation drawn by Florm), and the message
     /// being written under it.
     pub(super) transcript: Option<crate::transcript::Transcript>,
+    /// The file of messages being read for the first time, on a thread.
+    pub(super) transcript_loading: Option<PathBuf>,
     pub(super) draft: String,
     /// The files proposed for the `@…` being written in it: (that text, the files).
     pub(super) mentions: (String, Vec<(String, String)>),
@@ -531,6 +533,15 @@ impl App {
         }
         if let Some(act) = card_act {
             self.claude_card_act(act);
+        }
+    }
+
+    /// The file of messages of conversation `id`, read on a thread the first time.
+    pub(in crate::app) fn claude_transcript_loaded(&mut self, id: u64, t: crate::transcript::Transcript) {
+        let Some(c) = std::iter::once(&mut self.claude).chain(self.claude_others.iter_mut()).find(|c| c.id == id) else { return };
+        if c.transcript_loading.as_ref() == Some(&t.path) {
+            c.transcript_loading = None;
+            c.transcript = Some(t);
         }
     }
 
