@@ -801,7 +801,8 @@ new in it work as they are.
   end of what it printed. In its answers, **addresses and files are links**: a file of the project
   it names (`src/app.rs:42`, in code or not) opens in the editor, at that line; a command it
   proposes has **▶ Run in the terminal** (in the bottom terminal, in the folder of the
-  conversation, its lines chained) and **🗐 Copy**. Under a turn: “This turn: 3 files +80 −57”, and under the last one **↶ Go back…** (Claude Code's
+  conversation, its lines chained) and **🗐 Copy**. Scrolled up in the conversation, **↓ Jump to
+  now**, at the bottom right, goes back to the last message. Under a turn: “This turn: 3 files +80 −57”, and under the last one **↶ Go back…** (Claude Code's
   `/rewind`: the conversation, the files or both, as before one of your messages). Above the field,
   **Claude's list of tasks** while it works (✓ done, ◌ under way, ○ to do). At the bottom, the field:
   **Ctrl+Enter** (or **Send**) sends, **Enter** goes to the line; **+ Context** and ✳ write into it; **@**

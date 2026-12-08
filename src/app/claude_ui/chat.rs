@@ -66,7 +66,13 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
         let t = c.transcript.as_ref().unwrap();
         // only what is near the screen is drawn: the others take the room they took when last
         // drawn (a long conversation has hundreds of messages, each laid out at every frame)
-        egui::ScrollArea::vertical().auto_shrink(false).stick_to_bottom(true).show_viewport(ui, |ui, viewport| {
+        // « ↓ Aller au présent » clicked: down to the last message
+        let jump_id = egui::Id::unique("claude_chat_jump").with(c.id);
+        let mut scroll = egui::ScrollArea::vertical().auto_shrink(false).stick_to_bottom(true);
+        if let Some(y) = ui.data_mut(|d| d.remove_temp::<f32>(jump_id)) {
+            scroll = scroll.vertical_scroll_offset(y);
+        }
+        let out = scroll.show_viewport(ui, |ui, viewport| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let width = ui.available_width();
             let key = egui::Id::unique("claude_chat_heights").with((c.id, width.round() as i32));
@@ -146,6 +152,18 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
                 });
             }
         });
+        // scrolled up: at the right, a way back to the last message
+        let below = out.content_size.y - out.state.clamped_offset().y - out.inner_rect.height();
+        if below > 40.0 {
+            let size = egui::vec2(150.0, 30.0);
+            let at = egui::Rect::from_min_size(out.inner_rect.right_bottom() - size - egui::vec2(18.0, 14.0), size);
+            let b = egui::Button::new(RichText::new(t!("↓ Aller au présent", "↓ Jump to now")).size(12.5)).fill(s.surface).stroke(egui::Stroke::new(1.0, s.border)).corner_radius(15.0);
+            if ui.put(at, b).on_hover_text(t!("Revenir au dernier message", "Back to the last message")).clicked() {
+                let bottom = (out.content_size.y - out.inner_rect.height()).max(0.0);
+                ui.data_mut(|d| d.insert_temp(jump_id, bottom));
+                ui.ctx().request_repaint();
+            }
+        }
     });
     act
 }
@@ -753,10 +771,82 @@ mod tests {
         (sent, c.draft)
     }
 
+    /// Scrolled up, « ↓ Aller au présent » shows; a click goes back down, and it goes.
+    #[test]
+    fn jump_to_now_after_scrolling_up() {
+        let dir = std::env::temp_dir().join(format!("florm_chat_jump_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+        let lines: Vec<String> = (0..80)
+            .flat_map(|k| {
+                [
+                    format!(r#"{{"type":"user","message":{{"role":"user","content":"question {k}"}}}}"#),
+                    format!(r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"réponse {k}"}}]}}}}"#),
+                ]
+            })
+            .collect();
+        let file = dir.join("s.jsonl");
+        std::fs::write(&file, lines.join("\n") + "\n").unwrap();
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &dir);
+        let ctx = egui::Context::default();
+        let app = App::with_ctx(&ctx, None);
+        let mut c = app.claude_fresh(None);
+        let mut t = crate::transcript::Transcript::new(file);
+        t.poll();
+        c.transcript = Some(t);
+        let mut cache = egui_commonmark::CommonMarkCache::default();
+        let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0)));
+        // the time goes on (the wheel's smooth scrolling ends)
+        let mut time = 0.0;
+        let mut frame = |events: Vec<egui::Event>| {
+            time += 0.1;
+            let out = crate::run_ui(&ctx, egui::RawInput { screen_rect: screen, events, time: Some(time), ..Default::default() }, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    show(ui, &mut c, &app.hl, &mut cache, true);
+                });
+            });
+            let mut found = None;
+            fn walk(s: &egui::Shape, f: &mut Option<egui::Pos2>) {
+                match s {
+                    egui::Shape::Text(t) if t.galley.text().contains("Aller au présent") => *f = Some(t.pos + t.galley.rect.center().to_vec2()),
+                    egui::Shape::Vec(v) => v.iter().for_each(|x| walk(x, f)),
+                    _ => {}
+                }
+            }
+            out.shapes.iter().for_each(|c| walk(&c.shape, &mut found));
+            found
+        };
+        for _ in 0..4 {
+            assert!(frame(Vec::new()).is_none(), "at the bottom: no button");
+        }
+        let wheel = |dy: f32| vec![egui::Event::PointerMoved(egui::pos2(500.0, 300.0)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), phase: egui::TouchPhase::Move, modifiers: Default::default(), source: egui::MouseWheelSource::Unknown }];
+        let mut at = None;
+        for _ in 0..20 {
+            at = at.or(frame(wheel(400.0)));
+        }
+        for _ in 0..10 {
+            at = frame(Vec::new()).or(at);
+        }
+        let at = at.expect("scrolled up: the button");
+        frame(vec![egui::Event::PointerMoved(at)]);
+        frame(vec![egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() }]);
+        frame(vec![egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }]);
+        let mut gone = false;
+        for _ in 0..6 {
+            gone |= frame(Vec::new()).is_none();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(gone, "back at the bottom: the button goes");
+    }
+
     /// Ctrl+Enter sends; Enter and Shift+Enter go to the line.
     #[test]
     fn ctrl_enter_sends_and_enter_goes_to_the_line() {
-        let ctrl = egui::Modifiers { ctrl: true, command: !cfg!(target_os = "macos"), ..Default::default() };
+        // Ctrl on Linux and Windows, ⌘ on macOS
+        let mac = cfg!(target_os = "macos");
+        let ctrl = egui::Modifiers { ctrl: !mac, mac_cmd: mac, command: true, ..Default::default() };
         assert_eq!(type_enter(ctrl), (Some("bonjour".into()), String::new()));
         let (sent, left) = type_enter(egui::Modifiers::NONE);
         assert_eq!((sent, left.trim_end()), (None, "bonjour"));

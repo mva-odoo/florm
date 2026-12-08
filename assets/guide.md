@@ -830,7 +830,8 @@ ses nouveautés marchent tels quels.
   réponses, **les adresses et les fichiers sont des liens** : un fichier du projet nommé
   (`src/app.rs:42`, en code ou non) s'ouvre dans l'éditeur, à la ligne dite ; une commande
   proposée a **▶ Lancer dans le terminal** (dans le terminal du bas, dans le dossier de la
-  conversation, ses lignes enchaînées) et **🗐 Copier**. Sous un tour :
+  conversation, ses lignes enchaînées) et **🗐 Copier**. Remonté dans la conversation,
+  **↓ Aller au présent**, en bas à droite, ramène au dernier message. Sous un tour :
   « Ce tour : 3 fichiers +80 −57 », et sous le dernier **↶ Revenir en arrière…** (le
   `/rewind` de Claude Code : la conversation, les fichiers ou les deux, comme avant un de tes
   messages). Au-dessus du champ, **la liste des tâches** de Claude pendant qu'il travaille (✓ fait,
