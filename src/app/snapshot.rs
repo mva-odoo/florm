@@ -371,3 +371,94 @@ fn idle_window_sleeps() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The Claude tab as the user sees it (`FLORM_BENCH_REAL=1 cargo test --release bench_real -- --nocapture`):
+/// their folder of projects, their settings and history of conversations, a long session, the
+/// editor split with a file; the time of each part of a frame.
+#[test]
+fn bench_real() {
+    if std::env::var_os("FLORM_BENCH_REAL").is_none() {
+        return;
+    }
+    let home = PathBuf::from(std::env::var("HOME").unwrap());
+    let root = home.join("src");
+    let dir = std::env::temp_dir().join(format!("florm_bench_real_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("data/claude")).unwrap();
+    let settings = std::fs::read_to_string(home.join(".config/florm/settings.toml")).unwrap_or_default();
+    let settings: String = settings.lines().filter(|l| !l.starts_with("check_updates")).map(|l| format!("{l}\n")).collect();
+    std::fs::write(dir.join("settings.toml"), format!("check_updates = false\n{settings}")).unwrap();
+    let _ = std::fs::copy(home.join(".local/share/florm/claude/list.json"), dir.join("data/claude/list.json"));
+    let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("FLORM_CONFIG", &dir);
+    super::claude_ui::NO_START.store(true, std::sync::atomic::Ordering::Relaxed);
+    let ctx = egui::Context::default();
+    let mut app = App::with_ctx(&ctx, Some(root.clone()));
+    eprintln!("historique : {} conversations", app.claude_saved.len());
+    let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1568.0, 856.0)));
+    let mut parts: Vec<(&str, Duration)> = Vec::new();
+    let mut frame = |app: &mut App, parts: &mut Vec<(&'static str, Duration)>| {
+        parts.clear();
+        let t = Instant::now();
+        app.process_jobs();
+        parts.push(("jobs", t.elapsed()));
+        let out = ctx.run_ui(egui::RawInput { screen_rect: screen, ..Default::default() }, |ui| {
+            let c = ui.ctx().clone();
+            let t = Instant::now();
+            app.periodic(&c);
+            parts.push(("périodique", t.elapsed()));
+            let t = Instant::now();
+            app.title_row(ui);
+            app.status_bar(ui);
+            parts.push(("barres", t.elapsed()));
+            let t = Instant::now();
+            if app.files_shown() && app.show_sidebar {
+                app.sidebar(ui);
+            }
+            parts.push(("barre latérale", t.elapsed()));
+            let t = Instant::now();
+            app.central(ui);
+            parts.push(("centre", t.elapsed()));
+            let t = Instant::now();
+            app.claude_poll_all();
+            parts.push(("claude_poll_all", t.elapsed()));
+        });
+        let t = Instant::now();
+        let _ = ctx.tessellate(out.shapes, out.pixels_per_point);
+        parts.push(("tessellation", t.elapsed()));
+    };
+    // the files of the screenshot, then the Claude tab beside them
+    app.open_path(root.join("florm/src/app.rs"));
+    let session = home.join(".claude/projects/-home-odoo-src-florm/6779efcd-286e-447c-844a-5198af168fef.jsonl");
+    app.exec(&ctx, crate::commands::by_id("claude").unwrap());
+    let argv: Vec<String> = ["sh", "-c", "sleep 60"].iter().map(|s| s.to_string()).collect();
+    app.claude.term = app.term.open_embedded(&ctx, &argv, root.join("florm"), &[]).ok();
+    app.claude.dir = Some(root.join("florm"));
+    let mut t = crate::transcript::Transcript::new(session);
+    t.poll();
+    app.claude.transcript = Some(t);
+    app.claude.wish = Some("…".into());
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_secs(8) {
+        frame(&mut app, &mut parts);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let mut sums: Vec<(&str, Duration, Duration)> = Vec::new();
+    let n = 60;
+    for _ in 0..n {
+        frame(&mut app, &mut parts);
+        for (k, d) in &parts {
+            match sums.iter_mut().find(|s| s.0 == *k) {
+                Some(s) => {
+                    s.1 += *d;
+                    s.2 = s.2.max(*d);
+                }
+                None => sums.push((k, *d, *d)),
+            }
+        }
+    }
+    for (k, d, w) in sums {
+        eprintln!("{k:<16} moy. {:>7.2} ms  pire {:>7.2} ms", d.as_secs_f64() * 1000.0 / n as f64, w.as_secs_f64() * 1000.0);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

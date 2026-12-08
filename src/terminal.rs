@@ -56,6 +56,25 @@ fn replies(out: &[u8], cursor: impl Fn() -> (u16, u16)) -> Vec<u8> {
     r
 }
 
+/// A program of a terminal (a shell, Claude) runs below Florm's priority, and so does all it starts
+/// (a build, tests): with every core busy compiling, the window still gets the processor first.
+/// When the machine is idle it changes nothing.
+fn lower_priority(pid: Option<u32>) {
+    #[cfg(unix)]
+    if let Some(pid) = pid {
+        std::thread::spawn(move || {
+            let _ = std::process::Command::new("renice")
+                .args(["-n", "10", "-p", &pid.to_string()])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        });
+    }
+    #[cfg(not(unix))]
+    let _ = pid;
+}
+
 type SharedWriter = Arc<Mutex<Box<dyn Write + Send>>>;
 
 /// A link a program wrapped around its text (OSC 8): its address, where it starts and ends (rows
@@ -401,6 +420,7 @@ impl Session {
             }
         }
         let child = pair.slave.spawn_command(cmd).map_err(|e| format!("{shell} : {e}"))?;
+        lower_priority(child.process_id());
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer: SharedWriter = Arc::new(Mutex::new(pair.master.take_writer().map_err(|e| e.to_string())?));
@@ -2697,6 +2717,24 @@ mod tests {
         assert!(t.type_text(id, "\x1b"));
         std::thread::sleep(std::time::Duration::from_millis(500));
         assert_eq!(std::fs::read_to_string(&out).unwrap_or_default(), "1b");
+    }
+
+    /// The program of a terminal runs below Florm's priority (and what it starts inherits it).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_terminal_runs_below_florms_priority() {
+        let out = std::env::temp_dir().join(format!("florm_nice_{}", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        let ctx = egui::Context::default();
+        let mut t = Terminal::new();
+        // its niceness, read after the renice: field 19 of /proc/self/stat
+        let script = format!("sleep 0.5; cut -d' ' -f19 /proc/self/stat > '{}'", out.display());
+        let argv: Vec<String> = ["sh", "-c", &script].iter().map(|s| s.to_string()).collect();
+        t.open_embedded(&ctx, &argv, std::env::temp_dir(), &[]).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        let nice = std::fs::read_to_string(&out).unwrap_or_default();
+        let _ = std::fs::remove_file(&out);
+        assert_eq!(nice.trim(), "10");
     }
 
     #[test]
