@@ -38,6 +38,9 @@ pub struct State {
     pub limits: Vec<(String, f32, i64)>,
     /// Its file of messages (drawn as the conversation, see `crate::transcript`).
     pub transcript: String,
+    /// How many messages were sent: a new one after an interruption (no hook says the end of an
+    /// interrupted answer, the state stays « busy ») is still seen as a new start.
+    pub prompts: u64,
 }
 
 /// The folder of the files of the conversations in a terminal.
@@ -360,7 +363,7 @@ fn write_json(file: &Path, v: &Value) {
 pub fn read(file: &Path) -> State {
     let v = read_json(file);
     let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
-    State { state: s("state"), message: s("message"), session_id: s("session_id"), title: s("title"), model: s("model"), cost: v["cost"].as_f64().unwrap_or(0.0), context: v["context"].as_u64().unwrap_or(0), limits: limits_of(&v["limits"]), transcript: s("transcript") }
+    State { state: s("state"), message: s("message"), session_id: s("session_id"), title: s("title"), model: s("model"), cost: v["cost"].as_f64().unwrap_or(0.0), context: v["context"].as_u64().unwrap_or(0), limits: limits_of(&v["limits"]), transcript: s("transcript"), prompts: v["prompts"].as_u64().unwrap_or(0) }
 }
 
 /// The quotas of the status line (`rate_limits`: each window its percentage used and its reset).
@@ -584,6 +587,9 @@ fn on_event(file: &Path, what: &str, event: &Value) {
     }
     if let Some(t) = event["transcript_path"].as_str().filter(|s| !s.is_empty()) {
         v["transcript"] = json!(t);
+    }
+    if what == "busy" {
+        v["prompts"] = json!(v["prompts"].as_u64().unwrap_or(0) + 1);
     }
     let prompt = event["prompt"].as_str().unwrap_or("").trim();
     if what == "busy" && v["title"].as_str().unwrap_or("").is_empty() && !prompt.is_empty() && !prompt.starts_with('/') {
@@ -831,6 +837,8 @@ mod tests {
         on_event(&f, "start", &json!({"session_id": "s1", "source": "startup"}));
         assert_eq!((read(&f).state.as_str(), read(&f).session_id.as_str()), ("", "s1"));
         on_event(&f, "busy", &json!({"session_id": "s1", "prompt": "corrige le bug"}));
+        // each message counted: a new one after an interruption (still « busy ») is seen
+        assert_eq!(read(&f).prompts, 1);
         on_event(&f, "waiting", &json!({"session_id": "s1", "message": "Claude needs your permission to use Bash"}));
         let st = read(&f);
         assert_eq!((st.state.as_str(), st.message.as_str(), st.title.as_str()), ("waiting", "Claude needs your permission to use Bash", "corrige le bug"));

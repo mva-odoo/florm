@@ -62,6 +62,8 @@ pub struct Transcript {
     pub todos: Vec<(String, String)>,
     /// Its mode of permissions ("default", "acceptEdits", "plan", "auto"…), as it last told it.
     pub mode: String,
+    /// How many answers were interrupted (Échap): Claude Code says it in the file only.
+    pub interrupts: u64,
 }
 
 impl Transcript {
@@ -184,6 +186,12 @@ impl Transcript {
             if !out.trim().is_empty() {
                 self.push(Item::Output(out.trim_end().to_string()));
             }
+            return;
+        }
+        // an answer stopped (Échap, ■ Interrompre)
+        if s.starts_with("[Request interrupted") {
+            self.interrupts += 1;
+            self.push(Item::Note(crate::t!("Interrompu", "Interrupted").to_string(), false));
             return;
         }
         // what Claude Code adds itself (reminders, notices of tasks): not the user's words
@@ -364,6 +372,25 @@ fn tail(text: &str, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An answer stopped (Échap) is counted and said in the conversation, not as a message of the user.
+    #[test]
+    fn an_interruption_is_counted() {
+        let dir = std::env::temp_dir().join(format!("florm-transcript-int-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("s.jsonl");
+        let lines = [
+            r#"{"type":"user","message":{"role":"user","content":"long travail"}}"#,
+            r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#,
+        ];
+        std::fs::write(&f, lines.join("\n") + "\n").unwrap();
+        let mut t = Transcript::new(f);
+        t.poll();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(t.interrupts, 1);
+        assert!(matches!(t.items.last(), Some(Item::Note(_, false))), "{:?}", t.items);
+        assert_eq!(t.items.iter().filter(|i| matches!(i, Item::User(_))).count(), 1);
+    }
 
     #[test]
     fn a_session_file_gives_its_messages_tools_and_changes() {

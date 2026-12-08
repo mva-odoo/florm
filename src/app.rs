@@ -75,6 +75,8 @@ mod title_bar;
 
 /// Where the opener of links leaves its refusal, for the status bar.
 const LINK_ERROR: &str = "florm_link_error";
+/// Where it leaves the files clicked in a text (`md::FILE_LINK`), for the editor.
+const FILE_LINKS: &str = "florm_file_links";
 
 /// The links clicked anywhere (pull requests, READMEs, the terminal…) opened by Florm itself at
 /// the end of each pass, before eframe would give them to the system as they are: only http(s)
@@ -95,6 +97,13 @@ fn install_link_opener(ctx: &egui::Context) {
                 })
             });
             for url in urls {
+                // a file named in a text (Claude's answers): opened in the editor, next pass
+                if let Some(f) = url.strip_prefix(md::FILE_LINK) {
+                    let f = f.to_string();
+                    ctx.data_mut(|d| d.get_temp_mut_or_default::<Vec<String>>(egui::Id::unique(FILE_LINKS)).push(f));
+                    ctx.request_repaint();
+                    continue;
+                }
                 if let Err(e) = crate::os::open_url(&url) {
                     ctx.data_mut(|d| d.insert_temp(egui::Id::unique(LINK_ERROR), e));
                     ctx.request_repaint();
@@ -1814,6 +1823,18 @@ impl eframe::App for App {
         self.prof.mark("jobs");
         if let Some(e) = ctx.data_mut(|d| d.remove_temp::<String>(egui::Id::unique(LINK_ERROR))) {
             self.set_error(e);
+        }
+        for f in ctx.data_mut(|d| d.remove_temp::<Vec<String>>(egui::Id::unique(FILE_LINKS))).unwrap_or_default() {
+            let (path, line) = match f.rsplit_once("#L") {
+                Some((p, l)) => (p.to_string(), l.parse::<usize>().ok()),
+                None => (f, None),
+            };
+            if self.open_path(PathBuf::from(path)) {
+                if let (Some(l), Some(d)) = (line, self.docs.get_mut(self.active)) {
+                    d.goto_line(l.saturating_sub(1), 0);
+                }
+                self.pending_focus = true;
+            }
         }
         // the update is installed and nothing is unsaved: Florm restarts by itself, without asking
         // (not while Claude works: it would be cut in the middle of its task)

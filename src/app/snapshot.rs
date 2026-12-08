@@ -182,9 +182,36 @@ fn snapshot() {
         app.claude.transcript = Some(t);
         app.claude.wish = Some("…".into());
         // its field written (`FLORM_SNAPSHOT_CLAUDE_DRAFT=/co`: the commands proposed)
+        // at work (`FLORM_SNAPSHOT_CLAUDE_BUSY=1`): the stop beside Send
+        if std::env::var_os("FLORM_SNAPSHOT_CLAUDE_BUSY").is_some() {
+            app.claude.busy = true;
+        }
         if let Ok(d) = std::env::var("FLORM_SNAPSHOT_CLAUDE_DRAFT") {
             app.claude.draft = d;
             app.claude.focus = true;
+        }
+        frame(&mut app, 5);
+    }
+    // other conversations in the list (`FLORM_SNAPSHOT_CLAUDE_LIST=1`): one per state, and a history
+    if std::env::var_os("FLORM_SNAPSHOT_CLAUDE_LIST").is_some() {
+        let titles = [("Corriger le ctrl+enter du chat", 1), ("Ajouter les labels aux PR", 2), ("Pourquoi le scroll est lent", 3), ("Revoir le README anglais", 0), ("Tests du débogueur", 0)];
+        for (title, state) in titles {
+            let mut c = app.claude_fresh(Some(super::claude_ui::LISTED));
+            c.wish = Some(title.into());
+            c.dir = Some(root.clone());
+            match state {
+                1 => c.term_waiting = true,
+                2 => {
+                    c.busy = true;
+                    c.busy_since = Some(Instant::now() - std::time::Duration::from_secs(95));
+                }
+                3 => c.mark_unseen(),
+                _ => {}
+            }
+            app.claude_others.push(c);
+        }
+        for (k, title) in ["Release 1.130", "Icônes au trait", "Recherche dans le code", "Vue Git plus simple"].iter().enumerate() {
+            app.claude_saved.push(super::claude_ui::SavedMeta::fake(k as u64 + 1, title, Some(root.clone())));
         }
         frame(&mut app, 5);
     }

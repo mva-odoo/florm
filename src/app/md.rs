@@ -526,14 +526,34 @@ pub(super) fn autolink(text: &str) -> String {
 
 /// `hl`: to color the code blocks (None: plain).
 pub(super) fn markdown(ui: &mut egui::Ui, cache: &mut egui_commonmark::CommonMarkCache, hl: Option<&Highlighting>, text: &str) {
+    markdown_in(ui, cache, hl, text, None);
+}
+
+/// A link to a file of this machine, opened in the editor by the link opener of the app.
+pub(super) const FILE_LINK: &str = "florm-file:";
+
+/// `markdown` for a text of Claude working in `dir`: the paths of existing files in it are links
+/// (opened in the editor), its shell blocks have « ▶ Lancer dans le terminal ». Gives the command
+/// of the block whose button was clicked.
+pub(super) fn markdown_in(ui: &mut egui::Ui, cache: &mut egui_commonmark::CommonMarkCache, hl: Option<&Highlighting>, text: &str, dir: Option<&Path>) -> Option<String> {
     use std::cell::RefCell;
     use std::rc::Rc;
     // cut and prepared once for each text (drawn at each frame)
     thread_local!(static PARTS: RefCell<HashMap<String, Rc<Vec<MdPart>>>> = RefCell::new(HashMap::new()));
-    let parts = PARTS.with(|p| p.borrow().get(text).cloned()).unwrap_or_else(|| {
+    let key = match dir {
+        Some(d) => format!("{}\0{text}", d.display()),
+        None => text.to_string(),
+    };
+    let parts = PARTS.with(|p| p.borrow().get(&key).cloned()).unwrap_or_else(|| {
         let parts: Rc<Vec<MdPart>> = Rc::new(
             blocks(text).into_iter().map(|part| match part {
-                MdPart::Text(t) => MdPart::Text(remote(&html_text(&t))),
+                MdPart::Text(t) => {
+                    let t = remote(&html_text(&t));
+                    MdPart::Text(match dir {
+                        Some(d) => link_paths(&t, d),
+                        None => t,
+                    })
+                }
                 p => p,
             }).collect(),
         );
@@ -543,10 +563,11 @@ pub(super) fn markdown(ui: &mut egui::Ui, cache: &mut egui_commonmark::CommonMar
             if p.len() > 2000 {
                 p.clear();
             }
-            p.insert(text.to_string(), parts.clone());
+            p.insert(key, parts.clone());
         });
         parts
     });
+    let mut run = None;
     for (k, part) in parts.iter().enumerate() {
         match part {
             // an id of its own: the viewer names what it draws from its place in the text it is given
@@ -557,9 +578,112 @@ pub(super) fn markdown(ui: &mut egui::Ui, cache: &mut egui_commonmark::CommonMar
                 ui.push_id(k, |ui| table(ui, cache, &header, &rows));
             }
             MdPart::Code { lang, code } if lang.eq_ignore_ascii_case("mermaid") && super::mermaid::show(ui, &code) => {}
-            MdPart::Code { lang, code } => code_block(ui, hl, &lang, &code),
+            MdPart::Code { lang, code } => {
+                if code_block(ui, hl, lang, code, dir.is_some()) {
+                    run = Some(code.clone());
+                }
+            }
         }
     }
+    run
+}
+
+/// `text` with the paths of the files of `dir` that exist made links (`FILE_LINK`), in code
+/// (`` `src/a.rs:12` ``) or bare (src/a.rs); « :12 » is the line. Addresses, links and the rest
+/// are left as they are.
+pub(super) fn link_paths(text: &str, dir: &Path) -> String {
+    // the file and its line, when `s` names an existing file
+    let resolve = |s: &str| -> Option<String> {
+        if s.len() > 300 || s.contains("://") || !(s.contains('/') || s.contains('.')) || s.starts_with('-') {
+            return None;
+        }
+        let (path, line) = match s.split_once(':') {
+            Some((p, rest)) => (p, rest.split(':').next().and_then(|l| l.parse::<usize>().ok())),
+            None => (s, None),
+        };
+        let path = path.trim_end_matches(['.', ',']);
+        if path.is_empty() || path == "." || path == ".." {
+            return None;
+        }
+        let full = if Path::new(path).is_absolute() { PathBuf::from(path) } else { dir.join(path) };
+        if !full.is_file() {
+            return None;
+        }
+        Some(format!("{FILE_LINK}{}{}", full.display(), line.map(|l| format!("#L{l}")).unwrap_or_default()))
+    };
+    let mut out = String::with_capacity(text.len() + 32);
+    for (n, line) in text.split('\n').enumerate() {
+        if n > 0 {
+            out.push('\n');
+        }
+        // an indented code block, a heading of a table: left as they are
+        if line.starts_with("    ") || line.trim_start().starts_with('|') {
+            out.push_str(line);
+            continue;
+        }
+        let mut rest = line;
+        while !rest.is_empty() {
+            // a span of code: `…`
+            if let Some(after) = rest.strip_prefix('`') {
+                match after.find('`') {
+                    Some(end) => {
+                        let inner = &after[..end];
+                        // an address in code (`https://…`) is a link too
+                        let web = (inner.starts_with("https://") || inner.starts_with("http://")) && !inner.contains(char::is_whitespace) && !inner.contains('>');
+                        match resolve(inner).or_else(|| web.then(|| inner.to_string())) {
+                            Some(url) => out.push_str(&format!("[`{inner}`](<{url}>)")),
+                            None => out.push_str(&rest[..end + 2]),
+                        }
+                        rest = &after[end + 1..];
+                    }
+                    None => {
+                        out.push_str(rest);
+                        rest = "";
+                    }
+                }
+                continue;
+            }
+            // a word, up to a space or a span of code
+            let end = rest.find(|c: char| c.is_whitespace() || c == '`').unwrap_or(rest.len());
+            if end == 0 {
+                let c = rest.chars().next().unwrap();
+                out.push(c);
+                rest = &rest[c.len_utf8()..];
+                continue;
+            }
+            let word = &rest[..end];
+            let lead = word.len() - word.trim_start_matches(['(', '"', '\'', '«']).len();
+            let core = word[lead..].trim_end_matches(['.', ',', ';', ')', '!', '?', '"', '\'', '»']);
+            let core = if core.ends_with(':') { &core[..core.len() - 1] } else { core };
+            let plain = !core.contains(['[', ']', '<', '>', '*', '(', '|']);
+            match resolve(core).filter(|_| plain) {
+                Some(url) => {
+                    out.push_str(&word[..lead]);
+                    out.push_str(&format!("[{}](<{url}>)", core.replace('_', "\\_")));
+                    out.push_str(&word[lead + core.len()..]);
+                }
+                None => out.push_str(word),
+            }
+            rest = &rest[end..];
+        }
+    }
+    out
+}
+
+/// A shell block made one line to type: its comments and empty lines left out, a « $ » prompt
+/// taken off, the lines joined with « && » (a « \ » at the end goes on with the next).
+pub(super) fn one_command(code: &str) -> String {
+    let mut out = String::new();
+    let mut cont = false;
+    for l in code.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let l = l.strip_prefix("$ ").unwrap_or(l);
+        if !out.is_empty() {
+            out.push_str(if cont { " " } else { " && " });
+        }
+        cont = l.ends_with('\\');
+        out.push_str(l.trim_end_matches('\\').trim_end());
+    }
+    out
 }
 
 thread_local! {
@@ -608,8 +732,10 @@ fn code_job(ui: &egui::Ui, hl: &Highlighting, lang: &str, code: &str, font: &egu
 
 /// A block of code: its language and the copy button on top, the code below, colored for its
 /// language (scrolls sideways).
-pub(super) fn code_block(ui: &mut egui::Ui, hl: Option<&Highlighting>, lang: &str, code: &str) {
+/// `runs`: a shell block has « ▶ Lancer dans le terminal » too; true when it is clicked.
+pub(super) fn code_block(ui: &mut egui::Ui, hl: Option<&Highlighting>, lang: &str, code: &str, runs: bool) -> bool {
     let v = ui.visuals().clone();
+    let mut run = false;
     ui.add_space(4.0);
     egui::Frame::NONE
         .fill(v.extreme_bg_color)
@@ -623,7 +749,11 @@ pub(super) fn code_block(ui: &mut egui::Ui, hl: Option<&Highlighting>, lang: &st
                 let what = if lang.is_empty() { "code" } else { lang };
                 ui.label(RichText::new(what).small().weak());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    copy_button(ui, code, if shell { t!("Copier la commande", "Copy the command") } else { t!("Copier", "Copy") });
+                    copy_button(ui, code, t!("Copier", "Copy"));
+                    if runs && shell && !one_command(code).is_empty() {
+                        let b = ui.small_button(t!("▶ Lancer dans le terminal", "▶ Run in the terminal"));
+                        run = b.on_hover_text(tf!("Dans le terminal du bas, dans le dossier de la conversation :\n{}", "In the bottom terminal, in the folder of the conversation:\n{}", one_command(code))).clicked();
+                    }
                 });
             });
             // id by place, not by content: it changes at each letter of an answer being written
@@ -641,6 +771,7 @@ pub(super) fn code_block(ui: &mut egui::Ui, hl: Option<&Highlighting>, lang: &st
             });
         });
     ui.add_space(4.0);
+    run
 }
 
 /// « 🗐 label », then « ✔ Copié » a moment after a click.
@@ -692,6 +823,55 @@ mod tests {
             opened = opened.or(out.platform_output.commands.iter().find_map(|c| if let egui::OutputCommand::OpenUrl(u) = c { Some(u.url.clone()) } else { None }));
         }
         assert_eq!(opened.as_deref(), Some("https://github.com/o/r/releases/tag/v1"));
+    }
+
+    /// The paths of existing files become links (with their line), in code or bare; the others,
+    /// the addresses and the links already made are left as they are.
+    #[test]
+    fn paths_of_files_become_links() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let f = |t: &str| link_paths(t, &dir);
+        let url = |p: &str| format!("{FILE_LINK}{}", dir.join(p).display());
+        assert_eq!(f("Voir `src/app/md.rs:12`."), format!("Voir [`src/app/md.rs:12`](<{}#L12>).", url("src/app/md.rs")));
+        assert_eq!(f("dans src/main.rs, puis"), format!("dans [src/main.rs](<{}>), puis", url("src/main.rs")));
+        assert_eq!(f("(Cargo.toml)"), format!("([Cargo.toml](<{}>))", url("Cargo.toml")));
+        assert_eq!(f("le fichier src/claude_term.rs"), format!("le fichier [src/claude\\_term.rs](<{}>)", url("src/claude_term.rs")));
+        assert_eq!(f("`https://x.io/a`"), "[`https://x.io/a`](<https://x.io/a>)");
+        for same in ["`src/nope.rs`", "https://x.io/src/main.rs", "[src/main.rs](https://x.io)", "`cargo build`", "e.g. fin.", "    src/main.rs"] {
+            assert_eq!(f(same), same);
+        }
+    }
+
+    /// A shell block typed as one line: comments, prompts and empty lines out, lines joined.
+    #[test]
+    fn a_shell_block_is_one_command() {
+        assert_eq!(one_command("# build\n$ cargo build\n\ncargo test"), "cargo build && cargo test");
+        assert_eq!(one_command("git commit \\\n  -m x"), "git commit -m x");
+        assert_eq!(one_command("# only a comment"), "");
+    }
+
+    /// A click on a file named in an answer of Claude asks the app to open it.
+    #[test]
+    fn a_click_on_a_file_link_asks_to_open_it() {
+        let ctx = egui::Context::default();
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let mut cache = egui_commonmark::CommonMarkCache::default();
+        let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 400.0)));
+        let mut opened = None;
+        for frame in 0..6 {
+            let p = egui::pos2(20.0, 18.0);
+            let mut events = vec![egui::Event::PointerMoved(p)];
+            if frame >= 4 {
+                events.push(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: frame == 4, modifiers: Default::default() });
+            }
+            let out = crate::run_ui(&ctx, egui::RawInput { screen_rect: screen, events, ..Default::default() }, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    markdown_in(ui, &mut cache, None, "src/main.rs:3 est le début", Some(&dir));
+                });
+            });
+            opened = opened.or(out.platform_output.commands.iter().find_map(|c| if let egui::OutputCommand::OpenUrl(u) = c { Some(u.url.clone()) } else { None }));
+        }
+        assert_eq!(opened, Some(format!("{FILE_LINK}{}#L3", dir.join("src/main.rs").display())));
     }
 
     /// The images of a text from elsewhere: only http(s) ones, however the address is written

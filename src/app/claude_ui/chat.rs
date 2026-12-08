@@ -21,6 +21,8 @@ pub(super) enum ChatAct {
     /// Back to before a message: Claude Code's /rewind, in its terminal.
     Rewind,
     Open(PathBuf),
+    /// A command of an answer, run in the bottom terminal in the folder of the conversation.
+    RunCmd(String),
 }
 
 /// The widest the column of the conversation gets.
@@ -40,9 +42,6 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label(RichText::new(t!("Claude travaille…", "Claude is working…")).weak());
-                if ui.add(egui::Button::new(t!("■ Interrompre", "■ Stop")).frame(false)).on_hover_text(t!("Arrêter sa réponse (Échap dans son terminal)", "Stop its answer (Escape in its terminal)")).clicked() {
-                    act = Some(ChatAct::Keys("\x1b"));
-                }
             });
             ui.add_space(4.0);
         }
@@ -95,7 +94,9 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, hl: &Highlighting, cache
                     match item {
                         Item::User(text) => user_bubble(ui, text, s),
                         Item::Text(text) => {
-                            md::markdown(ui, cache, Some(hl), text);
+                            if let Some(cmd) = md::markdown_in(ui, cache, Some(hl), text, c.dir.as_deref()) {
+                                act = Some(ChatAct::RunCmd(md::one_command(&cmd)));
+                            }
                         }
                         Item::Looked { reads, searches, others, what } => looked(ui, id, *reads, *searches, *others, what),
                         Item::Edit { path, lines, added, removed, created } => {
@@ -269,30 +270,60 @@ fn composer(ui: &mut egui::Ui, c: &mut ClaudeUi, s: crate::highlight::Surfaces, 
         c.mentions = (String::new(), Vec::new());
         c.focus = true;
     }
-    // Enter sends, Ctrl+Enter too (⌘+Enter on macOS, as for a commit message)
-    let enter = focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
+    // Ctrl+Enter sends (⌘+Enter on macOS, as for a commit message), taken before the field sees
+    // it; Enter goes to the line
+    let enter = focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
     egui::Frame::NONE.fill(s.editor).stroke(egui::Stroke::new(1.0, if focused { s.focused } else { s.border })).corner_radius(10.0).inner_margin(egui::Margin { left: 12, right: 8, top: 8, bottom: 8 }).show(ui, |ui| {
         ui.horizontal(|ui| {
-            let send_w = 34.0;
+            let send_w = 140.0;
             let field = egui::TextEdit::multiline(&mut c.draft)
                 .id(id)
                 .frame(egui::Frame::NONE)
                 .desired_rows(2)
                 .desired_width(ui.available_width() - send_w - 8.0)
-                .hint_text(t!("Écris à Claude…  (Entrée ou Ctrl+Entrée : envoyer · Maj+Entrée : à la ligne · / commandes · @ fichiers)", "Write to Claude…  (Enter or Ctrl+Enter: send · Shift+Enter: new line · / commands · @ files)"));
+                .hint_text(t!("Écris à Claude…  (/ commandes · @ fichiers)", "Write to Claude…  (/ commands · @ files)"));
             let r = ui.add(field);
             if std::mem::take(&mut c.focus) {
                 r.request_focus();
             }
             let can = !c.draft.trim().is_empty();
             let fill = if can { ui.visuals().selection.stroke.color } else { s.border };
-            let send = ui.add_enabled(can, egui::Button::new(RichText::new("⬆").color(text_on(fill))).fill(fill).corner_radius(17.0).min_size(egui::vec2(send_w, send_w)));
+            // at the bottom right of the field, as wide as its words
+            let send = ui
+                .with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
+                    let key = if cfg!(target_os = "macos") { "⌘↵" } else { "Ctrl+↵" };
+                    let b = egui::Button::new(RichText::new(t!("Envoyer", "Send")).color(text_on(fill))).fill(fill).stroke(egui::Stroke::NONE).corner_radius(7.0).min_size(egui::vec2(0.0, 28.0));
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let r = ui.add_enabled(can, b).on_hover_text(tf!("Envoyer à Claude ({key}) ; Entrée va à la ligne", "Send to Claude ({key}); Enter goes to the line"));
+                            // while Claude works: stop, at the left of Send (a square in a disc, as in Claude)
+                            if c.busy && !c.term_waiting && stop_button(ui).clicked() {
+                                *act = Some(ChatAct::Keys("\x1b"));
+                            }
+                            ui.label(RichText::new(key).size(11.5).weak());
+                            r
+                        })
+                        .inner
+                    })
+                    .inner
+                })
+                .inner;
             if (send.clicked() || enter) && can {
                 *act = Some(ChatAct::Send(std::mem::take(&mut c.draft).trim().to_string()));
                 r.request_focus();
             }
         });
     });
+}
+
+/// A disc with a square in it: stops Claude's answer (Escape in its terminal).
+fn stop_button(ui: &mut egui::Ui) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), Sense::click());
+    let text = ui.visuals().strong_text_color();
+    let fill = if r.hovered() { text } else { crate::highlight::mix(text, ui.visuals().extreme_bg_color, 0.15) };
+    ui.painter().circle_filled(rect.center(), 14.0, fill);
+    ui.painter().rect_filled(egui::Rect::from_center_size(rect.center(), egui::vec2(10.0, 10.0)), 2.0, ui.visuals().extreme_bg_color);
+    r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("Arrêter sa réponse (Échap)", "Stop its answer (Escape)"))
 }
 
 /// The `/…` being written: the whole field is a command name, not yet followed by a space.
@@ -681,6 +712,56 @@ fn agent_line(ui: &mut egui::Ui, desc: &str, failed: Option<bool>) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// What the field does with Enter typed with `modifiers`: (sent, the text left in the field).
+    fn type_enter(modifiers: egui::Modifiers) -> (Option<String>, String) {
+        let dir = std::env::temp_dir().join(format!("florm_chat_enter_{}_{}", std::process::id(), modifiers.ctrl as u8 + 2 * modifiers.shift as u8));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &dir);
+        let ctx = egui::Context::default();
+        let app = App::with_ctx(&ctx, None);
+        let mut c = app.claude_fresh(None);
+        c.draft = "bonjour".into();
+        c.focus = true;
+        let s = app.hl.surfaces();
+        let mut sent = None;
+        for frame in 0..4 {
+            let events = if frame == 2 {
+                vec![
+                    egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers },
+                    egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: false, repeat: false, modifiers },
+                ]
+            } else {
+                Vec::new()
+            };
+            let raw = egui::RawInput { events, ..Default::default() };
+            crate::run_ui(&ctx, raw, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let mut act = None;
+                    composer(ui, &mut c, s, &mut act);
+                    if let Some(ChatAct::Send(t)) = act {
+                        sent = Some(t);
+                    }
+                });
+            });
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        (sent, c.draft)
+    }
+
+    /// Ctrl+Enter sends; Enter and Shift+Enter go to the line.
+    #[test]
+    fn ctrl_enter_sends_and_enter_goes_to_the_line() {
+        let ctrl = egui::Modifiers { ctrl: true, command: !cfg!(target_os = "macos"), ..Default::default() };
+        assert_eq!(type_enter(ctrl), (Some("bonjour".into()), String::new()));
+        let (sent, left) = type_enter(egui::Modifiers::NONE);
+        assert_eq!((sent, left.trim_end()), (None, "bonjour"));
+        assert!(left.contains('\n'), "{left:?}");
+    }
     #[test]
     fn the_mention_being_written_is_found() {
         assert_eq!(super::mention_query("regarde @src/ap").as_deref(), Some("src/ap"));

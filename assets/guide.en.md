@@ -798,10 +798,13 @@ new in it work as they are.
 - **The conversation, drawn by Florm**: your messages on the right, Claude's answers as text, what
   it read or searched on one line (a click: the detail), each changed file in a card with its diff
   (**Open**; a click on “n more lines” shows all of it), each command in a card with ✔ or ✖ and the
-  end of what it printed. Under a turn: “This turn: 3 files +80 −57”, and under the last one **↶ Go back…** (Claude Code's
+  end of what it printed. In its answers, **addresses and files are links**: a file of the project
+  it names (`src/app.rs:42`, in code or not) opens in the editor, at that line; a command it
+  proposes has **▶ Run in the terminal** (in the bottom terminal, in the folder of the
+  conversation, its lines chained) and **🗐 Copy**. Under a turn: “This turn: 3 files +80 −57”, and under the last one **↶ Go back…** (Claude Code's
   `/rewind`: the conversation, the files or both, as before one of your messages). Above the field,
   **Claude's list of tasks** while it works (✓ done, ◌ under way, ○ to do). At the bottom, the field:
-  **Enter** (or **Ctrl+Enter**) sends, **Shift+Enter** goes to the line; **+ Context** and ✳ write into it; **@**
+  **Ctrl+Enter** (or **Send**) sends, **Enter** goes to the line; **+ Context** and ✳ write into it; **@**
   followed by the start of a name offers the files of the project (**Tab** or **Enter** takes one).
   Under the field, **Model ▾** (Opus, Sonnet, Haiku) and **Mode ⇄** (normal, accepts edits, plan…:
   Claude Code's Shift+Tab), and the **context** used (orange past 80 %, with **Sum up
@@ -810,18 +813,19 @@ new in it work as they are.
   to take it); those that open a screen of their own (`/config`, `/resume`, `/mcp`, `/model`
   alone…) go to the terminal. In the conversation: the commands typed and what they printed, the
   sub-agents at work, the errors, and how long each turn took. When Claude
-  asks for a permission, a card offers **Allow** and **Deny**; while it works, **■ Stop**. Claude
+  asks for a permission, a card offers **Allow** and **Deny**; while it works, the **⏹** button at the left of **Send**
+  (or Escape in its terminal) stops it, and “Interrupted” shows in the conversation. Claude
   Code still runs behind it: **⌨ Terminal**, at the top right, shows it as it is (its menus, its
   `/…` commands, “always allow”); **💬 Conversation** goes back to the drawing (`claude_native` in
   settings.toml).
-- **The conversations**, on the left, one line each as in the tree of the files, sorted by what
-  waits for you: **For you** (they wait for your answer or are done, all projects together),
-  **Working** (Claude writes), **Idle**. At the left of each line, a sign says what it does: **●**
-  waiting, **◌** writing, **✓** done. At the right, its project and the number of files it changed
-  and not committed yet (“florm · 3”), or how long it has been writing; on hover, the project, the
-  branch, the cost. **🔍** filters the list (title, project, branch; Escape closes the filter),
-  **+** starts a new one, a click goes from one to another (Claude keeps working in the others),
-  right click to rename or duplicate it. At the bottom, the quotas on one line.
+- **The conversations**, on the left, one line each as in the tree of the files, the newest at
+  the top: a conversation stays in its place when its state changes. At the right, what it does,
+  in words: **for you** (in blue: it waits for your answer), **done**, how long Claude has been
+  writing (“3 min”), **paused**; its project when the conversations are not all in the same one.
+  On hover, the project, the branch, the cost. **+** starts a new one, **⋯** offers a
+  conversation in a worktree and the filter (**🔍** shows in the header when the list is long;
+  Escape closes the filter). A click goes from one to another (Claude keeps working in the
+  others), right click to rename or duplicate it. At the bottom, the quotas, once known.
 - **The changed files**, on the right, when the conversation works in a Git repository: as in the
   Git view, their letter, their name and their lines **+ −**, the total at the top. Under the
   list, the **diff** of the chosen file (the first one at first, a click for another), in a card
@@ -844,7 +848,7 @@ new in it work as they are.
 - **✏ Files changed**, under the conversation shown when it is not in a Git repository (else they
   are on the right): those Claude changed in this conversation.
   A click opens one; right click → **± See its changes** (git diff).
-- **Quotas**, at the bottom of the list: “5 h limit” and “7 day limit”, the part used and a thin
+- **Quotas**, at the bottom of the list from Claude's first answer: “5 h limit” and “7 day limit”, the part used and a thin
   bar under each (red past 90 %; on hover, when they reset).
 - **What Claude waits for**: when it asks for a permission or a question, its message (“needs your
   permission to use Bash”…) shows on hover over the conversation in the list and over **❓ waiting**
@@ -861,7 +865,7 @@ new in it work as they are.
   Claude** (the conversation goes on where it was), **× Close** (Claude
   stops, it stays in the history). **Ctrl+Alt+W**: the next one
   waiting for your answer. The status bar says how many are working or waiting.
-- **🌿 New conversation in a worktree** (beside +): Florm makes a copy of the repository on a new
+- **🌿 New conversation in a worktree** (**⋯** menu of the list): Florm makes a copy of the repository on a new
   branch (`claude/1`, `claude/2`…), in `.claude/worktrees/` (ignored by Git), and the
   conversation works there. Two conversations on the same repository no longer get in each
   other's way; you merge the branch afterwards, then `git worktree remove` once it is no longer

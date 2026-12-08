@@ -279,6 +279,13 @@ impl App {
                     if c.transcript.as_mut().is_some_and(|t| t.poll()) {
                         self.egui_ctx.request_repaint();
                     }
+                    // an answer interrupted: no hook tells it, the file does
+                    let interrupts = c.transcript.as_ref().map_or(0, |t| t.interrupts);
+                    if interrupts > c.interrupts_seen {
+                        c.interrupts_seen = interrupts;
+                        c.busy = false;
+                        c.term_waiting = false;
+                    }
                 } else if c.transcript_loading.as_ref() != Some(&path) {
                     c.transcript_loading = Some(path.clone());
                     let id = c.id;
@@ -293,7 +300,7 @@ impl App {
                 continue;
             }
             let old = std::mem::replace(&mut c.term_state, st.clone());
-            if st.state != old.state {
+            if st.state != old.state || (st.state == "busy" && st.prompts != old.prompts) {
                 match st.state.as_str() {
                     "busy" => {
                         c.busy = true;

@@ -100,6 +100,8 @@ pub(super) struct ClaudeUi {
     pub(super) transcript: Option<crate::transcript::Transcript>,
     /// The file of messages being read for the first time, on a thread.
     pub(super) transcript_loading: Option<PathBuf>,
+    /// The interruptions of its file of messages already seen (a new one: Claude no longer works).
+    pub(super) interrupts_seen: u64,
     pub(super) draft: String,
     /// The files proposed for the `@…` being written in it: (that text, the files).
     pub(super) mentions: (String, Vec<(String, String)>),
@@ -173,6 +175,13 @@ pub(super) fn is_image_file(path: &Path) -> bool {
 }
 
 /// Title of a conversation: its first message, short ("Claude" before it).
+#[cfg(test)]
+impl ClaudeUi {
+    pub(super) fn mark_unseen(&mut self) {
+        self.unseen = true;
+    }
+}
+
 fn conv_title(c: &ClaudeUi) -> String {
     match c.name.as_deref().or(c.wish.as_deref()).and_then(|w| w.lines().find(|l| !l.trim().is_empty())) {
         Some(l) if l.chars().count() > 28 => format!("{}…", l.trim().chars().take(27).collect::<String>()),
@@ -263,7 +272,7 @@ impl App {
     }
 
     /// An empty conversation with the folder of the current one, shown in `tab`.
-    fn claude_fresh(&self, tab: Option<u64>) -> ClaudeUi {
+    pub(super) fn claude_fresh(&self, tab: Option<u64>) -> ClaudeUi {
         static N: AtomicU64 = AtomicU64::new(1);
         ClaudeUi {
             id: N.fetch_add(1, Ordering::Relaxed),
@@ -541,6 +550,7 @@ impl App {
         let Some(c) = std::iter::once(&mut self.claude).chain(self.claude_others.iter_mut()).find(|c| c.id == id) else { return };
         if c.transcript_loading.as_ref() == Some(&t.path) {
             c.transcript_loading = None;
+            c.interrupts_seen = t.interrupts;
             c.transcript = Some(t);
         }
     }
@@ -625,6 +635,19 @@ impl App {
             }
             chat::ChatAct::Open(path) => {
                 self.open_path(path);
+            }
+            chat::ChatAct::RunCmd(cmd) => {
+                let shell = crate::claude_term::Shell::of(self.term_shell().as_deref());
+                let typed = crate::claude_term::typed_line(&cmd, "", self.claude.dir.as_deref(), shell, None);
+                // its terminal busy (ssh, a build): a new one
+                if self.install_term.is_some_and(|t| self.term.busy(t)) {
+                    self.install_term = None;
+                }
+                self.install_type(&typed, true);
+                if let Some(id) = self.install_term {
+                    self.term.type_text(id, "\r");
+                }
+                self.set_status(tf!("Lancée : {}", "Running: {}", cmd));
             }
         }
     }

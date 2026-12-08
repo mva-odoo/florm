@@ -2679,6 +2679,26 @@ mod tests {
         assert_eq!(percent_decode("a%2Fb%zz"), "a/b%zz");
     }
 
+    /// Escape typed into a program in raw mode (as Claude Code: ■ of the conversation) reaches it
+    /// as the lone byte. Needs python3.
+    #[test]
+    #[ignore]
+    fn escape_reaches_a_raw_program() {
+        let out = std::env::temp_dir().join(format!("florm_raw_{}", std::process::id()));
+        let script = std::env::temp_dir().join(format!("florm_raw_{}.py", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        std::fs::write(&script, "import sys, tty, os\ntty.setraw(0)\nprint('ready', flush=True)\nopen(sys.argv[1], 'w').write(os.read(0, 16).hex())\n").unwrap();
+        let script = script.display().to_string();
+        let ctx = egui::Context::default();
+        let mut t = Terminal::new();
+        let argv: Vec<String> = ["python3", &script, &out.display().to_string()].iter().map(|s| s.to_string()).collect();
+        let id = t.open_embedded(&ctx, &argv, std::env::temp_dir(), &[]).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        assert!(t.type_text(id, "\x1b"));
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert_eq!(std::fs::read_to_string(&out).unwrap_or_default(), "1b");
+    }
+
     #[test]
     fn answers_terminal_queries() {
         let at = || (4u16, 9u16);

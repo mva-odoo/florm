@@ -49,6 +49,11 @@ pub(in crate::app) struct SavedMeta {
 }
 
 impl SavedMeta {
+    #[cfg(test)]
+    pub(in crate::app) fn fake(key: u64, title: &str, dir: Option<PathBuf>) -> SavedMeta {
+        SavedMeta { key, title: title.into(), dir, updated: 0, given: Vec::new() }
+    }
+
     pub(super) fn of(s: &SavedConv) -> SavedMeta {
         SavedMeta { key: s.key, title: s.title.clone(), dir: s.dir.clone(), updated: s.updated, given: s.given.clone() }
     }
