@@ -432,7 +432,7 @@ impl App {
         let Some(repo) = self.history.repo.clone() else { return };
         let (text, lines) = (d.text.clone(), &d.lines);
         let idx = match click {
-            history::DiffClick::Line(i) | history::DiffClick::Hunk(i, _) | history::DiffClick::File(i, _) => i,
+            history::DiffClick::Line(i) | history::DiffClick::Hunk(i, _) | history::DiffClick::File(i, _) | history::DiffClick::Lines(i, _) => i,
         };
         // a new file not yet known to git (only in the unstaged changes)
         let untracked = source == DiffSource::Worktree && history::file_patch(&text, idx).is_some_and(|f| f.contains("\n--- /dev/null"));
@@ -465,6 +465,28 @@ impl App {
                 let Some(patch) = history::file_patch(&text, idx) else { return };
                 ("apply", DiffOp::Apply { patch, flags: vec!["-R"] }, None)
             }
+            // only the lines chosen in the hunk
+            DiffClick::Lines(_, act) => {
+                if untracked && act == DiffAct::Discard {
+                    let msg = t!("Pour un nouveau fichier, efface ces lignes dans l'éditeur (ou annule tout le fichier).", "For a new file, delete these lines in the editor (or discard the whole file).");
+                    self.history.notice = Some((msg.into(), err()));
+                    return;
+                }
+                let chosen = history::selected_lines(&self.egui_ctx, "history_stacked");
+                let n = chosen.len();
+                let Some(patch) = history::lines_patch(&text, idx, &chosen, act != DiffAct::Stage) else { return };
+                match act {
+                    DiffAct::Stage => ("apply", DiffOp::Apply { patch, flags: vec!["--cached"] }, None),
+                    DiffAct::Unstage => ("apply", DiffOp::Apply { patch, flags: vec!["--cached", "-R"] }, None),
+                    DiffAct::Discard => (
+                        "apply",
+                        DiffOp::Apply { patch, flags: vec!["-R"] },
+                        Some(lose(&tf!("Annuler {n} ligne(s) choisie(s) dans « {path} » (vers la ligne {line}) ?", "Discard {n} chosen line(s) in “{path}” (around line {line})?"))),
+                    ),
+                    DiffAct::Revert => ("apply", DiffOp::Apply { patch, flags: vec!["-R"] }, None),
+                    DiffAct::Open => return,
+                }
+            }
             DiffClick::Hunk(_, act) => {
                 let Some(patch) = history::hunk_patch(&text, idx) else { return };
                 match act {
@@ -484,7 +506,7 @@ impl App {
             Some(msg) => self.confirm = Some(Confirm::DiffOp { msg, label: label.into(), op }),
             None => {
                 // the changes leave the diff shown at once; git's new diff follows
-                if source != DiffSource::Commit && source != DiffSource::Compare {
+                if source != DiffSource::Commit && source != DiffSource::Compare && !matches!(click, DiffClick::Lines(..)) {
                     let whole = matches!(click, DiffClick::File(..));
                     if let Some(d) = self.history.diff.as_mut() {
                         d.text = history::without(&d.text, idx, whole);

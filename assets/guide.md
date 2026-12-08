@@ -246,6 +246,10 @@ d'habitude.
   - clic sur l'en-tête d'un fichier : le replier ; les puces au-dessus emmènent à un fichier
   - sur les modifications : **+ Indexer ce bloc**, **↺ Annuler ce bloc**, et par fichier
     **+ Indexer**, **− Désindexer**, **↺ Annuler**
+  - **quelques lignes d'un bloc** : un clic sur une ligne ajoutée ou supprimée la choisit
+    (**Maj+clic** : jusqu'à cette ligne, **Ctrl+clic** ou **⌘+clic** : une de plus, un nouveau
+    clic : plus rien) ; les boutons du bloc deviennent **+ Indexer 2 ligne(s)**, **↺ Annuler 2
+    ligne(s)** ou **− Désindexer 2 ligne(s)** et ne touchent qu'à elles
   - double-clic sur une ligne : ouvrir le fichier à cette ligne
 - Les changements faits ailleurs (commit dans un terminal…) sont repris tout seuls.
 - **⋯ → Stash** dans la barre : mettre les changements de côté (avec un message, nouveaux

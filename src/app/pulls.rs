@@ -847,7 +847,7 @@ impl App {
                                 });
                                 ui.add_space(4.0);
                             }
-                            if let Some(DiffClick::File(i, _) | DiffClick::Line(i) | DiffClick::Hunk(i, _)) = diff_area(ui, "pr_commit", &mut p.commit_diff, &d.threads, None, None, &mut act) {
+                            if let Some(DiffClick::File(i, _) | DiffClick::Line(i) | DiffClick::Hunk(i, _) | DiffClick::Lines(i, _)) = diff_area(ui, "pr_commit", &mut p.commit_diff, &d.threads, None, None, &mut act) {
                                 if let Some(diff) = &p.commit_diff.diff {
                                     if let Some(path) = history::file_at(&diff.text, i) {
                                         act = Some(PrAct::Open(path, history::target_line(&diff.lines, i)));
@@ -918,7 +918,7 @@ impl App {
                         }
                         match clicked {
                             // reading here: a double click opens the file there (writing is on GitHub)
-                            Some(DiffClick::File(i, _) | DiffClick::Hunk(i, _) | DiffClick::Line(i)) => {
+                            Some(DiffClick::File(i, _) | DiffClick::Hunk(i, _) | DiffClick::Lines(i, _) | DiffClick::Line(i)) => {
                                 if let Some(diff) = &p.files.diff {
                                     if let Some(path) = history::file_at(&diff.text, i) {
                                         act = Some(PrAct::Open(path, history::target_line(&diff.lines, i)));

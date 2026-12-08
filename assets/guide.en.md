@@ -237,6 +237,10 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   - click the header of a file: fold it; the chips above take you to a file
   - on the changes: **+ Stage this block**, **↺ Discard this block**, and per file
     **+ Stage**, **− Unstage**, **↺ Discard**
+  - **some lines of a block**: a click on an added or removed line chooses it (**Shift+click**:
+    up to this line, **Ctrl+click** or **⌘+click**: one more, a new click: none); the buttons of
+    the block become **+ Stage 2 line(s)**, **↺ Discard 2 line(s)** or **− Unstage 2 line(s)**
+    and only touch them
   - double-click a line: open the file at this line
 - Changes made elsewhere (a commit in a terminal…) are picked up by themselves.
 - **⋯ → Stash** in the bar: put the changes aside (with a message, new files included or not),

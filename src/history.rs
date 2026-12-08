@@ -442,6 +442,76 @@ pub enum DiffClick {
     Line(usize),
     Hunk(usize, DiffAct),
     File(usize, DiffAct),
+    /// A button of the hunk starting at a line, for the lines chosen in it (`selected_lines`).
+    Lines(usize, DiffAct),
+}
+
+/// The lines chosen in a hunk of a stacked diff (click, Shift+click, Ctrl+click), to stage,
+/// unstage or discard only them.
+#[derive(Clone, Default)]
+struct LineSel {
+    /// The diff it belongs to: another diff starts with nothing chosen.
+    key: u64,
+    /// The "@@" line of the hunk.
+    hunk: usize,
+    lines: std::collections::BTreeSet<usize>,
+    /// The line Shift+click extends from.
+    anchor: usize,
+}
+
+impl LineSel {
+    /// A click on `ids` (the changed lines of a row, one hunk).
+    fn click(&mut self, lines: &[DiffLine], ids: &[usize], shift: bool, toggle: bool) {
+        let Some(&first) = ids.first() else { return };
+        let Some(h) = hunk_of(lines, first) else { return };
+        let fresh = h != self.hunk || self.lines.is_empty();
+        if fresh {
+            self.lines.clear();
+            self.hunk = h;
+        }
+        if shift && !fresh {
+            let (a, b) = (self.anchor.min(first), self.anchor.max(*ids.last().unwrap_or(&first)));
+            self.lines = (a..=b).filter(|&k| is_change(lines, k)).collect();
+        } else if toggle {
+            if ids.iter().all(|i| self.lines.contains(i)) {
+                for i in ids {
+                    self.lines.remove(i);
+                }
+            } else {
+                self.lines.extend(ids);
+            }
+            self.anchor = first;
+        } else if !fresh && self.lines.len() == ids.len() && ids.iter().all(|i| self.lines.contains(i)) {
+            self.lines.clear();
+        } else {
+            self.lines = ids.iter().copied().collect();
+            self.anchor = first;
+        }
+    }
+}
+
+fn is_change(lines: &[DiffLine], i: usize) -> bool {
+    lines.get(i).is_some_and(|l| matches!(l.kind, DiffKind::Added | DiffKind::Removed))
+}
+
+/// The "@@" line of the hunk holding line `i`.
+fn hunk_of(lines: &[DiffLine], i: usize) -> Option<usize> {
+    (0..=i).rev().take_while(|&k| !lines[k].text.starts_with("diff --git")).find(|&k| lines[k].kind == DiffKind::Hunk)
+}
+
+/// The lines chosen in the stacked diff `id` (in the hunk its `DiffClick::Lines` names).
+pub fn selected_lines(ctx: &egui::Context, id: &str) -> std::collections::BTreeSet<usize> {
+    ctx.data(|d| d.get_temp::<LineSel>(egui::Id::unique(id).with("line_sel"))).map(|s| s.lines).unwrap_or_default()
+}
+
+/// The label of a hunk button acting on `n` chosen lines.
+fn lines_label(act: DiffAct, n: usize) -> (String, String) {
+    match act {
+        DiffAct::Stage => (tf!("+ Indexer {n} ligne(s)", "+ Stage {n} line(s)"), t!("Ajouter seulement les lignes choisies au prochain commit", "Add only the chosen lines to the next commit").into()),
+        DiffAct::Unstage => (tf!("− Désindexer {n} ligne(s)", "− Unstage {n} line(s)"), t!("Retirer seulement les lignes choisies du prochain commit", "Take only the chosen lines out of the next commit").into()),
+        DiffAct::Discard | DiffAct::Revert => (tf!("↺ Annuler {n} ligne(s)", "↺ Discard {n} line(s)"), t!("Défaire seulement les lignes choisies dans le fichier", "Undo only the chosen lines in the file").into()),
+        DiffAct::Open => (t!("Ouvrir", "Open").into(), String::new()),
+    }
 }
 
 /// A file of a diff with several files.
@@ -719,6 +789,18 @@ pub fn stacked_diff_view(
     let v = ui.visuals().clone();
     let (weak, fg, light) = (v.weak_text_color(), v.text_color(), !v.dark_mode);
     let mut click = None;
+    // lines can be chosen when the hunks have buttons that change files
+    let selectable = hunk_buttons.iter().any(|b| matches!(b.2, DiffAct::Stage | DiffAct::Unstage | DiffAct::Discard | DiffAct::Revert));
+    let sel_id = egui::Id::unique(id).with("line_sel");
+    let sel_key = diff_key(lines, ());
+    let mut sel = ui.ctx().data(|d| d.get_temp::<LineSel>(sel_id)).filter(|s| selectable && s.key == sel_key).unwrap_or(LineSel { key: sel_key, ..Default::default() });
+    let mods = ui.input(|i| i.modifiers);
+    let sel_fill = v.selection.bg_fill.gamma_multiply(0.45);
+    let sel_tip = t!(
+        "Clic : choisir la ligne (Maj+clic : jusqu'ici, Ctrl+clic : une de plus), puis le bouton du bloc · Double-clic : ouvrir le fichier",
+        "Click: choose the line (Shift+click: up to here, Ctrl+click: one more), then the button of the block · Double-click: open the file"
+    );
+    let open_tip = t!("Double-clic : ouvrir le fichier à cette ligne", "Double-click: open the file at this line");
     let mut area = egui::ScrollArea::both().id_salt(id).auto_shrink([false, false]);
     if let Some(j) = jump {
         let sid = ui.make_persistent_id(id);
@@ -788,10 +870,21 @@ pub fn stacked_diff_view(
                     for i in [l, rt].into_iter().flatten() {
                         tint_found(ui.painter(), rect, &found, i);
                     }
+                    for (side, i) in [(0.0, l), (1.0, rt)] {
+                        if i.is_some_and(|i| sel.lines.contains(&i)) {
+                            let r = Rect::from_min_size(Pos2::new(rect.left() + half * side, rect.top()), egui::vec2(half, rect.height()));
+                            ui.painter().rect_filled(r, 0.0, sel_fill);
+                        }
+                    }
                     if resp.hovered() {
                         ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0_f32, weak.gamma_multiply(0.4)), egui::StrokeKind::Middle);
                     }
-                    if resp.on_hover_text_at_pointer(t!("Double-clic : ouvrir le fichier à cette ligne", "Double-click: open the file at this line")).double_clicked() {
+                    let ids: Vec<usize> = [l, rt].into_iter().flatten().filter(|&i| is_change(lines, i)).collect();
+                    let resp = resp.on_hover_text_at_pointer(if selectable && !ids.is_empty() { sel_tip } else { open_tip });
+                    if selectable && resp.clicked() {
+                        sel.click(lines, &ids, mods.shift, mods.command);
+                    }
+                    if resp.double_clicked() {
                         click = rt.or(l).map(DiffClick::Line);
                     }
                 }
@@ -834,6 +927,9 @@ pub fn stacked_diff_view(
                     if let Some(bg) = bg {
                         p.rect_filled(rect, 0.0, bg);
                     }
+                    if sel.lines.contains(&i) {
+                        p.rect_filled(rect, 0.0, sel_fill);
+                    }
                     if resp.hovered() && l.kind != DiffKind::Hunk {
                         p.rect_stroke(rect, 0.0, Stroke::new(1.0_f32, weak.gamma_multiply(0.4)), egui::StrokeKind::Middle);
                     }
@@ -849,16 +945,38 @@ pub fn stacked_diff_view(
                     if l.kind == DiffKind::Hunk && !hunk_buttons.is_empty() {
                         let right = rect.right().min(visible.right()) - 6.0;
                         let area = Rect::from_min_max(Pos2::new(rect.left().max(right - 420.0), rect.top() + 2.0), Pos2::new(right, rect.bottom() - 2.0));
-                        if let (Some(act), _) = right_buttons_on(ui, area, hunk_buttons, &[Some(ui.visuals().extreme_bg_color), bg].into_iter().flatten().collect::<Vec<_>>()) {
+                        let under: Vec<Color32> = [Some(ui.visuals().extreme_bg_color), bg].into_iter().flatten().collect();
+                        // lines chosen in this hunk: its buttons act on them only
+                        let n = if sel.hunk == i { sel.lines.len() } else { 0 };
+                        if n > 0 {
+                            let labels: Vec<(String, String, DiffAct)> = hunk_buttons.iter().map(|b| {
+                                let (l, t) = lines_label(b.2, n);
+                                (l, t, b.2)
+                            }).collect();
+                            let buttons: Vec<DiffButton> = labels.iter().map(|(l, t, a)| (l.as_str(), t.as_str(), *a)).collect();
+                            if let (Some(act), _) = right_buttons_on(ui, area, &buttons, &under) {
+                                click = Some(DiffClick::Lines(i, act));
+                            }
+                        } else if let (Some(act), _) = right_buttons_on(ui, area, hunk_buttons, &under) {
                             click = Some(DiffClick::Hunk(i, act));
                         }
-                    } else if l.kind != DiffKind::Hunk && resp.on_hover_text_at_pointer(t!("Double-clic : ouvrir le fichier à cette ligne", "Double-click: open the file at this line")).double_clicked() {
-                        click = Some(DiffClick::Line(i));
+                    } else if l.kind != DiffKind::Hunk {
+                        let change = selectable && is_change(lines, i);
+                        let resp = resp.on_hover_text_at_pointer(if change { sel_tip } else { open_tip });
+                        if change && resp.clicked() {
+                            sel.click(lines, &[i], mods.shift, mods.command);
+                        }
+                        if resp.double_clicked() {
+                            click = Some(DiffClick::Line(i));
+                        }
                     }
                 }
             }
         }
     });
+    if selectable {
+        ui.ctx().data_mut(|d| d.insert_temp(sel_id, sel));
+    }
     side_toggle(ui, place);
     click
 }
@@ -1214,6 +1332,44 @@ pub fn hunk_patch(text: &str, hunk: usize) -> Option<String> {
     Some(format!("{}\n{}\n", lines[start..header_end].join("\n"), body.join("\n")))
 }
 
+/// Patch of only the lines `selected` of the hunk at line `hunk`, for `git apply` (`reverse`:
+/// applied with -R, to unstage or discard them). The other changes of the hunk stay as they are:
+/// applied forward, an added line not chosen is left out and a removed one kept as context;
+/// applied in reverse, the other way round. None when no line of the hunk is chosen.
+pub fn lines_patch(text: &str, hunk: usize, selected: &std::collections::BTreeSet<usize>, reverse: bool) -> Option<String> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    if !lines.get(hunk)?.starts_with("@@") {
+        return None;
+    }
+    let start = (0..hunk).rev().find(|&i| lines[i].starts_with("diff --git"))?;
+    let header_end = (start..hunk).find(|&i| lines[i].starts_with("@@")).unwrap_or(hunk);
+    let end = (hunk + 1..lines.len())
+        .find(|&i| lines[i].starts_with("@@") || lines[i].starts_with("diff --git"))
+        .unwrap_or(lines.len());
+    let mut body = vec![lines[hunk].to_string()];
+    let (mut chosen, mut kept_prev) = (false, true);
+    for (i, l) in lines.iter().enumerate().take(end).skip(hunk + 1) {
+        let Some(first) = l.bytes().next() else { continue };
+        let keep = match first {
+            b'+' | b'-' if selected.contains(&i) => {
+                chosen = true;
+                Some(l.to_string())
+            }
+            b'+' if reverse => Some(format!(" {}", &l[1..])),
+            b'-' if !reverse => Some(format!(" {}", &l[1..])),
+            b'+' | b'-' => None,
+            // "\ No newline at end of file" follows the line it is about
+            b'\\' => kept_prev.then(|| l.to_string()),
+            _ => Some(l.to_string()),
+        };
+        if first != b'\\' {
+            kept_prev = keep.is_some();
+        }
+        body.extend(keep);
+    }
+    chosen.then(|| format!("{}\n{}\n", lines[start..header_end].join("\n"), body.join("\n")))
+}
+
 /// The diff without the hunk at line `idx` (`whole_file`: without its file section), as shown
 /// right after staging / discarding it, before git gives the new diff.
 pub fn without(text: &str, idx: usize, whole_file: bool) -> String {
@@ -1267,6 +1423,48 @@ pub fn target_line(lines: &[DiffLine], idx: usize) -> usize {
 
 #[cfg(test)]
 mod diff_tests {
+    /// Stages, unstages and discards some lines of a hunk with `git apply`, as the Git view does.
+    #[test]
+    fn lines_patch_stages_only_the_chosen_lines() {
+        let dir = std::env::temp_dir().join(format!("florm_lines_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str], input: Option<&str>| crate::git::run_with(&dir, args, &[], input).unwrap();
+        git(&["init", "-q"], None);
+        std::fs::write(dir.join("f.txt"), "a\nb\nc\nd\ne\n").unwrap();
+        git(&["add", "f.txt"], None);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "1"], None);
+        // b → B and d → D, in one hunk
+        std::fs::write(dir.join("f.txt"), "a\nB\nc\nD\ne\n").unwrap();
+        let diff = git(&["diff"], None);
+        let at = |text: &str, line: &str| text.split('\n').position(|l| l == line).unwrap();
+        let hunk = at(&diff, diff.split('\n').find(|l| l.starts_with("@@")).unwrap());
+        // stage only b → B
+        let chosen = [at(&diff, "-b"), at(&diff, "+B")].into_iter().collect();
+        let patch = lines_patch(&diff, hunk, &chosen, false).unwrap();
+        git(&["apply", "--cached", "--recount", "-"], Some(&patch));
+        assert_eq!(git(&["show", ":f.txt"], None), "a\nB\nc\nd\ne");
+        // unstage it again
+        let staged = git(&["diff", "--cached"], None);
+        let hunk = at(&staged, staged.split('\n').find(|l| l.starts_with("@@")).unwrap());
+        let chosen = [at(&staged, "+B")].into_iter().collect();
+        let patch = lines_patch(&staged, hunk, &chosen, true).unwrap();
+        git(&["apply", "--cached", "-R", "--recount", "-"], Some(&patch));
+        // only the + line was chosen: the index lost B but kept no b either (b was the - line)
+        assert_eq!(git(&["show", ":f.txt"], None), "a\nc\nd\ne");
+        git(&["reset", "-q"], None);
+        // discard only d → D in the file
+        let diff = git(&["diff"], None);
+        let hunk = at(&diff, diff.split('\n').find(|l| l.starts_with("@@")).unwrap());
+        let chosen = [at(&diff, "-d"), at(&diff, "+D")].into_iter().collect();
+        let patch = lines_patch(&diff, hunk, &chosen, true).unwrap();
+        git(&["apply", "-R", "--recount", "-"], Some(&patch));
+        assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), "a\nB\nc\nd\ne\n");
+        // nothing chosen in the hunk: no patch
+        assert!(lines_patch(&diff, hunk, &Default::default(), false).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     use super::*;
 
     /// Ctrl+F in a diff: the bar opens, a word typed counts its lines (« 1/2 »), Enter goes to the
