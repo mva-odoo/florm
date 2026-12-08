@@ -1085,3 +1085,9 @@ preferences (Pull requests, Claude). Off, their views, commands, menus, icons,
 shortcuts and buttons go away (✨ of Git, AI review, ✳ column of the
 margin, linked PRs in the Git view…), and `gh` is no longer called. The same switch brings them
 back, without restarting.
+
+**If Florm freezes now and then**: every frame over 150 ms is written to `slow-frames.log`, in the
+data folder (`~/.local/share/florm`, `%LOCALAPPDATA%\florm` on Windows), with the time, the view
+shown and the part of Florm that took the time. Send this file with your report. To see it all
+live, start Florm with `FLORM_PROFILE=1`: a corner of the window shows the time of each frame and
+what redrew it.

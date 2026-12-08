@@ -1,6 +1,8 @@
 //! Frame profiler, on with `FLORM_PROFILE=1`: in a corner, the frames per second, the time of a
 //! frame (average, worst), the parts of the window that cost the most, and what asks egui to
-//! redraw when nothing happens (a timer, a spinner…). Off, it costs one branch per frame.
+//! redraw when nothing happens (a timer, a spinner…). Off, the parts are still timed (a few clock
+//! reads per frame): a frame over `SLOW` is written to `slow-frames.log`, to find the freezes that
+//! come once in a while.
 
 use eframe::egui;
 use std::collections::{HashMap, VecDeque};
@@ -19,6 +21,9 @@ pub(crate) fn startup_mark(name: &'static str) {
         v.push((name, Instant::now()));
     }
 }
+
+/// A frame this long is a freeze: written to the log.
+const SLOW: Duration = Duration::from_millis(150);
 
 /// How far back the numbers go.
 const WINDOW: Duration = Duration::from_secs(2);
@@ -53,8 +58,8 @@ impl Profiler {
 
     /// A frame starts (after the pacing sleep: only the work is counted).
     pub(super) fn begin(&mut self) {
-        if self.on {
-            if !self.startup_done {
+        {
+            if self.on && !self.startup_done {
                 startup_mark("attente de la 1re image");
             }
             let now = Instant::now();
@@ -66,7 +71,7 @@ impl Profiler {
 
     /// The part `name` of the frame ends here.
     pub(super) fn mark(&mut self, name: &'static str) {
-        if let Some(t) = self.part.filter(|_| self.on) {
+        if let Some(t) = self.part {
             let now = Instant::now();
             self.parts.push((name, now - t));
             self.part = Some(now);
@@ -74,9 +79,15 @@ impl Profiler {
     }
 
     /// The frame ends: kept, and the numbers drawn.
-    pub(super) fn end(&mut self, ctx: &egui::Context) {
-        let Some(start) = self.start.take().filter(|_| self.on) else { return };
+    pub(super) fn end(&mut self, ctx: &egui::Context, shown: impl FnOnce() -> String) {
+        let Some(start) = self.start.take() else { return };
         let now = Instant::now();
+        if now - start >= SLOW {
+            log_slow(now - start, &shown(), &self.parts);
+        }
+        if !self.on {
+            return;
+        }
         if !self.startup_done {
             self.startup_done = true;
             startup_mark("1re image (update)");
@@ -141,6 +152,30 @@ impl Profiler {
     }
 }
 
+/// A slow frame, one line in `slow-frames.log` of the data folder (kept under 200 KB).
+fn log_slow(took: Duration, shown: &str, parts: &[(&'static str, Duration)]) {
+    use std::io::Write;
+    let ms = |d: Duration| d.as_secs_f32() * 1000.0;
+    let dir = crate::config::data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("slow-frames.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 200_000) {
+        let _ = std::fs::rename(&path, path.with_extension("log.old"));
+    }
+    let since = PROCESS_START.get().map_or(0.0, |t| t.elapsed().as_secs_f32());
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let day = secs % 86_400;
+    let clock = format!("{:02}:{:02}:{:02} UTC", day / 3600, day / 60 % 60, day % 60);
+    let mut line = format!("{clock} (+{since:.0} s) {shown}, image {:.0} ms :", ms(took));
+    for (k, d) in parts.iter().filter(|(_, d)| *d >= Duration::from_millis(5)) {
+        line.push_str(&format!(" {k} {:.0} ms,", ms(*d)));
+    }
+    eprintln!("[florm lent] {line}");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(f, "{}", line.trim_end_matches(','));
+    }
+}
+
 /// The steps of the startup: how long each took, and the total since the process started.
 fn startup_summary() -> String {
     let steps = STARTUP.lock().map(|v| v.clone()).unwrap_or_default();
@@ -172,4 +207,24 @@ fn paint(ctx: &egui::Context, text: String) {
 /// `src/app/panels.rs` from the path the compiler gave.
 fn short(file: &str) -> &str {
     file.find("src/").map_or(file, |i| &file[i..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A slow frame leaves a line saying what was shown and which parts took the time.
+    #[test]
+    fn a_slow_frame_is_logged_with_its_parts() {
+        let _lock = crate::config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("florm_slow_{}", std::process::id()));
+        std::env::set_var("FLORM_CONFIG", &dir);
+        let parts = [("jobs", Duration::from_millis(2)), ("centre", Duration::from_millis(180))];
+        log_slow(Duration::from_millis(182), "Git", &parts);
+        let text = std::fs::read_to_string(dir.join("data/slow-frames.log")).unwrap();
+        std::env::remove_var("FLORM_CONFIG");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(text.contains("Git, image 182 ms : centre 180 ms"), "{text}");
+        assert!(!text.contains("jobs"), "the small parts are left out: {text}");
+    }
 }

@@ -1856,6 +1856,7 @@ impl eframe::App for App {
         self.lsp_frame(ctx);
         self.debug_frame(ctx);
         self.ext_frame(ctx);
+        self.prof.mark("lsp, dap, ext.");
         self.update_hover(ctx);
         self.completion_keys(ctx);
         self.ai_complete_keys(ctx);
@@ -1864,13 +1865,15 @@ impl eframe::App for App {
         self.vim_keys(ctx);
         self.handle_keys(ctx);
         self.editor_input(ctx);
+        self.prof.mark("clavier");
         self.auto_save(ctx);
         self.ai_complete_frame(ctx);
         self.update_blame(ctx);
         self.update_live_lint(ctx);
         self.update_find_live();
+        self.prof.mark("analyse");
         self.periodic(ctx);
-        self.prof.mark("entrées");
+        self.prof.mark("périodique");
 
         // Order matters: the sidebar takes the full height, the bottom panels and the
         // tab strip only span the editor area.
@@ -1969,7 +1972,8 @@ impl eframe::App for App {
             self.resize_edges(ctx);
         }
         self.prof.mark("fin");
-        self.prof.end(ctx);
+        let shown = || self.docs.get(self.active).map_or(String::new(), |d| format!("{:?}", d.view));
+        self.prof.end(ctx, shown);
     }
 }
 

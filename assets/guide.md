@@ -1131,3 +1131,9 @@ sans redémarrer. **À l'installation, les deux sont désactivés** : leur secti
 leur faut (`gh` ; `claude`), coché ✔ si c'est installé, sinon avec les commandes
 d'installation pour ton système (« Dans le terminal », « Copier ») et
 « Vérifier à nouveau ».
+
+**Si Florm se fige par moments** : chaque image de plus de 150 ms est notée dans
+`slow-frames.log`, dans le dossier de données (`~/.local/share/florm`, `%LOCALAPPDATA%\florm` sous
+Windows), avec l'heure, la vue affichée et la partie de Florm qui a pris le temps. Envoie ce fichier
+avec ton signalement. Pour tout voir en direct, lance Florm avec `FLORM_PROFILE=1` : un coin de la
+fenêtre affiche le temps de chaque image et ce qui l'a redessinée.
