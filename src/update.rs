@@ -53,7 +53,12 @@ pub fn current() -> &'static str {
 
 /// The newest release if it is newer than this Florm, else `None`.
 pub fn check() -> Result<Option<Update>, String> {
-    let mut releases: Vec<Release> = serde_json::from_slice(&ask(RELEASES)?).map_err(|e| tf!("Réponse de GitHub illisible : {e}", "Unreadable answer from GitHub: {e}"))?;
+    let mut releases: Vec<Release> = match ask(RELEASES) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| tf!("Réponse de GitHub illisible : {e}", "Unreadable answer from GitHub: {e}"))?,
+        // GitHub's API answers 60 times an hour per address without an account, shared by every
+        // machine behind it (an office): its public pages have no such limit
+        Err(e) => vec![from_pages().map_err(|e2| format!("{e} ; {e2}"))?],
+    };
     // not there (no release yet, GitHub busy): the list alone
     if let Some(latest) = ask(LATEST).ok().and_then(|b| serde_json::from_slice::<Release>(&b).ok()) {
         releases.push(latest);
@@ -63,6 +68,51 @@ pub fn check() -> Result<Option<Update>, String> {
         u.news = news(current(), &u.version);
     }
     Ok(u)
+}
+
+const PAGES: &str = "https://github.com/mva-odoo/florm/releases";
+
+/// The newest release read from GitHub's public pages, not its API: its tag from where
+/// /releases/latest leads, its files from the list the release page loads.
+fn from_pages() -> Result<Release, String> {
+    let err = |o: &std::process::Output| tf!("Recherche de mise à jour impossible : {}", "Cannot check for an update: {}", String::from_utf8_lossy(&o.stderr).trim());
+    let out = crate::os::command("curl")
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "20", "-o", if cfg!(windows) { "NUL" } else { "/dev/null" }, "-w", "%{url_effective}"])
+        .arg(format!("{PAGES}/latest"))
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(err(&out));
+    }
+    let url = String::from_utf8_lossy(&out.stdout).to_string();
+    let tag = url.rsplit_once("/tag/").map(|(_, t)| t.trim().to_string()).filter(|t| !t.is_empty() && !t.contains(['/', '?', '#'])).ok_or_else(|| tf!("Pas de version trouvée à {url}", "No version found at {url}"))?;
+    let out = crate::os::command("curl")
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "20"])
+        .arg(format!("{PAGES}/expanded_assets/{tag}"))
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(err(&out));
+    }
+    Ok(release_of_page(&tag, &String::from_utf8_lossy(&out.stdout)))
+}
+
+/// The release `tag` with the files linked in its page of files (`href="/…/releases/download/TAG/NAME"`).
+fn release_of_page(tag: &str, html: &str) -> Release {
+    let mark = format!("/releases/download/{tag}/");
+    let mut assets: Vec<Asset> = Vec::new();
+    for part in html.split("href=\"").skip(1) {
+        let href = part.split('"').next().unwrap_or("");
+        let Some((_, name)) = href.split_once(&mark) else { continue };
+        if name.is_empty() || name.contains('/') || assets.iter().any(|a| a.name == name) {
+            continue;
+        }
+        let url = if href.starts_with("https://") { href.to_string() } else { format!("https://github.com{href}") };
+        assets.push(Asset { name: name.to_string(), browser_download_url: url });
+    }
+    Release { tag_name: tag.to_string(), html_url: format!("{PAGES}/tag/{tag}"), draft: false, assets }
 }
 
 /// The answer of GitHub's API at `url`.
@@ -450,5 +500,21 @@ mod tests {
         assert_eq!(linux_kind("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n"), ".rpm");
         assert_eq!(linux_kind("ID=fedora\n"), ".rpm");
         assert_eq!(linux_kind("ID=nixos\n"), "-linux-x86_64");
+    }
+
+    /// When the API refuses, the files of the release are read from its public page.
+    #[test]
+    fn the_files_are_read_from_the_release_page() {
+        let html = r#"<li><a href="/mva-odoo/florm/releases/download/v1.132.1/florm_1.132.1_amd64.deb" rel="nofollow">x</a>
+<a href="/mva-odoo/florm/releases/download/v1.132.1/SHA256SUMS" rel="nofollow">y</a>
+<a href="/mva-odoo/florm/archive/refs/tags/v1.132.1.zip">z</a>
+<a href="/mva-odoo/florm/releases/download/v1.132.1/florm_1.132.1_amd64.deb">again</a></li>"#;
+        let r = release_of_page("v1.132.1", html);
+        let names: Vec<&str> = r.assets.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["florm_1.132.1_amd64.deb", "SHA256SUMS"]);
+        assert_eq!(r.assets[0].browser_download_url, "https://github.com/mva-odoo/florm/releases/download/v1.132.1/florm_1.132.1_amd64.deb");
+        let u = newest(vec![r], "1.131.0", ".deb").unwrap();
+        assert_eq!(u.version, "1.132.1");
+        assert_eq!(u.page, "https://github.com/mva-odoo/florm/releases/tag/v1.132.1");
     }
 }
