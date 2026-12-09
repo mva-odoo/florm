@@ -448,7 +448,7 @@ Changes apply on save. The theme chosen through “View → Theme…”, the min
 
 ```toml
 language = "fr"
-font_size = 14.0
+font_size = 15.0
 tab_size = 4
 translate_tabs_to_spaces = true
 theme = "Florm One Dark"

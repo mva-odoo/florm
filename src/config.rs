@@ -291,7 +291,7 @@ impl Default for Settings {
         Settings {
             // the system's (`i18n::from_code`); the tests read the French texts
             language: if cfg!(test) { "fr".into() } else { String::new() },
-            font_size: 14.0,
+            font_size: 15.0,
             tab_size: 4,
             translate_tabs_to_spaces: true,
             theme: "Florm".into(),
@@ -391,7 +391,7 @@ impl Default for Settings {
 const DEFAULT_SETTINGS: &str = r#"# Préférences de Florm (enregistrer ce fichier les applique immédiatement)
 # langue de l'interface : "fr" (français), "en" (English) ; vide = celle du système
 language = ""
-font_size = 14.0
+font_size = 15.0
 tab_size = 4
 translate_tabs_to_spaces = true
 # Thèmes intégrés : Florm, Florm Light, Florm Minimal (Light), et « Florm » + Monokai, One Dark, Dracula, GitHub Light,

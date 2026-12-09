@@ -501,10 +501,10 @@ impl Highlighting {
         // editor's background, lines in its border color
         let s = self.surfaces();
         let _ = shade;
-        // dark letters on a light background drawn fuller, as Zed and the system do: egui's
+        // dark letters on a light background drawn much fuller (close to Zed), egui's
         // default (the coverage as is) left them thin and grey; light on dark keeps its own
         if light {
-            v.text_options.color_transfer_function = egui::epaint::FontColorTransferFunction::Gamma(0.7);
+            v.text_options.color_transfer_function = egui::epaint::FontColorTransferFunction::Gamma(0.5);
         }
         v.panel_fill = s.surface;
         v.window_fill = s.surface;
