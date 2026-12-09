@@ -42,6 +42,47 @@ pub(super) struct Profiler {
     logged: Option<Instant>,
     /// The startup times were written (after the first frame).
     startup_done: bool,
+    /// The thread's scheduler numbers at the start of the frame (Linux).
+    sched: Option<Sched>,
+}
+
+/// Where the time of the UI thread went, from the kernel (Linux): on a processor, waiting for one
+/// (other programs had them), and its page faults read from disk. Wall time minus both is time
+/// blocked (a lock, the disk, the graphics driver).
+#[derive(Clone, Copy)]
+struct Sched {
+    run_ns: u64,
+    wait_ns: u64,
+    majflt: u64,
+}
+
+fn sched() -> Option<Sched> {
+    #[cfg(target_os = "linux")]
+    {
+        let s = std::fs::read_to_string("/proc/thread-self/schedstat").ok()?;
+        let mut it = s.split_whitespace().map(|x| x.parse::<u64>().unwrap_or(0));
+        let (run_ns, wait_ns) = (it.next()?, it.next()?);
+        let st = std::fs::read_to_string("/proc/thread-self/stat").ok()?;
+        // fields after the ")" of the name: state is field 3, majflt field 12
+        let majflt = st.rsplit_once(')')?.1.split_whitespace().nth(9)?.parse().ok()?;
+        Some(Sched { run_ns, wait_ns, majflt })
+    }
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
+/// "calcul 12 ms, attente du processeur 300 ms, bloqué 40 ms, 3 lectures disque" for a frame.
+fn sched_text(a: Sched, b: Sched, took: Duration) -> String {
+    let ms = |ns: u64| ns as f64 / 1e6;
+    let (run, wait) = (ms(b.run_ns.saturating_sub(a.run_ns)), ms(b.wait_ns.saturating_sub(a.wait_ns)));
+    let blocked = (took.as_secs_f64() * 1000.0 - run - wait).max(0.0);
+    let mut t = format!(" [calcul {run:.0} ms, attente du processeur {wait:.0} ms, bloqué {blocked:.0} ms");
+    let faults = b.majflt.saturating_sub(a.majflt);
+    if faults > 0 {
+        t.push_str(&format!(", {faults} lectures de mémoire sur disque"));
+    }
+    t.push(']');
+    t
 }
 
 struct Frame {
@@ -66,6 +107,7 @@ impl Profiler {
             self.start = Some(now);
             self.part = Some(now);
             self.parts.clear();
+            self.sched = sched();
         }
     }
 
@@ -83,7 +125,8 @@ impl Profiler {
         let Some(start) = self.start.take() else { return };
         let now = Instant::now();
         if now - start >= SLOW {
-            log_slow(now - start, &shown(), &self.parts);
+            let why = self.sched.zip(sched()).map(|(a, b)| sched_text(a, b, now - start)).unwrap_or_default();
+            log_slow(now - start, &format!("{}{why}", shown()), &self.parts);
         }
         if !self.on {
             return;
@@ -226,5 +269,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(text.contains("Git, image 182 ms : centre 180 ms"), "{text}");
         assert!(!text.contains("jobs"), "the small parts are left out: {text}");
+    }
+
+    /// A slow frame says whether the time went to Florm's work, to waiting for a processor, or
+    /// to being blocked.
+    #[test]
+    fn a_slow_frame_says_where_the_time_went() {
+        let a = Sched { run_ns: 0, wait_ns: 0, majflt: 0 };
+        let b = Sched { run_ns: 20_000_000, wait_ns: 300_000_000, majflt: 2 };
+        let t = sched_text(a, b, Duration::from_millis(360));
+        assert_eq!(t, " [calcul 20 ms, attente du processeur 300 ms, bloqué 40 ms, 2 lectures de mémoire sur disque]");
+        #[cfg(target_os = "linux")]
+        assert!(sched().is_some(), "the kernel numbers are read");
     }
 }
