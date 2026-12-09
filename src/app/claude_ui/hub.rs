@@ -432,8 +432,25 @@ impl App {
                     Some(_) => more.push(t!("dans son onglet", "in its tab").into()),
                     None => more.push(t!("dans le panneau du bas", "in the bottom panel").into()),
                 }
+                // at the right: how long it works, else its project and the files to commit; × on hover
+                let (right, right_col) = match r.state {
+                    ConvState::Waiting => (t!("à toi", "for you").to_string(), accent),
+                    ConvState::Done => (t!("fini", "done").to_string(), weak),
+                    ConvState::Working => (r.since.map(short_duration).unwrap_or_default(), weak),
+                    ConvState::Idle if r.asleep => (t!("en pause", "paused").to_string(), weak),
+                    ConvState::Idle if many_projects => (r.project.clone(), weak),
+                    ConvState::Idle => (String::new(), weak),
+                };
+                // the title on up to two lines: the list has room in height, not in width
+                let font = egui::FontId::proportional(14.0);
+                let right_room = ui.fonts_mut(|f| f.layout_no_wrap(right.clone(), egui::FontId::proportional(12.0), right_col).size().x + 12.0).max(24.0);
+                let room = (ui.available_width() - TEXT_X - 10.0 - right_room).max(20.0);
+                let mut job = egui::text::LayoutJob::single_section(r.title.clone(), egui::TextFormat::simple(font.clone(), name_col));
+                job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
+                let title = ui.fonts_mut(|f| f.layout_job(job));
+                let row_h = ROW_H.max(title.size().y + 10.0);
                 let bg = ui.painter().add(egui::Shape::Noop);
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), Sense::click());
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), Sense::click());
                 let p = ui.painter().with_clip_rect(rect);
                 let cy = rect.center().y;
                 // the pointer anywhere on the row, × included (× under the pointer kept it shown)
@@ -452,23 +469,10 @@ impl App {
                     }
                     ConvState::Idle => {}
                 }
-                // at the right: how long it works, else its project and the files to commit; × on hover
-                let (right, right_col) = match r.state {
-                    ConvState::Waiting => (t!("à toi", "for you").to_string(), accent),
-                    ConvState::Done => (t!("fini", "done").to_string(), weak),
-                    ConvState::Working => (r.since.map(short_duration).unwrap_or_default(), weak),
-                    ConvState::Idle if r.asleep => (t!("en pause", "paused").to_string(), weak),
-                    ConvState::Idle if many_projects => (r.project.clone(), weak),
-                    ConvState::Idle => (String::new(), weak),
-                };
-                let right_w = if close_zone || right.is_empty() {
-                    0.0
-                } else {
-                    p.text(egui::pos2(rect.right() - 10.0, cy), Align2::RIGHT_CENTER, &right, egui::FontId::proportional(12.0), right_col).width() + 12.0
-                };
+                if !close_zone && !right.is_empty() {
+                    p.text(egui::pos2(rect.right() - 10.0, cy), Align2::RIGHT_CENTER, &right, egui::FontId::proportional(12.0), right_col);
+                }
                 let x = rect.left() + TEXT_X;
-                let font = egui::FontId::proportional(14.0);
-                let room = (rect.right() - 10.0 - x - if close_zone { 24.0 } else { right_w }).max(20.0);
                 // ✏ Renommer: its name edited in place of its title (Enter keeps it, Échap leaves it)
                 let rename_id = egui::Id::unique("claude_rename");
                 if ui.data(|d| d.get_temp::<u64>(rename_id)) == Some(r.id) {
@@ -492,10 +496,7 @@ impl App {
                         ui.data_mut(|d| d.insert_temp(buf_id, text));
                     }
                 } else {
-                    let mut job = egui::text::LayoutJob::simple_singleline(r.title.clone(), font, name_col);
-                    job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-                    let g = p.layout_job(job);
-                    p.galley(egui::pos2(x, cy - g.size().y / 2.0), g, name_col);
+                    p.galley(egui::pos2(x, cy - title.size().y / 2.0), title, name_col);
                 }
                 // × on the hovered row: close it
                 let mut on_close = false;
