@@ -238,7 +238,7 @@ impl Jobs {
     pub fn spawn(&self, f: impl FnOnce() -> JobResult + Send + 'static) {
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
-        std::thread::spawn(move || {
+        crate::os::spawn_named("jobs", move || {
             let _ = tx.send(f());
             ctx.request_repaint();
         });

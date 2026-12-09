@@ -400,7 +400,7 @@ impl Client {
         let mut stdin = child.stdin.take().ok_or("stdin")?;
         let stdout = child.stdout.take().ok_or("stdout")?;
         let (out, out_rx) = channel::<Out>();
-        std::thread::spawn(move || {
+        crate::os::spawn_named("lsp-read", move || {
             for msg in out_rx {
                 let msg = match msg {
                     Out::Ready(s) => s,
@@ -414,7 +414,7 @@ impl Client {
         });
         let reply = out.clone();
         let name = spec.name.clone();
-        std::thread::spawn(move || {
+        crate::os::spawn_named("lsp-err", move || {
             let mut r = BufReader::new(stdout);
             loop {
                 let Some(msg) = read_message(&mut r) else { break };

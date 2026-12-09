@@ -87,7 +87,7 @@ impl Grammar {
 /// The highlight queries compiled ahead, on a thread (at startup): the first file of a language
 /// is colored without waiting for its query.
 pub fn warm_up() {
-    std::thread::spawn(|| {
+    crate::os::spawn_named("tree-sitter", || {
         for g in grammars() {
             let _ = g.compiled();
         }
@@ -301,7 +301,7 @@ impl SyntaxTree {
             let (tx, rx) = std::sync::mpsc::channel();
             self.pending.clear();
             self.first = Some(rx);
-            std::thread::spawn(move || {
+            crate::os::spawn_named("tree-sitter", move || {
                 let tree = parser.parse_with_options(&mut |byte: usize, _: Point| read_rope(&text, byte), None, None);
                 let _ = tx.send((parser, tree));
             });

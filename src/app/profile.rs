@@ -119,13 +119,55 @@ mod waits {
         on: Mutex<(bool, Option<String>)>,
         wake: Condvar,
         counts: Mutex<HashMap<String, u32>>,
+        /// The processor time of each thread of Florm at the start of the frame (read here, off
+        /// the UI thread): the threads that worked while the UI thread was blocked.
+        threads: Mutex<HashMap<String, (String, u64)>>,
+    }
+
+    /// Each thread of Florm: its id, its name and its processor time (ns).
+    fn threads() -> HashMap<String, (String, u64)> {
+        let mut m = HashMap::new();
+        for e in std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten() {
+            let d = e.path();
+            let run = std::fs::read_to_string(d.join("schedstat")).ok().and_then(|s| s.split_whitespace().next()?.parse().ok());
+            let name = std::fs::read_to_string(d.join("comm")).unwrap_or_default().trim().to_string();
+            if let Some(run) = run {
+                m.insert(e.file_name().to_string_lossy().into_owned(), (name, run));
+            }
+        }
+        m
+    }
+
+    /// The threads that worked the most since `begin` (the UI thread aside): « jobs 120 ms, … ».
+    pub(super) fn busy_threads() -> String {
+        let s = shared();
+        let before = std::mem::take(&mut *s.threads.lock().unwrap());
+        if before.is_empty() {
+            return String::new();
+        }
+        let ui = std::fs::read_link("/proc/thread-self").ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
+        let mut by_name: HashMap<String, (u64, u32)> = HashMap::new();
+        for (tid, (name, run)) in threads() {
+            if Some(&tid) == ui.as_ref() {
+                continue;
+            }
+            let was = before.get(&tid).map_or(0, |b| b.1);
+            let e = by_name.entry(name).or_default();
+            e.0 += run.saturating_sub(was);
+            e.1 += 1;
+        }
+        let mut v: Vec<_> = by_name.into_iter().filter(|(_, (ns, _))| *ns >= 5_000_000).collect();
+        v.sort_by(|a, b| b.1.0.cmp(&a.1.0));
+        let n = before.len();
+        let list: Vec<String> = v.iter().take(5).map(|(k, (ns, c))| if *c > 1 { format!("{k} ×{c} {} ms", ns / 1_000_000) } else { format!("{k} {} ms", ns / 1_000_000) }).collect();
+        format!("{n} fils ; ont travaillé : {}", if list.is_empty() { "aucun".to_string() } else { list.join(", ") })
     }
 
     fn shared() -> &'static Shared {
         static S: OnceLock<Shared> = OnceLock::new();
         S.get_or_init(|| {
             std::thread::Builder::new().name("florm-waits".into()).spawn(sample).ok();
-            Shared { on: Mutex::new((false, None)), wake: Condvar::new(), counts: Mutex::new(HashMap::new()) }
+            Shared { on: Mutex::new((false, None)), wake: Condvar::new(), counts: Mutex::new(HashMap::new()), threads: Mutex::new(HashMap::new()) }
         })
     }
 
@@ -140,6 +182,12 @@ mod waits {
                 on.1.clone()
             };
             let Some(task) = task else { continue };
+            {
+                let mut t = s.threads.lock().unwrap();
+                if t.is_empty() {
+                    *t = threads();
+                }
+            }
             let wchan = std::fs::read_to_string(format!("{task}/wchan")).unwrap_or_default();
             let call = std::fs::read_to_string(format!("{task}/syscall")).unwrap_or_default();
             let call = call.split_whitespace().next().unwrap_or("").to_string();
@@ -157,6 +205,7 @@ mod waits {
         let s = shared();
         let task = std::fs::read_link("/proc/thread-self").ok().map(|p| format!("/proc/{}", p.display()));
         s.counts.lock().unwrap().clear();
+        s.threads.lock().unwrap().clear();
         *s.on.lock().unwrap() = (true, task);
         s.wake.notify_one();
     }
@@ -242,6 +291,13 @@ impl Profiler {
             let mut why = self.sched.zip(sched()).map(|(a, b)| sched_text(a, b, now - start)).unwrap_or_default();
             if !waited.is_empty() {
                 why.push_str(&format!(" [attend : {waited}]"));
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let busy = waits::busy_threads();
+                if !busy.is_empty() {
+                    why.push_str(&format!(" [{busy}]"));
+                }
             }
             log_slow(now - start, &format!("{}{why}", shown()), &self.parts);
         }

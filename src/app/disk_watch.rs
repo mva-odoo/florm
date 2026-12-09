@@ -42,7 +42,7 @@ impl App {
         if !self.watch.started {
             self.watch.started = true;
             let (input, send) = (Arc::downgrade(&self.watch.input), self.jobs.sender());
-            std::thread::spawn(move || run(input, send));
+            crate::os::spawn_named("disk-watch", move || run(input, send));
         }
     }
 }

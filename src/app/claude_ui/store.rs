@@ -110,7 +110,7 @@ fn write_later(w: Write) {
     static WRITER: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Write>>> = std::sync::OnceLock::new();
     let tx = WRITER.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Write>();
-        std::thread::spawn(move || {
+        crate::os::spawn_named("claude-store", move || {
             for w in rx {
                 let r = match w {
                     Write::Conv(c) => write_json(&conv_path(c.key), &*c),

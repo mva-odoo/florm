@@ -461,7 +461,7 @@ pub fn dict(repaint: impl Fn() + Send + 'static) -> Option<Arc<Dict>> {
         Loaded::Loading | Loaded::Failed(_) => None,
         Loaded::No => {
             *s = Loaded::Loading;
-            std::thread::spawn(move || {
+            crate::os::spawn_named("spell", move || {
                 let r = load();
                 if let Ok(mut s) = state().lock() {
                     *s = match r {

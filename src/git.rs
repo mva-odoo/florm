@@ -160,7 +160,7 @@ pub fn run_with(dir: &Path, args: &[&str], env: &[(&str, &str)], input: Option<&
         .map_err(|e| tf!("git introuvable : {e}", "git not found: {e}"))?;
     if let (Some(mut stdin), Some(text)) = (child.stdin.take(), input) {
         let text = text.to_string();
-        std::thread::spawn(move || {
+        crate::os::spawn_named("git", move || {
             let _ = stdin.write_all(text.as_bytes());
         });
     }
@@ -675,7 +675,7 @@ pub fn blame_line(file: &Path, line: usize, contents: &str) -> Result<Blame, Str
         .map_err(|e| e.to_string())?;
     if let Some(mut stdin) = child.stdin.take() {
         let contents = contents.to_string();
-        std::thread::spawn(move || {
+        crate::os::spawn_named("git", move || {
             let _ = stdin.write_all(contents.as_bytes());
         });
     }
@@ -720,7 +720,7 @@ pub fn blame_file(file: &Path, contents: Option<&str>) -> Result<Vec<Blame>, Str
         .map_err(|e| e.to_string())?;
     if let (Some(mut stdin), Some(contents)) = (child.stdin.take(), contents) {
         let contents = contents.to_string();
-        std::thread::spawn(move || {
+        crate::os::spawn_named("git", move || {
             let _ = stdin.write_all(contents.as_bytes());
         });
     }

@@ -462,7 +462,7 @@ fn run_with(mut cmd: std::process::Command, dir: &Path, args: &[&str], input: St
         .spawn()
         .map_err(|_| not_installed())?;
     if let Some(mut stdin) = child.stdin.take() {
-        std::thread::spawn(move || {
+        crate::os::spawn_named("claude", move || {
             let _ = stdin.write_all(input.as_bytes());
         });
     }

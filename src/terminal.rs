@@ -62,7 +62,7 @@ fn replies(out: &[u8], cursor: impl Fn() -> (u16, u16)) -> Vec<u8> {
 fn lower_priority(pid: Option<u32>) {
     #[cfg(unix)]
     if let Some(pid) = pid {
-        std::thread::spawn(move || {
+        crate::os::spawn_named("term", move || {
             let _ = std::process::Command::new("renice")
                 .args(["-n", "10", "-p", &pid.to_string()])
                 .stdin(std::process::Stdio::null())
@@ -432,7 +432,7 @@ impl Session {
         let typeahead: Typeahead = Arc::new(Mutex::new(Some(Vec::new())));
         let capture = capture.then(|| Arc::new(Mutex::new(Vec::new())));
         let (p, ex, ctx, w, cap, ta, dr) = (parser.clone(), exited.clone(), ctx.clone(), writer.clone(), capture.clone(), typeahead.clone(), drawn.clone());
-        std::thread::spawn(move || {
+        crate::os::spawn_named("term-read", move || {
             let mut buf = [0u8; 16384];
             loop {
                 match reader.read(&mut buf) {
@@ -772,7 +772,12 @@ impl Terminal {
 
     /// Ends session `id` (its tab was closed).
     pub fn close(&mut self, id: u64) {
-        self.sessions.retain(|s| s.id != id);
+        // ended off the UI thread: killing the shell and closing its pty could take a while
+        let (gone, kept): (Vec<Session>, Vec<Session>) = std::mem::take(&mut self.sessions).into_iter().partition(|s| s.id == id);
+        self.sessions = kept;
+        if !gone.is_empty() {
+            crate::os::spawn_named("term-close", move || drop(gone));
+        }
         self.fix_active();
     }
 

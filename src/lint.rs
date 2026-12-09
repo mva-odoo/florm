@@ -648,7 +648,7 @@ pub fn ruff_rewrite(path: &Path, text: &str, root: Option<&Path>, what: Rewrite,
         .map_err(|e| format!("ruff : {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         let input = text.to_string();
-        std::thread::spawn(move || {
+        crate::os::spawn_named("lint", move || {
             let _ = stdin.write_all(input.as_bytes());
         });
     }
@@ -700,7 +700,7 @@ fn run_with_stdin(runner: &Runner, args: &[String], input: &str, cwd: &Path) -> 
     let mut child = c.spawn().ok()?;
     if let Some(mut stdin) = child.stdin.take() {
         let input = input.to_string();
-        std::thread::spawn(move || {
+        crate::os::spawn_named("lint", move || {
             let _ = stdin.write_all(input.as_bytes());
         });
     }

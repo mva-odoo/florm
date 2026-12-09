@@ -251,7 +251,7 @@ impl Highlighting {
         }
         let done = Done(self.warm.clone(), syntax.to_string(), ctx.clone());
         let (ss, rope) = (self.ss.clone(), rope.clone());
-        std::thread::spawn(move || {
+        crate::os::spawn_named("highlight", move || {
             let syn = ss.find_syntax_by_name(&done.1).unwrap_or_else(|| ss.find_syntax_plain_text());
             warm_lines(&ss, syn, &rope);
             drop(done);
@@ -267,7 +267,7 @@ impl Highlighting {
             return;
         }
         let (ss, rope, syntax) = (self.ss.clone(), rope.clone(), syntax.to_string());
-        std::thread::spawn(move || {
+        crate::os::spawn_named("highlight", move || {
             if let Some(syn) = ss.find_syntax_by_name(&syntax) {
                 warm_lines(&ss, syn, &rope);
             }

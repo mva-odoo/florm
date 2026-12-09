@@ -778,3 +778,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 }
+
+/// A thread with a name (`/proc/…/task/*/comm` on Linux, shown in the log of slow frames and in
+/// debuggers): « jobs », « term-read »… Panics as `std::thread::spawn` when it cannot start.
+pub fn spawn_named<F, T>(name: &str, f: F) -> std::thread::JoinHandle<T>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    std::thread::Builder::new().name(name.to_string()).spawn(f).expect("failed to spawn thread")
+}
