@@ -425,13 +425,14 @@ impl Highlighting {
         };
         Surfaces {
             editor: c.bg,
-            // calm: on a light theme the columns on the editor's white, the bars a breath darker,
-            // thin lines between them; the selection a faint tint of the accent
-            surface: step(5, 0),
-            bar: step(12, 8),
-            border: step(24, 25),
-            border_variant: step(12, 14),
-            hover: step(12, 10),
+            // as Zed's One Light: the editor stays white, the tree and the panels a grey apart
+            // (the work area stands out), the bars a step darker; the selection a faint tint of
+            // the accent
+            surface: step(5, 13),
+            bar: step(12, 20),
+            border: step(24, 32),
+            border_variant: step(12, 22),
+            hover: step(12, 24),
             selected: mix(c.bg, c.accent, if light { 0.11 } else { 0.24 }),
             focused: mix(c.accent, c.bg, if light { 0.15 } else { 0.35 }),
         }
@@ -500,6 +501,11 @@ impl Highlighting {
         // editor's background, lines in its border color
         let s = self.surfaces();
         let _ = shade;
+        // dark letters on a light background drawn fuller, as Zed and the system do: egui's
+        // default (the coverage as is) left them thin and grey; light on dark keeps its own
+        if light {
+            v.text_options.color_transfer_function = egui::epaint::FontColorTransferFunction::Gamma(0.7);
+        }
         v.panel_fill = s.surface;
         v.window_fill = s.surface;
         v.extreme_bg_color = s.editor;
