@@ -214,6 +214,14 @@ pub fn par_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> 
     out.into_iter().map(|(_, r)| r).collect()
 }
 
+/// « file:line » of the code that asked for a job, in the 15 characters a Linux thread name has.
+fn job_name(at: &std::panic::Location) -> String {
+    let file = std::path::Path::new(at.file()).file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned());
+    let line = at.line().to_string();
+    let room = 15usize.saturating_sub(line.len() + 1);
+    format!("{}:{line}", file.chars().take(room).collect::<String>())
+}
+
 pub struct Jobs {
     tx: Sender<JobResult>,
     pub rx: Receiver<JobResult>,
@@ -235,10 +243,13 @@ impl Jobs {
         }
     }
 
+    /// Runs `f` on a thread named after where it was asked (« panels:385 »): the log of slow
+    /// frames tells which jobs worked while the UI thread was blocked.
+    #[track_caller]
     pub fn spawn(&self, f: impl FnOnce() -> JobResult + Send + 'static) {
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
-        crate::os::spawn_named("jobs", move || {
+        crate::os::spawn_named(&job_name(std::panic::Location::caller()), move || {
             let _ = tx.send(f());
             ctx.request_repaint();
         });

@@ -12,11 +12,15 @@ pub fn safe_dir() -> PathBuf {
 /// `Command::new` that does not open a console window on Windows (Florm is a GUI program:
 /// without this, every git or linter call would flash a black window).
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    #[allow(unused_mut)]
-    let mut c = Command::new(program);
     // what Florm downloaded (Node.js, Python, rust-analyzer…) is found by the programs it runs
     // and what the login shell's configuration sets (pyenv, nvm…): as in a terminal
-    if let Some(path) = crate::runtimes::path_env() {
+    let path = crate::runtimes::path_env();
+    #[allow(unused_mut)]
+    let mut c = match &path {
+        Some(p) => Command::new(resolve(program.as_ref(), p)),
+        None => Command::new(program),
+    };
+    if let Some(path) = path {
         c.env("PATH", path);
     }
     c.envs(crate::shell_env::missing());
@@ -27,6 +31,45 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
         c.creation_flags(CREATE_NO_WINDOW);
     }
     c
+}
+
+/// `program` found in `path` (« git » → « /usr/bin/git »), as is when it is a path or not found.
+/// On Unix, a Command given PATH and a bare name is started by fork + exec (std cannot let
+/// posix_spawn look in the PATH given): fork copies the tables of all of Florm's memory, and
+/// meanwhile the UI thread waits at each page it touches. The git status of 30 repositories
+/// froze the window for seconds. With a full path, std starts it with posix_spawn, without that copy.
+fn resolve(program: &std::ffi::OsStr, path: &std::ffi::OsStr) -> std::ffi::OsString {
+    #[cfg(unix)]
+    {
+        use std::collections::HashMap;
+        use std::ffi::OsString;
+        use std::sync::{Mutex, OnceLock};
+        if std::path::Path::new(program).components().count() != 1 {
+            return program.to_owned();
+        }
+        static FOUND: OnceLock<Mutex<HashMap<(OsString, OsString), Option<OsString>>>> = OnceLock::new();
+        let key = (program.to_owned(), path.to_owned());
+        let map = FOUND.get_or_init(Default::default);
+        if let Some(Some(p)) = map.lock().ok().and_then(|m| m.get(&key).cloned()) {
+            if std::path::Path::new(&p).is_file() {
+                return p;
+            }
+        }
+        use std::os::unix::fs::PermissionsExt;
+        let found = std::env::split_paths(path)
+            .map(|d| d.join(program))
+            .find(|f| std::fs::metadata(f).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+            .map(OsString::from);
+        if let Ok(mut m) = map.lock() {
+            m.insert(key, found.clone());
+        }
+        found.unwrap_or_else(|| program.to_owned())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        program.to_owned()
+    }
 }
 
 /// Where the window buttons (─ □ ✕) of Florm's title bar are drawn.
@@ -787,4 +830,18 @@ where
     T: Send + 'static,
 {
     std::thread::Builder::new().name(name.to_string()).spawn(f).expect("failed to spawn thread")
+}
+
+#[cfg(all(test, unix))]
+mod resolve_tests {
+    /// A program named alone is found in the PATH given (started without fork, see `resolve`);
+    /// a path, or a name found nowhere, stays as is.
+    #[test]
+    fn a_program_is_found_in_the_path() {
+        let path = std::ffi::OsString::from("/nonexistent:/usr/bin:/bin");
+        let sh = super::resolve("sh".as_ref(), &path);
+        assert!(std::path::Path::new(&sh).is_absolute() && std::path::Path::new(&sh).ends_with("sh"), "{sh:?}");
+        assert_eq!(super::resolve("./x".as_ref(), &path), "./x");
+        assert_eq!(super::resolve("florm-no-such-tool".as_ref(), &path), "florm-no-such-tool");
+    }
 }
