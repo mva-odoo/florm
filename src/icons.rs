@@ -331,8 +331,37 @@ fn icon_texture(ctx: &egui::Context, name: &'static str, px: u32) -> Option<egui
     tex
 }
 
+/// Line drawings (Lucide's, ISC license, on its grid of 24) for the kinds of files that are not a
+/// language: in the tree, round and thin as Zed's icons, where Material's are filled and square.
+/// The languages keep their logo.
+fn line_icon(name: &str) -> Option<&'static str> {
+    const FILE: &str = "<path d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/><path d='M14 2v4a2 2 0 0 0 2 2h4'/>";
+    Some(match name {
+        "document" | "readme" | "license" | "markdown" | "log" | "i18n" | "certificate" => {
+            concat!("<path d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/><path d='M14 2v4a2 2 0 0 0 2 2h4'/>", "<path d='M10 9H8'/><path d='M16 13H8'/><path d='M16 17H8'/>")
+        }
+        "json" | "toml" | "yaml" | "xml" => concat!(
+            "<path d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/><path d='M14 2v4a2 2 0 0 0 2 2h4'/>",
+            "<path d='M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1'/><path d='M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1'/>"
+        ),
+        "diff" => concat!("<path d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/><path d='M14 2v4a2 2 0 0 0 2 2h4'/>", "<path d='M9 10h6'/><path d='M12 13V7'/><path d='M9 17h6'/>"),
+        "lock" => "<rect width='18' height='11' x='3' y='11' rx='2'/><path d='M7 11V7a5 5 0 0 1 10 0v4'/>",
+        "git" => "<path d='M6 3v12'/><circle cx='18' cy='6' r='3'/><circle cx='6' cy='18' r='3'/><path d='M18 9a9 9 0 0 1-9 9'/>",
+        "settings" => "<path d='M20 7h-9'/><path d='M14 17H5'/><circle cx='17' cy='17' r='3'/><circle cx='7' cy='7' r='3'/>",
+        "image" | "svg" => "<rect width='18' height='18' x='3' y='3' rx='2'/><circle cx='9' cy='9' r='2'/><path d='m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21'/>",
+        "database" => "<ellipse cx='12' cy='5' rx='9' ry='3'/><path d='M3 5v14a9 3 0 0 0 18 0V5'/><path d='M3 12a9 3 0 0 0 18 0'/>",
+        "table" => "<rect width='18' height='18' x='3' y='3' rx='2'/><path d='M3 9h18'/><path d='M3 15h18'/><path d='M12 3v18'/>",
+        "console" => "<path d='m4 17 6-6-6-6'/><path d='M12 19h8'/>",
+        "zip" => "<rect width='20' height='5' x='2' y='3' rx='1'/><path d='M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8'/><path d='M10 12h4'/>",
+        "pdf" | "file" => FILE,
+        "folder" => "<path d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/>",
+        "folder-open" => "<path d='m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2'/>",
+        _ => return None,
+    })
+}
+
 /// The texture of a file icon in one color: the drawing's shape (its alpha) in white, to be tinted
-/// (the tree's icons, grey as in Zed).
+/// (the tree's icons, grey as in Zed); a line drawing for the kinds of files (`line_icon`).
 fn mono_texture(ctx: &egui::Context, name: &'static str, px: u32) -> Option<egui::TextureHandle> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
@@ -341,7 +370,13 @@ fn mono_texture(ctx: &egui::Context, name: &'static str, px: u32) -> Option<egui
     if let Some(t) = cache.lock().ok()?.get(&(name, px)) {
         return t.clone();
     }
-    let bytes = FILE_ICONS.iter().find(|(n, _)| *n == name)?.1;
+    let line = line_icon(name).map(|d| {
+        format!("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'>{d}</svg>")
+    });
+    let bytes = match &line {
+        Some(svg) => svg.as_bytes(),
+        None => FILE_ICONS.iter().find(|(n, _)| *n == name)?.1,
+    };
     let hint = egui::load::SizeHint::Size { width: px, height: px, maintain_aspect_ratio: true };
     let tex = crate::images::rasterize_svg(bytes, hint).ok().map(|mut img| {
         for p in img.pixels.iter_mut() {
@@ -353,38 +388,22 @@ fn mono_texture(ctx: &egui::Context, name: &'static str, px: u32) -> Option<egui
     tex
 }
 
-/// The icon of a row of the tree, in one color as in Zed: a folder (outlined, filled when open),
-/// else the file's type (a sheet when it has none).
+/// The icon of a row of the tree, in one color as in Zed: a folder (open or closed), else the
+/// file's type (a sheet when it has none), Lucide's round lines but for the languages' logos.
 pub fn paint_tree_icon(painter: &Painter, center: Pos2, name: &str, is_dir: bool, open: bool, color: Color32) {
     let s = 15.0;
-    let r = Rect::from_center_size(center, Vec2::splat(s));
-    if is_dir {
-        // Lucide's folder, on its grid of 24
-        let k = s / 24.0;
-        let p = |x: f32, y: f32| Pos2::new(r.left() + x * k, r.top() + y * k);
-        let pts = vec![p(2.5, 5.5), p(9.0, 5.5), p(11.0, 8.0), p(21.5, 8.0), p(21.5, 19.5), p(2.5, 19.5)];
-        if open {
-            painter.add(Shape::convex_polygon(pts.clone(), color, Stroke::NONE));
-        }
-        painter.add(Shape::closed_line(pts, Stroke::new(1.3_f32, color)));
-        return;
+    let icon = match (is_dir, open) {
+        (true, true) => "folder-open",
+        (true, false) => "folder",
+        _ => material_icon(&name.to_lowercase()).unwrap_or("file"),
+    };
+    let ppp = painter.ctx().pixels_per_point();
+    let px = (s * ppp).round().max(8.0) as u32;
+    if let Some(tex) = mono_texture(painter.ctx(), icon, px) {
+        let size = px as f32 / ppp;
+        let min = (((center - Vec2::splat(size / 2.0)).to_vec2() * ppp).round() / ppp).to_pos2();
+        painter.image(tex.id(), Rect::from_min_size(min, Vec2::splat(size)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), color);
     }
-    if let Some(icon) = material_icon(&name.to_lowercase()) {
-        let ppp = painter.ctx().pixels_per_point();
-        let px = (s * ppp).round().max(8.0) as u32;
-        if let Some(tex) = mono_texture(painter.ctx(), icon, px) {
-            let size = px as f32 / ppp;
-            let min = (((center - Vec2::splat(size / 2.0)).to_vec2() * ppp).round() / ppp).to_pos2();
-            painter.image(tex.id(), Rect::from_min_size(min, Vec2::splat(size)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), color);
-            return;
-        }
-    }
-    // a sheet with a folded corner
-    let w = s * 0.62;
-    let doc = Rect::from_center_size(center, Vec2::new(w, s * 0.82));
-    let fold = w * 0.36;
-    let pts = vec![doc.left_top(), Pos2::new(doc.right() - fold, doc.top()), Pos2::new(doc.right(), doc.top() + fold), doc.right_bottom(), doc.left_bottom()];
-    painter.add(Shape::closed_line(pts, Stroke::new(1.2_f32, color)));
 }
 
 /// The update of Florm: a round badge of a bright green with a white arrow going up over a line

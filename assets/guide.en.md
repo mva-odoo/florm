@@ -131,7 +131,7 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   draw the frame of the window.
 - **The tab strip**, above the editor: the names of the files alone, no icon; **×** to close on
   hover. A double click in its empty part opens a new file; ‹ › when the tabs no longer fit.
-- **The tree**: as in Zed, a grey icon before each name (a folder, filled when open, or the type of the file) and a line for each level. A file changed since the last
+- **The tree**: as in Zed, a grey icon in thin round lines before each name (a folder, open or closed, or the type of the file) and a line for each level. A file changed since the last
   commit is in ochre (red when deleted), with its lines added (**+**, green) and removed (**−**,
   red) at the right. Opening a folder that holds several projects (`~/src`) shows them all: under an
   open project, its **Claude conversations** and its **pull request** (a click goes there), before
