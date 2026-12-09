@@ -63,6 +63,11 @@ struct Row {
     running: bool,
     /// Files it changed that are not committed yet.
     todo: usize,
+    /// The tokens it used in all, its context (tokens read by its last answer, window), and
+    /// since when it is at rest.
+    tokens: u64,
+    context: (u64, u64),
+    ago: Option<Duration>,
 }
 
 /// A color of its own for each project, the same everywhere (list, header of the conversation):
@@ -194,6 +199,17 @@ fn main_repo(repo: &Path) -> PathBuf {
 }
 
 /// "12 s", "4 min", "1 h 05".
+/// « 840 tokens », « 52 k tokens », « 1,3 M tokens ».
+fn tokens_label(n: u64) -> String {
+    let fr = !crate::i18n::en();
+    let dec = |x: f64| if fr { format!("{x:.1}").replace('.', ",") } else { format!("{x:.1}") };
+    match n {
+        0..=999 => format!("{n} tokens"),
+        1_000..=999_999 => format!("{} k tokens", n / 1000),
+        _ => format!("{} M tokens", dec(n as f64 / 1e6)),
+    }
+}
+
 fn short_duration(d: Duration) -> String {
     let s = d.as_secs();
     match s {
@@ -331,6 +347,9 @@ impl App {
                     asleep: c.asleep && c.term.is_none(),
                     running: c.term.is_some_and(|t| t != 0),
                     todo: self.claude_todo(c),
+                    tokens: c.term_state.tokens,
+                    context: c.context,
+                    ago: c.idle_since.or(c.done_at).map(|t| t.elapsed()),
                 }
             })
             .collect();
@@ -409,9 +428,7 @@ impl App {
             const ROW_H: f32 = 28.0;
             const TEXT_X: f32 = 34.0;
             // one list, the newest at the top: a conversation stays where it is when its state
-            // changes (the sections « À toi », « En cours »… moved them); its project (under its
-            // title) only when they are not all in the same one
-            let many_projects = rows.iter().map(|r| r.project.as_str()).collect::<HashSet<_>>().len() > 1;
+            // changes (the sections « À toi », « En cours »… moved them)
             for r in rows.iter() {
                 let shown = r.tab == Some(hub);
                 // in the row: its state, its title, its project; the rest in its tooltip
@@ -434,35 +451,60 @@ impl App {
                     Some(_) => more.push(t!("dans son onglet", "in its tab").into()),
                     None => more.push(t!("dans le panneau du bas", "in the bottom panel").into()),
                 }
-                // under the title, small: its project, then its state (how long it works, for you…)
+                // a card in sections: its title, its project (its color, its branch), when it
+                // last worked with the tokens it used, and how full its context is
                 let (status, status_col) = match r.state {
                     ConvState::Waiting => (t!("à toi", "for you").to_string(), accent),
                     ConvState::Done => (t!("fini", "done").to_string(), weak),
-                    ConvState::Working => (r.since.map(short_duration).unwrap_or_default(), weak),
+                    ConvState::Working => (tf!("travaille depuis {}", "working for {}", r.since.map(short_duration).unwrap_or_default()), weak),
                     ConvState::Idle if r.asleep => (t!("en pause", "paused").to_string(), weak),
                     ConvState::Idle => (String::new(), weak),
                 };
-                // the title on up to two lines, all the width (× takes the right on hover)
                 let font = egui::FontId::proportional(14.0);
+                let small = egui::FontId::proportional(12.0);
                 let room = (ui.available_width() - TEXT_X - 30.0).max(20.0);
                 let mut job = egui::text::LayoutJob::single_section(r.title.clone(), egui::TextFormat::simple(font.clone(), name_col));
                 job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
                 let title = ui.fonts_mut(|f| f.layout_job(job));
-                let small = egui::FontId::proportional(12.0);
-                let mut sub = egui::text::LayoutJob::default();
-                if many_projects && !r.project.is_empty() {
-                    sub.append(&r.project, 0.0, egui::TextFormat::simple(small.clone(), weak));
-                }
-                if !status.is_empty() {
-                    if !sub.text.is_empty() {
-                        sub.append("  ·  ", 0.0, egui::TextFormat::simple(small.clone(), weak));
+                // the project, as a name of its own: its color, then its branch, fainter
+                let project = (!r.project.is_empty()).then(|| {
+                    let mut j = egui::text::LayoutJob::default();
+                    j.append(&r.project, 0.0, egui::TextFormat::simple(egui::FontId::proportional(13.0), ui.visuals().text_color()));
+                    if !r.branch.is_empty() {
+                        j.append(&format!("  {}", r.branch), 0.0, egui::TextFormat::simple(small.clone(), weak));
                     }
-                    sub.append(&status, 0.0, egui::TextFormat::simple(small.clone(), status_col));
+                    j.wrap = egui::text::TextWrapping { max_width: room - 12.0, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+                    ui.fonts_mut(|f| f.layout_job(j))
+                });
+                // its state or when it last worked, the tokens it used, what it cost
+                let mut meta = egui::text::LayoutJob::default();
+                let part = |meta: &mut egui::text::LayoutJob, text: &str, col: Color32| {
+                    if !meta.text.is_empty() {
+                        meta.append("  ·  ", 0.0, egui::TextFormat::simple(small.clone(), weak));
+                    }
+                    meta.append(text, 0.0, egui::TextFormat::simple(small.clone(), col));
+                };
+                if !status.is_empty() {
+                    part(&mut meta, &status, status_col);
+                } else if let Some(d) = r.ago {
+                    part(&mut meta, &tf!("il y a {}", "{} ago", short_duration(d)), weak);
                 }
-                sub.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-                let sub = (!sub.text.is_empty()).then(|| ui.fonts_mut(|f| f.layout_job(sub)));
-                let (pad, gap) = (7.0, 2.0);
-                let row_h = (pad * 2.0 + title.size().y + sub.as_ref().map_or(0.0, |g| gap + g.size().y)).max(ROW_H);
+                if r.tokens > 0 {
+                    part(&mut meta, &tokens_label(r.tokens), weak);
+                }
+                if r.cost > 0.0 {
+                    part(&mut meta, &format!("{:.2} $", r.cost), weak);
+                }
+                meta.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+                let meta = (!meta.text.is_empty()).then(|| ui.fonts_mut(|f| f.layout_job(meta)));
+                let (pad, gap, gauge_h) = (9.0, 4.0, 14.0);
+                let used = (r.context.1 > 0).then(|| r.context.0 as f32 / r.context.1 as f32);
+                let row_h = pad * 2.0
+                    + title.size().y
+                    + project.as_ref().map_or(0.0, |g| gap + g.size().y)
+                    + meta.as_ref().map_or(0.0, |g| gap + g.size().y)
+                    + used.map_or(0.0, |_| gap + gauge_h);
+                let row_h = row_h.max(ROW_H);
                 let bg = ui.painter().add(egui::Shape::Noop);
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), Sense::click());
                 let p = ui.painter().with_clip_rect(rect);
@@ -485,10 +527,32 @@ impl App {
                     }
                     ConvState::Idle => {}
                 }
-                if let Some(sub) = sub {
-                    let y = rect.top() + pad + title.size().y + gap;
-                    p.galley(egui::pos2(rect.left() + TEXT_X, y), sub, weak);
+                let mut y = rect.top() + pad + title.size().y;
+                if let Some(g) = project {
+                    y += gap;
+                    p.circle_filled(egui::pos2(rect.left() + TEXT_X + 4.0, y + g.size().y / 2.0), 4.0, project_color(&r.project, dark));
+                    let h = g.size().y;
+                    p.galley(egui::pos2(rect.left() + TEXT_X + 13.0, y), g, weak);
+                    y += h;
                 }
+                if let Some(g) = meta {
+                    y += gap;
+                    let h = g.size().y;
+                    p.galley(egui::pos2(rect.left() + TEXT_X, y), g, weak);
+                    y += h;
+                }
+                // the context: a bar (red past 90 %, orange past 70 %) and its part
+                if let Some(used) = used {
+                    y += gap;
+                    let label = format!("{:.0} %", used * 100.0);
+                    let lw = p.text(egui::pos2(rect.left() + TEXT_X + room, y + gauge_h / 2.0), Align2::RIGHT_CENTER, &label, egui::FontId::proportional(11.5), weak).width();
+                    let track = egui::Rect::from_min_size(egui::pos2(rect.left() + TEXT_X, y + gauge_h / 2.0 - 2.0), egui::vec2((room - lw - 8.0).max(10.0), 4.0));
+                    p.rect_filled(track, 2.0, ui.visuals().widgets.noninteractive.bg_stroke.color);
+                    let col = if used > 0.9 { err() } else if used > 0.7 { warn() } else { accent };
+                    p.rect_filled(egui::Rect::from_min_size(track.min, egui::vec2(track.width() * used.clamp(0.0, 1.0), 4.0)), 2.0, col);
+                }
+                // a fine line between the cards
+                ui.painter().hline(rect.x_range().shrink(10.0), rect.bottom() - 0.5, egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color));
                 let x = rect.left() + TEXT_X;
                 // ✏ Renommer: its name edited in place of its title (Enter keeps it, Échap leaves it)
                 let rename_id = egui::Id::unique("claude_rename");
@@ -535,9 +599,9 @@ impl App {
                     ConvState::Idle => t!("Au repos", "Idle"),
                 };
                 let tip = if more.is_empty() { tip.to_string() } else { format!("{tip}\n{}", more.join(" · ")) };
-                // the one shown: the context it uses, a thin line at the bottom of its row
-                let tip = match self.all_convs().find(|c| c.id == r.id).filter(|_| shown) {
-                    Some(c) => format!("{tip}\n{}", session::context_gauge(ui, rect, c, accent)),
+                // what its context bar means, and its model
+                let tip = match self.all_convs().find(|c| c.id == r.id) {
+                    Some(c) => format!("{tip}\n{}", session::context_tip(c)),
                     None => tip,
                 };
                 // beside the list, not under the pointer: it hid the conversation below

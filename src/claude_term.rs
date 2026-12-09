@@ -34,6 +34,8 @@ pub struct State {
     pub model: String,
     pub cost: f64,
     pub context: u64,
+    /// The tokens the session used in all (sent and written by the model), when Claude Code says it.
+    pub tokens: u64,
     /// The quotas of the plan: (window "five_hour" / "seven_day", fraction used, reset time).
     pub limits: Vec<(String, f32, i64)>,
     /// Its file of messages (drawn as the conversation, see `crate::transcript`).
@@ -363,7 +365,7 @@ fn write_json(file: &Path, v: &Value) {
 pub fn read(file: &Path) -> State {
     let v = read_json(file);
     let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
-    State { state: s("state"), message: s("message"), session_id: s("session_id"), title: s("title"), model: s("model"), cost: v["cost"].as_f64().unwrap_or(0.0), context: v["context"].as_u64().unwrap_or(0), limits: limits_of(&v["limits"]), transcript: s("transcript"), prompts: v["prompts"].as_u64().unwrap_or(0) }
+    State { state: s("state"), message: s("message"), session_id: s("session_id"), title: s("title"), model: s("model"), cost: v["cost"].as_f64().unwrap_or(0.0), context: v["context"].as_u64().unwrap_or(0), tokens: v["tokens"].as_u64().unwrap_or(0), limits: limits_of(&v["limits"]), transcript: s("transcript"), prompts: v["prompts"].as_u64().unwrap_or(0) }
 }
 
 /// The quotas of the status line (`rate_limits`: each window its percentage used and its reset).
@@ -703,6 +705,12 @@ pub fn status(file: &Path) {
     let cost = s["cost"]["total_cost_usd"].as_f64().unwrap_or(0.0);
     v["model"] = json!(model);
     v["cost"] = json!(cost);
+    // the tokens of the whole session (Claude Code gives them to its status line)
+    let w = &s["context_window"];
+    let tokens = w["total_input_tokens"].as_u64().unwrap_or(0) + w["total_output_tokens"].as_u64().unwrap_or(0);
+    if tokens > 0 {
+        v["tokens"] = json!(tokens);
+    }
     // not its session: given at the start, before anything was asked (the hooks give it)
     let context = context_of(s["transcript_path"].as_str().unwrap_or(""));
     if context > 0 {

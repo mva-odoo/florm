@@ -124,8 +124,10 @@ l'éditeur.
   dernier fichier montré. Sous elle, chaque vue a la même barre (même hauteur, même texte). À gauche
   des vues Fichiers, Claude et Pull requests, une colonne : l'arborescence, les conversations, la liste des pull
   requests ; **Ctrl+B** la masque. La recherche a ses champs en haut et ses résultats dessous, sur toute la largeur. Dans Claude, la colonne de droite (les fichiers modifiés du dépôt) ne se montre
-  que s'il y en a ; le contexte utilisé par la conversation choisie est un trait fin sous sa ligne
-  (le détail au survol). À droite, le
+  que s'il y en a. Chaque conversation de la liste est une carte : son titre entier (deux lignes au
+  plus), son **projet** (sa pastille de couleur et sa branche), son état ou depuis quand elle est au
+  repos, les **tokens** qu'elle a consommés, et une barre de son **contexte** avec son pourcentage
+  (orange au-delà de 70 %, rouge au-delà de 90 % ; le détail au survol). À droite, le
   **numéro de version** de Florm (un clic cherche une mise à jour), puis les **Préférences** (clic droit : Langages, Extensions) ;
   quand une mise à jour existe, son icône (une flèche vers un plateau) est à leur gauche (**⟳** une
   fois installée : redémarrer). Au bout, les boutons de la fenêtre (réduire, agrandir, fermer) sous
@@ -909,7 +911,7 @@ ses nouveautés marchent tels quels.
   la conversation y travaille. Deux conversations sur le même dépôt ne se marchent plus dessus ;
   tu fusionnes la branche ensuite, puis `git worktree remove` quand tu n'en as plus besoin.
 - **Historique (n) ›**, sous les conversations ouvertes : celles d'avant, gardées entre les sessions
-  (50 au plus), repliées. Un clic en rouvre une (Claude reprend avec son contexte) ; **×** au survol
+  (50 au plus), dépliées (un clic sur le titre les replie). Un clic en rouvre une (Claude reprend avec son contexte) ; **×** au survol
   l'oublie.
 - **💤 En pause** : une conversation au repos et non affichée depuis 30 minutes arrête son
   processus `claude`, qui prend de la mémoire même quand il ne fait rien. Un clic dessus la reprend

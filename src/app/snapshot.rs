@@ -199,6 +199,10 @@ fn snapshot() {
             let mut c = app.claude_fresh(Some(super::claude_ui::LISTED));
             c.wish = Some(title.into());
             c.dir = Some(root.clone());
+            // its context and the tokens it used, as its status line gives them
+            c.context = (40_000 + 45_000 * state as u64, 200_000);
+            c.term_state.tokens = 120_000 + 900_000 * state as u64;
+            c.idle_since = Some(Instant::now() - std::time::Duration::from_secs(60 * (5 + 40 * state as u64)));
             match state {
                 1 => c.term_waiting = true,
                 2 => {

@@ -122,8 +122,10 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   has the same bar (same height, same text). At the left of the Files, Claude and Pull requests views, a column: the tree, the
   conversations, the list of the pull requests; **Ctrl+B** hides it. The search has its fields at
   the top and its results under them, on the whole width. In Claude, the right column (the changed
-  files of the repository) only shows when there are some; the context used by the chosen
-  conversation is a thin line under its row (the details on hover). On the right, Florm's **version number** (a click looks for an update),
+  files of the repository) only shows when there are some. Each conversation of the list is a card:
+  its whole title (two lines at most), its **project** (its colored dot and its branch), its state or
+  since when it rests, the **tokens** it used, and a bar of its **context** with its percentage
+  (orange past 70 %, red past 90 %; the details on hover). On the right, Florm's **version number** (a click looks for an update),
   then the **Preferences** (right click: Languages, Extensions); when there is an update, its icon (an
   arrow into a tray) is at their left (**⟳** once installed: restart). At its end, the window's
   buttons (minimize, maximize, close) on Windows and Linux, round ones on the left on macOS, none
@@ -875,7 +877,7 @@ new in it work as they are.
   other's way; you merge the branch afterwards, then `git worktree remove` once it is no longer
   needed.
 - **History (n) ›**, under the open conversations: the earlier ones, kept between sessions (50 at most),
-  folded. A click reopens one (Claude goes on with its context); **×** on hover forgets it.
+  unfolded (a click on the heading folds them). A click reopens one (Claude goes on with its context); **×** on hover forgets it.
 - **💤 Paused**: a conversation at rest and not shown for 30 minutes stops its `claude` process,
   which takes memory even when it does nothing. A click on it takes it up where it was, with its
   context. Never a conversation at work or waiting for your answer. **Preferences → Claude**: the

@@ -4,9 +4,8 @@
 
 use super::*;
 
-/// The context used by the conversation shown, drawn as a thin gauge at the bottom of its row
-/// (`rect`), and what it means for the tooltip of the row.
-pub(super) fn context_gauge(ui: &egui::Ui, rect: egui::Rect, c: &ClaudeUi, accent: Color32) -> String {
+/// What its context bar means, for the tooltip of its card: its part, its tokens, its model.
+pub(super) fn context_tip(c: &ClaudeUi) -> String {
     let (tokens, window) = c.context;
     let used = if window > 0 { tokens as f32 / window as f32 } else { 0.0 };
     let mut tip = if window > 0 {
@@ -16,17 +15,6 @@ pub(super) fn context_gauge(ui: &egui::Ui, rect: egui::Rect, c: &ClaudeUi, accen
     };
     if !c.term_state.model.is_empty() {
         tip.push_str(&tf!("\nModèle : {} (se change dans Claude : /model)", "\nModel: {} (changed in Claude: /model)", c.term_state.model));
-    }
-    if window > 0 {
-        let color = if used > 0.9 {
-            err()
-        } else if used > 0.7 {
-            warn()
-        } else {
-            accent
-        };
-        let line = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 2.0), rect.right_bottom());
-        ui.painter().rect_filled(egui::Rect::from_min_size(line.min, egui::vec2(line.width() * used.clamp(0.0, 1.0), 2.0)), 0.0, color);
     }
     tip
 }
