@@ -1057,9 +1057,8 @@ light theme) than the editor, the title bar and the status bar a step beyond, th
 parts, the active tab on the editor's background. These shades come from the chosen theme: they follow
 every theme.
 
-The text is in IBM Plex, built into Florm: the same font on Linux, Windows and macOS. On a screen of
-low density (a 1080p laptop at 100 %), Florm takes its « Text » weight, a little fuller, so that the
-text does not look thinner and greyer than on a Mac's Retina screen.
+The text is in IBM Plex, built into Florm: the same font on Linux, Windows and macOS, in its regular
+weight, thin and soft as in Zed.
 
 **Preferences → Appearance**: language (Français / English), theme (clickable previews: Florm and
 Florm Light (white background, light grey frame, GitHub-like code colors), Florm Minimal and Florm Minimal Light, more sober (a deep or cream background, a

@@ -131,20 +131,12 @@ fn apply_visuals(ctx: &egui::Context, v: egui::Visuals) {
 
 /// IBM Plex, Zed's fonts (assets/fonts, SIL Open Font License): Sans for the interface, Mono for
 /// the code; then egui's fonts, and Hack as a fallback for the interface text (the arrows and
-/// triangles → ↑ ▾ ● … that Plex Sans lacks).
-/// The screen has fewer than 1.5 pixels per point (a 1080p laptop at 100 %, unlike a Retina Mac):
-/// the text is drawn with the « Text » weight of IBM Plex, a little fuller. With 4 times fewer
-/// pixels per letter, the regular weight looks thin and grey next to the same text on a Mac.
-pub static LOW_DENSITY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
+/// triangles → ↑ ▾ ● … that Plex Sans lacks). The regular weight everywhere, as Zed: the fuller
+/// « Text » weight once used on screens of low density looked heavier and harder than Zed.
 pub fn font_definitions() -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
-    let low = LOW_DENSITY.load(std::sync::atomic::Ordering::Relaxed);
-    let (sans, mono): (&'static [u8], &'static [u8]) = if low {
-        (include_bytes!("../assets/fonts/IBMPlexSans-Text.ttf"), include_bytes!("../assets/fonts/IBMPlexMono-Text.ttf"))
-    } else {
-        (include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf"), include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf"))
-    };
+    let (sans, mono): (&'static [u8], &'static [u8]) =
+        (include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf"), include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf"));
     for (name, bytes, family) in [("plex_sans", sans, egui::FontFamily::Proportional), ("plex_mono", mono, egui::FontFamily::Monospace)] {
         // the interface's letters on whole pixels (as the code's, whose letters all have the same
         // width): at sub-pixel places they looked blurred beside the editor (the tree, the tabs)
@@ -1035,12 +1027,6 @@ pub struct App {
     upd: UpdateState,
     /// Start of the last frame, when there is no vsync to pace the frames (Wayland).
     paced_frame: Option<Instant>,
-    /// The density of the screen crossed 1.5 pixels per point (low: true), since then: the fonts
-    /// follow once it stays so (a change of resolution on a Mac announces several densities).
-    density_change: Option<(bool, Instant)>,
-    /// The density of the screen was seen once: the first one applies at once (no flash of the
-    /// other weight at startup).
-    density_known: bool,
     /// Frame times in a corner, with `FLORM_PROFILE=1`.
     prof: profile::Profiler,
     pending: Vec<Cmd>,
@@ -1400,8 +1386,6 @@ impl App {
             paced_frame: std::env::var_os("WAYLAND_DISPLAY")
                 .is_some()
                 .then(|| Instant::now().checked_sub(BACKGROUND_FRAME).unwrap_or_else(Instant::now)),
-            density_change: None,
-            density_known: false,
             prof: profile::Profiler::new(),
             pending: Vec::new(),
             watch: WatchState { input: Default::default(), started: false, git_stamps: HashMap::new(), term_enter: None, was_focused: true },
@@ -1778,33 +1762,6 @@ impl eframe::App for App {
             self.paced_frame = Some(Instant::now());
         }
         self.prof.begin();
-        // the weight of the text follows the density of the screen (a window moved to another
-        // screen too): « Text » under 1.5 pixels per point, regular on a Retina screen. Set again
-        // once the density stays for 300 ms: a change of resolution on a Mac goes through several,
-        // and the fonts set again at each one (all the glyphs drawn again) froze the window
-        let low = ctx.pixels_per_point() < 1.5;
-        if !std::mem::replace(&mut self.density_known, true) && low != LOW_DENSITY.load(std::sync::atomic::Ordering::Relaxed) {
-            LOW_DENSITY.store(low, std::sync::atomic::Ordering::Relaxed);
-            ctx.set_fonts(crate::fonts::definitions(&self.settings.editor_font, &self.settings.ui_font));
-        } else if low == LOW_DENSITY.load(std::sync::atomic::Ordering::Relaxed) {
-            self.density_change = None;
-        } else {
-            match self.density_change {
-                Some((l, since)) if l == low => {
-                    if since.elapsed() >= Duration::from_millis(300) {
-                        self.density_change = None;
-                        LOW_DENSITY.store(low, std::sync::atomic::Ordering::Relaxed);
-                        ctx.set_fonts(crate::fonts::definitions(&self.settings.editor_font, &self.settings.ui_font));
-                    } else {
-                        ctx.request_repaint_after(Duration::from_millis(320).saturating_sub(since.elapsed()));
-                    }
-                }
-                _ => {
-                    self.density_change = Some((low, Instant::now()));
-                    ctx.request_repaint_after(Duration::from_millis(320));
-                }
-            }
-        }
         // the code everywhere (terminals, Claude, diffs) at the editor's size, its zoom included
         let mono = egui::FontId::monospace(self.settings.font_size);
         if ctx.global_style().text_styles.get(&egui::TextStyle::Monospace) != Some(&mono) {
