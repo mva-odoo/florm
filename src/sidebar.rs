@@ -61,6 +61,8 @@ const ROW_H: f32 = 24.0;
 /// thin beside the code; the counts and badges beside them a step smaller.
 const TREE_FONT: f32 = 14.5;
 const TREE_SMALL: f32 = 12.5;
+/// The step of each level of the tree.
+const INDENT: f32 = 20.0;
 
 pub fn tree_id() -> Id {
     Id::unique("florm_tree")
@@ -445,7 +447,7 @@ pub fn fit_width(ctx: &egui::Context, root: &Node) -> f32 {
                 let depth = path.strip_prefix(&root.path).map_or(0, |r| r.components().count().saturating_sub(1));
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let text = f.layout_no_wrap(name, font.clone(), Color32::WHITE).size().x;
-                depth as f32 * 14.0 + 4.0 + 14.0 + 4.0 + text + 60.0
+                depth as f32 * INDENT + 6.0 + 22.0 + text + 60.0
             })
             .fold(0.0, f32::max)
     });
@@ -706,12 +708,15 @@ fn node_ui(
     }
     let painter = ui.painter().with_clip_rect(rect);
     let cy = rect.center().y;
-    let mut x = rect.left() + 4.0 + depth as f32 * 14.0;
-    if node.is_dir {
-        icons::paint_chevron(&painter, Pos2::new(x + 5.0, cy), node.expanded, v.weak_text_color());
+    let mut x = rect.left() + 6.0 + depth as f32 * INDENT;
+    // as in Zed: a line for each level the row is in, then the icon (a folder, filled when open,
+    // or the file's type) in the color of the weak text, then the name
+    for k in 0..depth {
+        let gx = (rect.left() + 6.0 + k as f32 * INDENT + 7.5).round() + 0.5;
+        painter.vline(gx, rect.y_range(), Stroke::new(1.0_f32, crate::icons::mix(v.panel_fill, v.text_color(), 0.14)));
     }
-    // the names alone, no icons: a chevron for the folders
-    x += 16.0;
+    icons::paint_tree_icon(&painter, Pos2::new(x + 7.5, cy), &node.name, node.is_dir, node.expanded, v.weak_text_color());
+    x += 22.0;
     let color = git
         .status
         .get(&node.path)
@@ -976,11 +981,11 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
         }
         let painter = painter.with_clip_rect(rect.intersect(view));
         let cy = rect.center().y;
-        let x = rect.left() + 4.0 + depth(path) as f32 * 14.0;
-        icons::paint_chevron(&painter, Pos2::new(x + 5.0, cy), true, v.weak_text_color());
+        let x = rect.left() + 6.0 + depth(path) as f32 * INDENT;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        icons::paint_tree_icon(&painter, Pos2::new(x + 7.5, cy), &name, true, true, v.weak_text_color());
         let g = painter.layout_no_wrap(name, FontId::proportional(TREE_FONT), name_color(&v));
-        painter.galley(Pos2::new(x + 16.0, cy - g.size().y / 2.0), g, name_color(&v));
+        painter.galley(Pos2::new(x + 22.0, cy - g.size().y / 2.0), g, name_color(&v));
         let r = r.on_hover_text_at_pointer(path.display().to_string());
         if r.clicked() {
             go = Some((path.clone(), rows_top + *i as f32 * ROW_H));

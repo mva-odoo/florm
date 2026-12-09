@@ -331,6 +331,62 @@ fn icon_texture(ctx: &egui::Context, name: &'static str, px: u32) -> Option<egui
     tex
 }
 
+/// The texture of a file icon in one color: the drawing's shape (its alpha) in white, to be tinted
+/// (the tree's icons, grey as in Zed).
+fn mono_texture(ctx: &egui::Context, name: &'static str, px: u32) -> Option<egui::TextureHandle> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<(&'static str, u32), Option<egui::TextureHandle>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(t) = cache.lock().ok()?.get(&(name, px)) {
+        return t.clone();
+    }
+    let bytes = FILE_ICONS.iter().find(|(n, _)| *n == name)?.1;
+    let hint = egui::load::SizeHint::Size { width: px, height: px, maintain_aspect_ratio: true };
+    let tex = crate::images::rasterize_svg(bytes, hint).ok().map(|mut img| {
+        for p in img.pixels.iter_mut() {
+            *p = Color32::from_white_alpha(p.a());
+        }
+        ctx.load_texture(format!("file_mono_{name}_{px}"), img, egui::TextureOptions::LINEAR)
+    });
+    cache.lock().ok()?.insert((name, px), tex.clone());
+    tex
+}
+
+/// The icon of a row of the tree, in one color as in Zed: a folder (outlined, filled when open),
+/// else the file's type (a sheet when it has none).
+pub fn paint_tree_icon(painter: &Painter, center: Pos2, name: &str, is_dir: bool, open: bool, color: Color32) {
+    let s = 15.0;
+    let r = Rect::from_center_size(center, Vec2::splat(s));
+    if is_dir {
+        // Lucide's folder, on its grid of 24
+        let k = s / 24.0;
+        let p = |x: f32, y: f32| Pos2::new(r.left() + x * k, r.top() + y * k);
+        let pts = vec![p(2.5, 5.5), p(9.0, 5.5), p(11.0, 8.0), p(21.5, 8.0), p(21.5, 19.5), p(2.5, 19.5)];
+        if open {
+            painter.add(Shape::convex_polygon(pts.clone(), color, Stroke::NONE));
+        }
+        painter.add(Shape::closed_line(pts, Stroke::new(1.3_f32, color)));
+        return;
+    }
+    if let Some(icon) = material_icon(&name.to_lowercase()) {
+        let ppp = painter.ctx().pixels_per_point();
+        let px = (s * ppp).round().max(8.0) as u32;
+        if let Some(tex) = mono_texture(painter.ctx(), icon, px) {
+            let size = px as f32 / ppp;
+            let min = (((center - Vec2::splat(size / 2.0)).to_vec2() * ppp).round() / ppp).to_pos2();
+            painter.image(tex.id(), Rect::from_min_size(min, Vec2::splat(size)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), color);
+            return;
+        }
+    }
+    // a sheet with a folded corner
+    let w = s * 0.62;
+    let doc = Rect::from_center_size(center, Vec2::new(w, s * 0.82));
+    let fold = w * 0.36;
+    let pts = vec![doc.left_top(), Pos2::new(doc.right() - fold, doc.top()), Pos2::new(doc.right(), doc.top() + fold), doc.right_bottom(), doc.left_bottom()];
+    painter.add(Shape::closed_line(pts, Stroke::new(1.2_f32, color)));
+}
+
 /// The update of Florm: a round badge of a bright green with a white arrow going up over a line
 /// (to install), or a circular arrow (installed: restart).
 /// The update: available (an arrow into a tray, in thin lines) or installed (`ready`: restart).

@@ -135,7 +135,7 @@ l'éditeur.
 - **La barre des onglets**, au-dessus de l'éditeur : le nom des fichiers seul, sans icône ; **×** pour
   fermer au survol. Un double-clic dans sa partie vide ouvre un nouveau fichier ; ‹ › quand les
   onglets ne tiennent plus.
-- **L'arborescence** : les noms seuls, sans icône, un chevron pour les dossiers. Un fichier changé
+- **L'arborescence** : comme dans Zed, une icône grise devant chaque nom (un dossier, plein quand il est ouvert, ou le type du fichier) et un trait par niveau. Un fichier changé
   depuis le dernier commit est en ocre (en rouge s'il est supprimé), avec à droite ses lignes
   ajoutées (**+**, en vert) et retirées (**−**, en rouge). Ouvrir un dossier qui contient plusieurs
   projets (`~/src`) les montre tous : sous un projet ouvert, ses **conversations Claude** et sa
