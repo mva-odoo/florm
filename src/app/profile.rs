@@ -54,6 +54,16 @@ struct Sched {
     run_ns: u64,
     wait_ns: u64,
     majflt: u64,
+    /// The thread's processor time counted by the ticks (utime + stime), a check of `run_ns`.
+    ticks: u64,
+    /// Times it gave the processor up (to wait) and was made to give it up.
+    vol: u64,
+    invol: u64,
+    /// The processor it is on, and that processor's ticks: all, in interrupts, idle.
+    cpu: usize,
+    cpu_all: u64,
+    cpu_irq: u64,
+    cpu_idle: u64,
 }
 
 fn sched() -> Option<Sched> {
@@ -64,8 +74,28 @@ fn sched() -> Option<Sched> {
         let (run_ns, wait_ns) = (it.next()?, it.next()?);
         let st = std::fs::read_to_string("/proc/thread-self/stat").ok()?;
         // fields after the ")" of the name: state is field 3, majflt field 12
-        let majflt = st.rsplit_once(')')?.1.split_whitespace().nth(9)?.parse().ok()?;
-        Some(Sched { run_ns, wait_ns, majflt })
+        let f: Vec<&str> = st.rsplit_once(')')?.1.split_whitespace().collect();
+        let num = |i: usize| f.get(i).and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
+        // after the name: majflt is field 12, utime 14, stime 15, processor 39 (from field 3)
+        let (majflt, ticks, cpu) = (num(9), num(11) + num(12), num(36) as usize);
+        let status = std::fs::read_to_string("/proc/thread-self/status").unwrap_or_default();
+        let field = |k: &str| status.lines().find_map(|l| l.strip_prefix(k)).and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+        let stat = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+        let line = stat.lines().find(|l| l.split_whitespace().next() == Some(&format!("cpu{cpu}"))).unwrap_or("");
+        let c: Vec<u64> = line.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
+        let at = |i: usize| c.get(i).copied().unwrap_or(0);
+        Some(Sched {
+            run_ns,
+            wait_ns,
+            majflt,
+            ticks,
+            vol: field("voluntary_ctxt_switches:"),
+            invol: field("nonvoluntary_ctxt_switches:"),
+            cpu,
+            cpu_all: c.iter().take(8).sum(),
+            cpu_irq: at(5) + at(6),
+            cpu_idle: at(3) + at(4),
+        })
     }
     #[cfg(not(target_os = "linux"))]
     None
@@ -145,6 +175,14 @@ fn sched_text(a: Sched, b: Sched, took: Duration) -> String {
     let faults = b.majflt.saturating_sub(a.majflt);
     if faults > 0 {
         t.push_str(&format!(", {faults} lectures de mémoire sur disque"));
+    }
+    // checks of the numbers above: the ticks (10 ms each) the thread was counted, how often it
+    // gave the processor up or was made to, and how busy its processor was (interrupts included)
+    let d = |x: u64, y: u64| y.saturating_sub(x);
+    t.push_str(&format!(", ticks {}, cède {} / chassé {}", d(a.ticks, b.ticks), d(a.vol, b.vol), d(a.invol, b.invol)));
+    if a.cpu == b.cpu && d(a.cpu_all, b.cpu_all) > 0 {
+        let all = d(a.cpu_all, b.cpu_all) as f64;
+        t.push_str(&format!(", cœur {} : interruptions {:.0} %, inoccupé {:.0} %", b.cpu, d(a.cpu_irq, b.cpu_irq) as f64 * 100.0 / all, d(a.cpu_idle, b.cpu_idle) as f64 * 100.0 / all));
     }
     t.push(']');
     t
@@ -349,10 +387,11 @@ mod tests {
     /// to being blocked.
     #[test]
     fn a_slow_frame_says_where_the_time_went() {
-        let a = Sched { run_ns: 0, wait_ns: 0, majflt: 0 };
-        let b = Sched { run_ns: 20_000_000, wait_ns: 300_000_000, majflt: 2 };
+        let z = Sched { run_ns: 0, wait_ns: 0, majflt: 0, ticks: 0, vol: 0, invol: 0, cpu: 3, cpu_all: 0, cpu_irq: 0, cpu_idle: 0 };
+        let a = Sched { cpu_all: 100, ..z };
+        let b = Sched { run_ns: 20_000_000, wait_ns: 300_000_000, majflt: 2, ticks: 2, vol: 5, invol: 1, cpu_all: 136, cpu_irq: 9, cpu_idle: 18, ..z };
         let t = sched_text(a, b, Duration::from_millis(360));
-        assert_eq!(t, " [calcul 20 ms, attente du processeur 300 ms, bloqué 40 ms, 2 lectures de mémoire sur disque]");
+        assert_eq!(t, " [calcul 20 ms, attente du processeur 300 ms, bloqué 40 ms, 2 lectures de mémoire sur disque, ticks 2, cède 5 / chassé 1, cœur 3 : interruptions 25 %, inoccupé 50 %]");
         #[cfg(target_os = "linux")]
         assert!(sched().is_some(), "the kernel numbers are read");
     }
