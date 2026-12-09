@@ -71,6 +71,71 @@ fn sched() -> Option<Sched> {
     None
 }
 
+/// What the UI thread waits on, sampled every 2 ms during a frame (Linux): the kernel function it
+/// sleeps in (`wchan`: futex_… a lock, folio_… the disk, dma_fence… the graphics driver) and its
+/// system call, counted, for the line of a slow frame.
+#[cfg(target_os = "linux")]
+mod waits {
+    use std::collections::HashMap;
+    use std::sync::{Condvar, Mutex, OnceLock};
+
+    struct Shared {
+        /// The frame being drawn, and the file of the UI thread.
+        on: Mutex<(bool, Option<String>)>,
+        wake: Condvar,
+        counts: Mutex<HashMap<String, u32>>,
+    }
+
+    fn shared() -> &'static Shared {
+        static S: OnceLock<Shared> = OnceLock::new();
+        S.get_or_init(|| {
+            std::thread::Builder::new().name("florm-waits".into()).spawn(sample).ok();
+            Shared { on: Mutex::new((false, None)), wake: Condvar::new(), counts: Mutex::new(HashMap::new()) }
+        })
+    }
+
+    fn sample() {
+        let s = shared();
+        loop {
+            let task = {
+                let mut on = s.on.lock().unwrap();
+                while !on.0 {
+                    on = s.wake.wait(on).unwrap();
+                }
+                on.1.clone()
+            };
+            let Some(task) = task else { continue };
+            let wchan = std::fs::read_to_string(format!("{task}/wchan")).unwrap_or_default();
+            let call = std::fs::read_to_string(format!("{task}/syscall")).unwrap_or_default();
+            let call = call.split_whitespace().next().unwrap_or("").to_string();
+            let key = match (wchan.trim(), call.as_str()) {
+                ("" | "0", "running") | ("" | "0", "") => "calcul".to_string(),
+                ("" | "0", c) => format!("appel {c}"),
+                (w, c) => format!("{w} (appel {c})"),
+            };
+            *s.counts.lock().unwrap().entry(key).or_default() += 1;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    pub(super) fn begin() {
+        let s = shared();
+        let task = std::fs::read_link("/proc/thread-self").ok().map(|p| format!("/proc/{}", p.display()));
+        s.counts.lock().unwrap().clear();
+        *s.on.lock().unwrap() = (true, task);
+        s.wake.notify_one();
+    }
+
+    /// The waits of the frame, most seen first: "futex_wait (appel 202) ×120, …".
+    pub(super) fn end() -> String {
+        let s = shared();
+        s.on.lock().unwrap().0 = false;
+        let mut v: Vec<(String, u32)> = s.counts.lock().unwrap().drain().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.iter().take(4).map(|(k, n)| format!("{k} ×{n}")).collect::<Vec<_>>().join(", ")
+    }
+}
+
 /// "calcul 12 ms, attente du processeur 300 ms, bloqué 40 ms, 3 lectures disque" for a frame.
 fn sched_text(a: Sched, b: Sched, took: Duration) -> String {
     let ms = |ns: u64| ns as f64 / 1e6;
@@ -108,6 +173,8 @@ impl Profiler {
             self.part = Some(now);
             self.parts.clear();
             self.sched = sched();
+            #[cfg(target_os = "linux")]
+            waits::begin();
         }
     }
 
@@ -124,8 +191,15 @@ impl Profiler {
     pub(super) fn end(&mut self, ctx: &egui::Context, shown: impl FnOnce() -> String) {
         let Some(start) = self.start.take() else { return };
         let now = Instant::now();
+        #[cfg(target_os = "linux")]
+        let waited = waits::end();
+        #[cfg(not(target_os = "linux"))]
+        let waited = String::new();
         if now - start >= SLOW {
-            let why = self.sched.zip(sched()).map(|(a, b)| sched_text(a, b, now - start)).unwrap_or_default();
+            let mut why = self.sched.zip(sched()).map(|(a, b)| sched_text(a, b, now - start)).unwrap_or_default();
+            if !waited.is_empty() {
+                why.push_str(&format!(" [attend : {waited}]"));
+            }
             log_slow(now - start, &format!("{}{why}", shown()), &self.parts);
         }
         if !self.on {
@@ -281,5 +355,15 @@ mod tests {
         assert_eq!(t, " [calcul 20 ms, attente du processeur 300 ms, bloqué 40 ms, 2 lectures de mémoire sur disque]");
         #[cfg(target_os = "linux")]
         assert!(sched().is_some(), "the kernel numbers are read");
+    }
+
+    /// What the UI thread waits on is seen: here a sleep.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_waits_of_a_frame_are_sampled() {
+        waits::begin();
+        std::thread::sleep(Duration::from_millis(60));
+        let w = waits::end();
+        assert!(w.contains("sleep") || w.contains("appel 230") || w.contains("appel 35"), "{w}");
     }
 }
