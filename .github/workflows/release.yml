@@ -143,8 +143,8 @@ jobs:
         run: sed -i '' "1,/^version = .*/s/^version = .*/version = \"$VERSION\"/" Cargo.toml
       - name: Binaire universel (Apple Silicon + Intel)
         run: |
-          cargo build --release --target aarch64-apple-darwin
-          cargo build --release --target x86_64-apple-darwin
+          # les deux puces dans une seule commande : compilées en même temps, pas l'une après l'autre
+          cargo build --release --target aarch64-apple-darwin --target x86_64-apple-darwin
           lipo -create -output florm \
             target/aarch64-apple-darwin/release/florm target/x86_64-apple-darwin/release/florm
       - name: Florm.app
