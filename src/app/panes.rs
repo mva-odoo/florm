@@ -641,7 +641,24 @@ impl App {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.spacing_mut().button_padding = egui::vec2(1.0, 1.0);
+                    ui.spacing_mut().button_padding = egui::vec2(3.0, 1.0);
+                    // as in Zed: plain text, no frame around each folder; a soft background
+                    // under the pointer (and while its menu is open)
+                    {
+                        let w = &mut ui.visuals_mut().widgets;
+                        let soft = w.hovered.weak_bg_fill.gamma_multiply(0.6);
+                        w.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                        w.inactive.bg_fill = Color32::TRANSPARENT;
+                        for v in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+                            v.bg_stroke = egui::Stroke::NONE;
+                            v.corner_radius = egui::CornerRadius::same(4);
+                            v.expansion = 0.0;
+                        }
+                        for v in [&mut w.hovered, &mut w.active, &mut w.open] {
+                            v.weak_bg_fill = soft;
+                            v.bg_fill = soft;
+                        }
+                    }
                     let weak = ui.visuals().weak_text_color();
                     let sep = |ui: &mut egui::Ui| {
                         ui.label(RichText::new(" › ").font(mono.clone()).color(weak));
@@ -702,6 +719,10 @@ impl App {
                             }
                         }
                         slash(ui);
+                    }
+                    // as far from its `/` as the folders (they have the padding of a button)
+                    if !dirs.is_empty() {
+                        ui.add_space(3.0);
                     }
                     let r = ui.add(egui::Label::new(RichText::new(&file).font(mono.clone()).color(text)).sense(Sense::click())).on_hover_text(t!("Symboles du fichier (Ctrl+R)", "Symbols of the file (Ctrl+R)"));
                     if r.clicked() {
