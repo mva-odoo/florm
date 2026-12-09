@@ -113,12 +113,14 @@ struct Cache {
     symbols: Vec<PathBuf>,
 }
 
-const CACHE_VERSION: u32 = 2;
+const CACHE_VERSION: u32 = 3;
 
 fn read_cache() -> Cache {
     let mut c: Cache = std::fs::read_to_string(cache_path()).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default();
     if c.version < CACHE_VERSION {
+        // version 3: more fonts of symbols (`SYMBOL_FILES`), looked for again
         c.fonts.clear();
+        c.symbols.clear();
         c.version = CACHE_VERSION;
     }
     c
@@ -188,11 +190,13 @@ fn nerd_font_file() -> Option<PathBuf> {
 }
 
 /// Fonts of symbols of the system, in this order: they draw (in one color) the emoji and symbols
-/// the built-in fonts lack (🟠 🟡 ✅ ❌ 🧩…, often in Claude's answers). Found by file name;
-/// kept in the cache while their files are there.
-const SYMBOL_FILES: [&str; 7] = [
+/// the built-in fonts lack (🟠 🟡 ✅ ❌ 🧩…, often in Claude's answers; ⧉ of Claude Code's links,
+/// from Noto Sans Math). Found by file name; kept in the cache while their files are there.
+const SYMBOL_FILES: [&str; 9] = [
     "NotoSansSymbols2-Regular.ttf",
     "NotoSansSymbols-Regular.ttf",
+    "NotoSansMath-Regular.ttf",
+    "DejaVuSansMono.ttf",
     "seguisym.ttf",
     "seguiemj.ttf",
     "Apple Symbols.ttf",
