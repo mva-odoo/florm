@@ -194,7 +194,7 @@ fn snapshot() {
     }
     // other conversations in the list (`FLORM_SNAPSHOT_CLAUDE_LIST=1`): one per state, and a history
     if std::env::var_os("FLORM_SNAPSHOT_CLAUDE_LIST").is_some() {
-        let titles = [("Corriger le ctrl+enter du chat", 1), ("Ajouter les labels aux PR", 2), ("Pourquoi le scroll est lent", 3), ("Revoir le README anglais", 0), ("Tests du débogueur", 0)];
+        let titles = [("Corriger le ctrl+enter du chat qui envoie deux fois le message quand on appuie vite", 1), ("Ajouter les labels aux PR", 2), ("Pourquoi le scroll est lent", 3), ("Revoir le README anglais", 0), ("Tests du débogueur", 0)];
         for (title, state) in titles {
             let mut c = app.claude_fresh(Some(super::claude_ui::LISTED));
             c.wish = Some(title.into());

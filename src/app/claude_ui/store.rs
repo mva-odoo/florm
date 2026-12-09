@@ -176,7 +176,7 @@ impl App {
         };
         let saved = SavedConv {
             key,
-            title: conv_title(c),
+            title: conv_title_long(c).chars().take(120).collect(),
             dir: c.dir.clone(),
             session_id: c.session_id.clone(),
             wish: c.wish.clone(),

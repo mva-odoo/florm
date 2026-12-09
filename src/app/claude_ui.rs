@@ -195,6 +195,12 @@ fn conv_title_full(c: &ClaudeUi) -> String {
     c.name.clone().or_else(|| c.wish.as_deref().and_then(|w| w.lines().find(|l| !l.trim().is_empty())).map(|l| l.trim().to_string())).unwrap_or_default()
 }
 
+/// Its whole title for the list and the history: « Claude » before its first message.
+fn conv_title_long(c: &ClaudeUi) -> String {
+    let t = conv_title_full(c);
+    if t.is_empty() { conv_title(c) } else { t }
+}
+
 /// Tests (the pictures of `snapshot`): the Claude tab without starting `claude`.
 pub(super) static NO_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
