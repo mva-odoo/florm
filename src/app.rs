@@ -186,8 +186,10 @@ fn text_on(fill: Color32) -> Color32 {
 
 const MIN_FRAME: Duration = Duration::from_millis(8);
 /// Between two images while the window is not in front (behind another window, in the background):
-/// nothing moves on screen that anyone looks at, and the processor rests.
-const BACKGROUND_FRAME: Duration = Duration::from_millis(250);
+/// nothing moves on screen that anyone looks at, and the processor rests. Short all the same: the
+/// UI thread sleeps it, and a click on the window coming back (another workspace) waits for the
+/// end of the sleep, then for one more image (250 ms made that first click feel lost).
+const BACKGROUND_FRAME: Duration = Duration::from_millis(100);
 
 /// Loading spinner like egui's, which repaints the whole window at every frame (hundreds per
 /// second without vsync): this one asks for the next frame at ~30 per second.
@@ -1394,7 +1396,7 @@ impl App {
             status_log: Default::default(),
             upd: UpdateState { found: None, installing: false, ready: None, restart: None, shared_busy: false, shared_op: None },
             // as if the last frame was long ago: the window has no focus yet at startup, and the first
-            // frame must not wait the 250 ms of a window in the background
+            // frame must not wait like a window in the background
             paced_frame: std::env::var_os("WAYLAND_DISPLAY")
                 .is_some()
                 .then(|| Instant::now().checked_sub(BACKGROUND_FRAME).unwrap_or_else(Instant::now)),
