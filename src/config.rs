@@ -9,6 +9,10 @@ pub struct Settings {
     /// Language of the interface: "fr", "en"; empty: the system's.
     pub language: String,
     pub font_size: f32,
+    /// Height of a line of the editor, times the font size, as in Zed: "comfortable" (1.618),
+    /// "standard" (1.3) or a number.
+    #[serde(deserialize_with = "line_height_of")]
+    pub line_height: f32,
     pub tab_size: usize,
     pub translate_tabs_to_spaces: bool,
     pub theme: String,
@@ -292,6 +296,7 @@ impl Default for Settings {
             // the system's (`i18n::from_code`); the tests read the French texts
             language: if cfg!(test) { "fr".into() } else { String::new() },
             font_size: 15.0,
+            line_height: LINE_COMFORTABLE,
             tab_size: 4,
             translate_tabs_to_spaces: true,
             theme: "Florm".into(),
@@ -388,10 +393,42 @@ impl Default for Settings {
     }
 }
 
+/// Zed's line heights, times the font size.
+pub const LINE_COMFORTABLE: f32 = 1.618;
+pub const LINE_STANDARD: f32 = 1.3;
+
+/// `line_height`: "comfortable", "standard" or a number (kept between 1 and 3).
+fn line_height_of<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum H {
+        Name(String),
+        Num(f64),
+    }
+    Ok(match H::deserialize(d)? {
+        H::Name(n) if n.eq_ignore_ascii_case("standard") => LINE_STANDARD,
+        H::Name(_) => LINE_COMFORTABLE,
+        H::Num(x) => (x as f32).clamp(1.0, 3.0),
+    })
+}
+
+/// The value written in settings.toml for a line height.
+pub fn line_height_toml(h: f32) -> String {
+    if (h - LINE_COMFORTABLE).abs() < 0.005 {
+        "\"comfortable\"".into()
+    } else if (h - LINE_STANDARD).abs() < 0.005 {
+        "\"standard\"".into()
+    } else {
+        format!("{h:.2}")
+    }
+}
+
 const DEFAULT_SETTINGS: &str = r#"# Préférences de Florm (enregistrer ce fichier les applique immédiatement)
 # langue de l'interface : "fr" (français), "en" (English) ; vide = celle du système
 language = ""
 font_size = 15.0
+# hauteur des lignes de l'éditeur, comme Zed : "comfortable" (1,618), "standard" (1,3) ou un nombre (1.5…)
+line_height = "comfortable"
 tab_size = 4
 translate_tabs_to_spaces = true
 # Thèmes intégrés : Florm, Florm Light, Florm Minimal (Light), et « Florm » + Monokai, One Dark, Dracula, GitHub Light,
@@ -844,6 +881,20 @@ fn set_setting_in(p: &std::path::Path, key: &str, value: &str) -> Result<(), Str
 
 #[cfg(test)]
 mod tests {
+
+    /// The line height is written as in Zed: a name or a number.
+    #[test]
+    fn line_height_as_in_zed() {
+        let h = |v: &str| toml::from_str::<Settings>(&format!("line_height = {v}")).unwrap().line_height;
+        assert_eq!(h("\"comfortable\""), LINE_COMFORTABLE);
+        assert_eq!(h("\"standard\""), LINE_STANDARD);
+        assert_eq!(h("1.5"), 1.5);
+        assert_eq!(h("2"), 2.0);
+        assert_eq!(h("9"), 3.0, "kept readable");
+        assert_eq!(Settings::default().line_height, LINE_COMFORTABLE);
+        assert_eq!(line_height_toml(LINE_STANDARD), "\"standard\"");
+        assert_eq!(line_height_toml(1.45), "1.45");
+    }
     use super::*;
 
     /// A value written over several lines by hand is replaced whole: the file stays valid.

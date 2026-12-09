@@ -116,6 +116,7 @@ impl App {
                 let lang = s.lang_of(doc.path.as_deref());
                 let opts = editor_view::ViewOpts {
                     font_size: s.font_size,
+                    line_height: s.line_height,
                     minimap: s.show_minimap,
                     wrap: lang.word_wrap,
                     inline_diff: s.inline_diff || by_claude,

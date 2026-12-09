@@ -416,7 +416,7 @@ impl App {
         }
         let Some((x, bottom)) = d.caret_screen else { return };
         let font = egui::FontId::monospace(self.settings.font_size * 0.92);
-        let row = crate::editor_view::line_height(self.settings.font_size, 0.0);
+        let row = crate::editor_view::line_height(self.settings.font_size, self.settings.line_height, 0.0);
         let (fg, accent) = (self.hl.colors.fg, self.hl.colors.accent);
         egui::Area::new(egui::Id::unique("signature"))
             .order(egui::Order::Foreground)

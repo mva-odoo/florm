@@ -53,6 +53,8 @@ const BP_W: f32 = 14.0;
 /// How the editor shows a document (from the settings).
 pub struct ViewOpts<'a> {
     pub font_size: f32,
+    /// Height of a line, times the font size (`Settings::line_height`).
+    pub line_height: f32,
     pub minimap: bool,
     /// Soft wrap: the long lines continue on the rows under them.
     pub wrap: bool,
@@ -99,6 +101,7 @@ impl Default for ViewOpts<'_> {
     fn default() -> Self {
         ViewOpts {
             font_size: 14.0,
+            line_height: crate::config::LINE_COMFORTABLE,
             minimap: false,
             wrap: false,
             inline_diff: false,
@@ -168,7 +171,7 @@ pub fn show(ui: &mut Ui, doc: &mut Document, hl: &Highlighting, opts: &ViewOpts,
     }
     let font = FontId::monospace(opts.font_size);
     let (rh, cw) = ui.fonts_mut(|f| (f.row_height(&font), char_width(f, &font)));
-    let rh = line_height(opts.font_size, rh);
+    let rh = line_height(opts.font_size, opts.line_height, rh);
     let bg = hl.colors.bg;
     if opts.minimap {
         egui::Panel::right(id.with("minimap"))
@@ -184,9 +187,10 @@ pub fn show(ui: &mut Ui, doc: &mut Document, hl: &Highlighting, opts: &ViewOpts,
         .inner
 }
 
-/// Height of a row: Zed's comfortable line height (1.618 × the font size), the text centered in it.
-pub fn line_height(font_size: f32, glyph_h: f32) -> f32 {
-    (font_size * 1.618).round().max(glyph_h)
+/// Height of a row: `factor` × the font size (Zed's comfortable 1.618 by default), the text
+/// centered in it; never less than the letters.
+pub fn line_height(font_size: f32, factor: f32, glyph_h: f32) -> f32 {
+    (font_size * factor).round().max(glyph_h)
 }
 
 /// Line `l` with its syntax colors, from visual column `vstart` to `vend` (tabs expanded):
@@ -1794,7 +1798,7 @@ mod tests {
         let opts = |debug| ViewOpts { font_size: 14.0, minimap: false, wrap: false, inline_diff: false, sticky: false, rulers: &[], notes: &[], tests: &[], rainbow: false, whitespace: false, debug, exec_line: Some(1), blame_gutter: false, ..Default::default() };
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 400.0));
         let _ = crate::run_ui(&ctx, Default::default(), |_| {});
-        let rh = line_height(14.0, ctx.fonts_mut(|f| f.row_height(&FontId::monospace(14.0))));
+        let rh = line_height(14.0, crate::config::LINE_COMFORTABLE, ctx.fonts_mut(|f| f.row_height(&FontId::monospace(14.0))));
         let frame = |doc: &mut Document, events: Vec<egui::Event>, debug: bool| {
             let _ = crate::run_ui(&ctx, egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| show(ui, doc, &hl, &opts(debug), &[], Id::unique("ed")));

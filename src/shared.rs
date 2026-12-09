@@ -323,7 +323,7 @@ mod tests {
     /// The settings a shared repository may set: appearance, behaviour, toggles. Nothing that
     /// names a command, a program, a folder used as configuration or that grants a permission.
     const SHARED: &[&str] = &[
-        "language", "font_size", "tab_size", "translate_tabs_to_spaces", "theme", "accent_color", "text_softness", "editor_font", "ui_font", "show_minimap",
+        "language", "font_size", "line_height", "tab_size", "translate_tabs_to_spaces", "theme", "accent_color", "text_softness", "editor_font", "ui_font", "show_minimap",
         "spell_check", "rainbow_brackets", "show_whitespace", "word_wrap", "sticky_scroll", "rulers", "breadcrumbs", "diff_side_by_side",
         "git", "github", "claude", "claude_done_blink", "claude_done_sound", "claude_max_columns", "claude_native", "claude_idle_minutes", "markdown_toolbar", "tree_git_info", "inline_diff", "auto_pair",
         "keyboard_hints", "ai_complete", "lint_on_save", "lint_live", "lint_ignore_flake8", "lint_ignore_ruff", "lint_ignore_pylint", "lint_ignore_eslint",

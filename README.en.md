@@ -449,6 +449,7 @@ Changes apply on save. The theme chosen through “View → Theme…”, the min
 ```toml
 language = "fr"
 font_size = 15.0
+line_height = "comfortable"   # as in Zed: "comfortable" (1.618), "standard" (1.3) or a number
 tab_size = 4
 translate_tabs_to_spaces = true
 theme = "Florm One Dark"

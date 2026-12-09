@@ -35,7 +35,7 @@ fn table() -> Vec<(&'static str, &'static [&'static str], &'static [&'static str
     let ts = tree_sitter_typescript::HIGHLIGHTS_QUERY;
     let c = tree_sitter_c::HIGHLIGHT_QUERY;
     vec![
-        ("Python", &["py", "pyi", "pyw"], &["Python"], tree_sitter_python::LANGUAGE.into(), tree_sitter_python::HIGHLIGHTS_QUERY.to_string()),
+        ("Python", &["py", "pyi", "pyw"], &["Python"], tree_sitter_python::LANGUAGE.into(), format!("{}{PY_PARAMS}", tree_sitter_python::HIGHLIGHTS_QUERY)),
         ("JavaScript", &["js", "mjs", "cjs", "jsx"], &["JavaScript"], tree_sitter_javascript::LANGUAGE.into(), format!("{js}\n{jsx}")),
         ("TypeScript", &["ts", "mts", "cts"], &[], tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(), format!("{js}\n{ts}")),
         ("TSX", &["tsx"], &[], tree_sitter_typescript::LANGUAGE_TSX.into(), format!("{js}\n{jsx}\n{ts}")),
@@ -93,6 +93,16 @@ pub fn warm_up() {
         }
     });
 }
+
+/// The parameters of a Python function, which the grammar's query leaves as plain variables:
+/// colored as in Zed (One Light's red).
+const PY_PARAMS: &str = "
+(parameters (identifier) @variable.parameter)
+(default_parameter name: (identifier) @variable.parameter)
+(typed_parameter (identifier) @variable.parameter)
+(typed_default_parameter name: (identifier) @variable.parameter)
+(lambda_parameters (identifier) @variable.parameter)
+";
 
 /// The names of the grammars compiled into Florm.
 #[cfg(test)]
@@ -492,6 +502,7 @@ mod tests {
         let len = |sc: &str| Some(sc.len() as u8);
         assert_eq!(scope_at(&s[0], 0), len("keyword.control"), "def: {:?}", s[0]);
         assert_eq!(scope_at(&s[0], 4), len("entity.name.function"));
+        assert_eq!(scope_at(&s[0], 6), len("variable.parameter"), "the parameter: {:?}", s[0]);
         assert_eq!(scope_at(&s[1], 11), len("support.function"), "len: {:?}", s[1]);
         assert_eq!(scope_at(&s[1], 20), len("comment"));
         assert_eq!(scope_at(&s[2], 4), len("string"));

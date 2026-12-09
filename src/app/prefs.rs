@@ -418,6 +418,26 @@ impl App {
                 pref_row(ui, rc, t!("Taille du texte", "Text size"), t!("Taille de la police de l'éditeur (Ctrl+= / Ctrl+- aussi).", "Font size of the editor (Ctrl+= / Ctrl+- too)."), |ui| {
                     ui.add(egui::Slider::new(&mut s.font_size, 9.0..=28.0).step_by(0.5).suffix(" px"));
                 });
+                pref_row(ui, rc, t!("Interligne", "Line height"), t!("La hauteur des lignes de l'éditeur, comme dans Zed : confortable (1,618 × la taille du texte), standard (1,3), ou une valeur à choisir.", "The height of the editor's lines, as in Zed: comfortable (1.618 × the text size), standard (1.3), or a value of your own."), |ui| {
+                    let (comfy, std) = (config::LINE_COMFORTABLE, config::LINE_STANDARD);
+                    let named = |h: f32, v: f32| (h - v).abs() < 0.005;
+                    let mut custom = !named(s.line_height, comfy) && !named(s.line_height, std);
+                    ui.horizontal(|ui| {
+                        if ui.selectable_label(named(s.line_height, comfy), t!("Confortable", "Comfortable")).clicked() {
+                            s.line_height = comfy;
+                        }
+                        if ui.selectable_label(named(s.line_height, std), t!("Standard", "Standard")).clicked() {
+                            s.line_height = std;
+                        }
+                        if ui.selectable_label(custom, t!("Autre", "Custom")).clicked() && !custom {
+                            s.line_height = 1.5;
+                            custom = true;
+                        }
+                        if custom {
+                            ui.add(egui::Slider::new(&mut s.line_height, 1.0..=2.5).step_by(0.05));
+                        }
+                    });
+                });
                 if self.prefs.font_list.is_none() && !self.prefs.font_list_loading {
                     self.prefs.font_list_loading = true;
                     self.jobs.spawn(|| JobResult::Fonts(crate::fonts::scan()));
@@ -1175,6 +1195,9 @@ impl App {
         }
         if s.font_size != before.font_size {
             self.persist("font_size", format!("{:.1}", s.font_size));
+        }
+        if s.line_height != before.line_height {
+            self.persist("line_height", config::line_height_toml(s.line_height));
         }
         if s.accent_color != before.accent_color || s.text_softness != before.text_softness {
             self.hl.set_overrides(highlight::parse_hex(&s.accent_color), s.text_softness);
