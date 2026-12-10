@@ -56,10 +56,10 @@ pub struct Nav {
 }
 
 /// Focus id of the tree (arrows, Enter… move in it instead of the editor).
-const ROW_H: f32 = 24.0;
+const ROW_H: f32 = 25.0;
 /// The names of the tree, as large as Zed's (its interface at 16 px): at 13 they looked small and
 /// thin beside the code; the counts and badges beside them a step smaller.
-const TREE_FONT: f32 = 14.5;
+const TREE_FONT: f32 = 15.0;
 const TREE_SMALL: f32 = 12.5;
 /// The step of each level of the tree.
 const INDENT: f32 = 20.0;
@@ -1007,12 +1007,10 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
     go
 }
 
-/// The names of the tree: a touch darker than the other texts of the panels on a light theme
-/// (darker, egui's text looks bold).
+/// The names of the tree: as in Zed, the text color softened a little toward the panel (pure,
+/// egui's text looks bold).
 fn name_color(v: &egui::Visuals) -> Color32 {
-    let bg = v.panel_fill;
-    let light = bg.r() as u32 + bg.g() as u32 + bg.b() as u32 > 384;
-    if light { mix(v.text_color(), Color32::BLACK, 0.12) } else { v.text_color() }
+    mix(v.text_color(), v.panel_fill, 0.12)
 }
 
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
