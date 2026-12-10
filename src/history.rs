@@ -448,6 +448,52 @@ pub enum DiffClick {
 
 /// The lines chosen in a hunk of a stacked diff (click, Shift+click, Ctrl+click), to stage,
 /// unstage or discard only them.
+/// Text chosen with the mouse in a diff (dragged over), copied by Ctrl+C or its menu: each end
+/// is (row of the view, character of its line); `side`: the right side of a side-by-side diff.
+#[derive(Clone, Copy, Default)]
+struct TextSel {
+    /// The rows it belongs to: other rows (a file folded, another diff) start with nothing chosen.
+    key: u64,
+    side: u8,
+    a: (usize, usize),
+    b: (usize, usize),
+    dragging: bool,
+}
+
+impl TextSel {
+    fn range(&self) -> Option<((usize, usize), (usize, usize))> {
+        (self.a != self.b).then(|| if self.a <= self.b { (self.a, self.b) } else { (self.b, self.a) })
+    }
+}
+
+/// The line of row `row` on side `side` (a header, a gap or a note: none).
+fn stack_line(row: StackRow, side: u8) -> Option<usize> {
+    match row {
+        StackRow::Line(i) => Some(i),
+        StackRow::Pair(l, r) => if side == 0 { l } else { r },
+        _ => None,
+    }
+}
+
+/// The text chosen by `sel` in `rows`: the code lines without their mark (+, −, space).
+fn chosen_text(lines: &[DiffLine], rows: &[StackRow], sel: &TextSel) -> String {
+    let Some((lo, hi)) = sel.range() else { return String::new() };
+    let mut out: Vec<String> = Vec::new();
+    for r in lo.0..=hi.0.min(rows.len().saturating_sub(1)) {
+        let Some(i) = stack_line(rows[r], sel.side) else { continue };
+        let l = &lines[i];
+        let code = matches!(l.kind, DiffKind::Context | DiffKind::Added | DiffKind::Removed);
+        if !code && lo.0 != hi.0 {
+            continue;
+        }
+        let chars: Vec<char> = l.text.chars().collect();
+        let start = if r == lo.0 { lo.1 } else { 0 }.max(code as usize).min(chars.len());
+        let end = if r == hi.0 { hi.1 } else { chars.len() }.min(chars.len()).max(start);
+        out.push(chars[start..end].iter().collect());
+    }
+    out.join("\n")
+}
+
 #[derive(Clone, Default)]
 struct LineSel {
     /// The diff it belongs to: another diff starts with nothing chosen.
@@ -707,6 +753,7 @@ pub fn stacked_diff_view(
     let found = find_bar(ui, id, lines, files, collapsed, &mut jump);
     let place = ui.available_rect_before_wrap();
     let side = side_by_side();
+    let side_mode = side;
     // rows: lines before the first file (messages), then each file; built again only when the
     // diff, the files folded, the notes or the layout change (not at each frame)
     let mut folded: Vec<usize> = collapsed.iter().copied().collect();
@@ -801,6 +848,12 @@ pub fn stacked_diff_view(
         "Click: choose the line (Shift+click: up to here, Ctrl+click: one more), then the button of the block · Double-click: open the file"
     );
     let open_tip = t!("Double-clic : ouvrir le fichier à cette ligne", "Double-click: open the file at this line");
+    let tsel_id = egui::Id::unique(id).with("text_sel");
+    let mut tsel = ui.ctx().data(|d| d.get_temp::<TextSel>(tsel_id)).filter(|t| t.key == key).unwrap_or(TextSel { key, ..Default::default() });
+    let chosen = tsel.range();
+    let mut copy_now = false;
+    let mut press_on_text = false;
+    let mut clicked_row = false;
     let mut area = egui::ScrollArea::both().id_salt(id).auto_shrink([false, false]);
     if let Some(j) = jump {
         let sid = ui.make_persistent_id(id);
@@ -835,6 +888,27 @@ pub fn stacked_diff_view(
         let origin = ui.min_rect().min;
         ui.allocate_space(egui::vec2(w, total));
         let visible = ui.clip_rect();
+        // where the text of a side starts, and the (row, character) under a point
+        let text_left = |side: u8| origin.x + if side_mode { half * side as f32 + cw * 7.0 } else { nums_w };
+        let at_point = |pos: Pos2, side: u8| {
+            let r = tops.partition_point(|t| *t <= pos.y - origin.y).saturating_sub(1).min(rows.len().saturating_sub(1));
+            let col = ((pos.x - text_left(side)) / cw).round().max(0.0) as usize;
+            (r, col)
+        };
+        // the chosen text of row `r` on its side: from the character `a` to `b` of its line
+        let paint_chosen = |ui: &Ui, r: usize, rect: Rect| {
+            let Some((lo, hi)) = chosen else { return };
+            if r < lo.0 || r > hi.0 {
+                return;
+            }
+            let Some(i) = stack_line(rows[r], tsel.side) else { return };
+            let len = lines[i].text.chars().count();
+            let a = if r == lo.0 { lo.1.min(len) } else { 0 };
+            let b = if r == hi.0 { hi.1.min(len) } else { len + 1 };
+            let x = text_left(tsel.side);
+            let band = Rect::from_min_max(Pos2::new(x + a as f32 * cw, rect.top()), Pos2::new(x + b.max(a) as f32 * cw, rect.bottom()));
+            ui.painter().rect_filled(band, 0.0, v.selection.bg_fill.gamma_multiply(0.7));
+        };
         let first = tops.partition_point(|t| *t <= viewport.min.y).saturating_sub(1);
         for r in first..rows.len() {
             if tops[r] > viewport.max.y {
@@ -860,7 +934,24 @@ pub fn stacked_diff_view(
                 }
                 continue;
             }
-            let resp = ui.interact(rect, egui::Id::unique(id).with(("row", r)), Sense::click());
+            let code_row = matches!(rows[r], StackRow::Line(_) | StackRow::Pair(..));
+            let resp = ui.interact(rect, egui::Id::unique(id).with(("row", r)), if code_row { Sense::click_and_drag() } else { Sense::click() });
+            if code_row {
+                // a press there starts choosing text (dragged), a click lets it go
+                press_on_text |= resp.drag_started();
+                clicked_row |= resp.clicked();
+                if resp.hovered() && ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| p.x >= text_left(if side_mode && p.x >= origin.x + half { 1 } else { 0 })) {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+                }
+                if chosen.is_some() {
+                    resp.context_menu(|ui| {
+                        if ui.button(t!("Copier", "Copy")).clicked() {
+                            copy_now = true;
+                            ui.close();
+                        }
+                    });
+                }
+            }
             let p = ui.painter();
             match rows[r] {
                 StackRow::Note(_) => {}
@@ -870,6 +961,7 @@ pub fn stacked_diff_view(
                     for i in [l, rt].into_iter().flatten() {
                         tint_found(ui.painter(), rect, &found, i);
                     }
+                    paint_chosen(ui, r, rect);
                     for (side, i) in [(0.0, l), (1.0, rt)] {
                         if i.is_some_and(|i| sel.lines.contains(&i)) {
                             let r = Rect::from_min_size(Pos2::new(rect.left() + half * side, rect.top()), egui::vec2(half, rect.height()));
@@ -942,6 +1034,7 @@ pub fn stacked_diff_view(
                     let text_x = if side { cw * 7.0 } else { nums_w };
                     p.text(Pos2::new(rect.left() + text_x, y), Align2::LEFT_CENTER, &l.text, font.clone(), color);
                     tint_found(p, rect, &found, i);
+                    paint_chosen(ui, r, rect);
                     if l.kind == DiffKind::Hunk && !hunk_buttons.is_empty() {
                         let right = rect.right().min(visible.right()) - 6.0;
                         let area = Rect::from_min_max(Pos2::new(rect.left().max(right - 420.0), rect.top() + 2.0), Pos2::new(right, rect.bottom() - 2.0));
@@ -973,7 +1066,42 @@ pub fn stacked_diff_view(
                 }
             }
         }
+        // choosing text: from where the button was pressed to the pointer, the view scrolled
+        // when it goes past its top or bottom
+        if press_on_text {
+            if let Some(start) = ui.input(|i| i.pointer.press_origin()) {
+                let side = if side_mode && start.x >= origin.x + half { 1 } else { 0 };
+                let a = at_point(start, side);
+                tsel = TextSel { key, side, a, b: a, dragging: true };
+            }
+        } else if clicked_row {
+            tsel = TextSel { key, ..Default::default() };
+        }
+        if tsel.dragging {
+            if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
+                tsel.b = at_point(pos, tsel.side);
+                let past = if pos.y > visible.bottom() { pos.y - visible.bottom() } else if pos.y < visible.top() { pos.y - visible.top() } else { 0.0 };
+                if past != 0.0 {
+                    ui.scroll_with_delta(egui::vec2(0.0, -past.clamp(-40.0, 40.0)));
+                }
+                ui.ctx().request_repaint();
+            }
+            if !ui.input(|i| i.pointer.primary_down()) {
+                tsel.dragging = false;
+            }
+        }
     });
+    // Ctrl+C (when no field has the keyboard: the editor behind keeps it, unseen) or « Copier »
+    // of its menu
+    let free = ui.memory(|m| m.focused().is_none_or(|f| f == crate::editor_view::editor_id()));
+    let ctrl_c = free && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy)));
+    if (copy_now || ctrl_c) && tsel.range().is_some() {
+        let text = chosen_text(lines, &rows, &tsel);
+        if !text.is_empty() {
+            ui.ctx().copy_text(text);
+        }
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(tsel_id, tsel));
     if selectable {
         ui.ctx().data_mut(|d| d.insert_temp(sel_id, sel));
     }
@@ -1570,6 +1698,55 @@ mod diff_tests {
             });
         }
         assert!(folded.contains(&0));
+    }
+
+    #[test]
+    fn text_dragged_over_is_copied_without_the_marks() {
+        let text = "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n-alpha\n+ALPHA\n beta\n";
+        let lines = parse_diff(text);
+        let files = diff_files(&lines);
+        let mut folded = std::collections::HashSet::new();
+        let ctx = egui::Context::default();
+        let frame = |folded: &mut std::collections::HashSet<usize>, events: Vec<egui::Event>| {
+            let input = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1000.0, 600.0))), ..Default::default() };
+            let out = crate::run_ui(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    stacked_diff_view(ui, &lines, &files, folded, "copy", &[], &[], None, None);
+                });
+            });
+            let mut texts: Vec<(String, Rect)> = Vec::new();
+            fn walk(s: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+                match s {
+                    egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()))),
+                    egui::Shape::Vec(v) => v.iter().for_each(|x| walk(x, out)),
+                    _ => {}
+                }
+            }
+            out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
+            let copied = out.platform_output.commands.iter().find_map(|c| if let egui::OutputCommand::CopyText(t) = c { Some(t.clone()) } else { None });
+            (texts, copied)
+        };
+        let (texts, _) = frame(&mut folded, Vec::new());
+        let row = |t: &str| texts.iter().find(|(x, _)| x == t).map(|(_, r)| *r).unwrap_or_else(|| panic!("{t}: {texts:?}"));
+        let (a, b) = (row("+ALPHA"), row(" beta"));
+        // from the start of « ALPHA » (after its mark) to the end of « beta »
+        let cw = a.width() / 6.0;
+        let from = Pos2::new(a.left() + cw * 1.2, a.center().y);
+        let to = Pos2::new(b.right() + 2.0, b.center().y);
+        let press = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        frame(&mut folded, vec![egui::Event::PointerMoved(from), press(from, true)]);
+        for k in 1..=5 {
+            let p = from + (to - from) * (k as f32 / 5.0);
+            frame(&mut folded, vec![egui::Event::PointerMoved(p)]);
+        }
+        frame(&mut folded, vec![press(to, false)]);
+        let (_, copied) = frame(&mut folded, vec![egui::Event::Copy]);
+        assert_eq!(copied.as_deref(), Some("ALPHA\nbeta"));
+        // a click lets it go: nothing more to copy
+        frame(&mut folded, vec![egui::Event::PointerMoved(from), press(from, true)]);
+        frame(&mut folded, vec![press(from, false)]);
+        let (_, copied) = frame(&mut folded, vec![egui::Event::Copy]);
+        assert!(copied.is_none());
     }
 
     #[test]

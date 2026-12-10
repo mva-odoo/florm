@@ -328,6 +328,9 @@ d'habitude.
   chaque commit montre tout le bloc qui a changé autour de ces lignes, avec un peu de contexte, et le dernier est la
   création du fichier (✚).
   L'historique s'ouvre dans un onglet (↑ / ↓ pour passer d'un commit à l'autre, Échap pour revenir).
+- **Copier dans un diff** (Git, pull requests) : glisse sur le code pour le choisir, puis
+  **Ctrl+C** ou clic droit → **Copier**. Les signes + et − du début des lignes ne sont pas copiés ;
+  côte à côte, seul le côté où tu as commencé est pris. Un clic efface le choix.
 - **Diffs côte à côte** : le bouton **◫ Côte à côte**, en bas à droite de chaque diff (Git,
   historique, revue de Claude, pull requests), met l'ancienne version à gauche et la nouvelle à
   droite, chaque ligne remplacée en face de la nouvelle, avec les mots changés plus foncés.

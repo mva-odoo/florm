@@ -316,6 +316,9 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   block that changed around these lines, with some context, and the last one is the creation
   of the file (✚). The history opens in a tab (↑ / ↓ to
   go from one commit to the next, Escape to come back).
+- **Copying in a diff** (Git, pull requests): drag over the code to choose it, then **Ctrl+C**
+  or right click → **Copy**. The + and − marks at the start of the lines are not copied; side by
+  side, only the side you started on is taken. A click clears the choice.
 - **Side-by-side diffs**: the **◫ Side by side** button, at the bottom right of every diff (Git,
   history, Claude's review, pull requests), puts the old version on the left and the new one on
   the right, each replaced line facing its new version, with the changed words darker.
