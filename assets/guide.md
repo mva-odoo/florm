@@ -39,6 +39,9 @@ bas ouvert et la barre latérale affichée ou non.
 
 ## Éditer
 
+- **La barre de défilement**, à droite du texte, toujours visible comme dans Zed : on y voit d'un
+  coup d'œil les changements depuis le dernier commit (à gauche : vert ajouté, jaune modifié,
+  rouge supprimé), les erreurs et avertissements (à droite, rouge ou orange) et la ligne du curseur.
 - **Plusieurs curseurs** : **Ctrl+D** sélectionne le mot puis ajoute l'occurrence suivante,
   **Alt+F3** les prend toutes, **Ctrl+Maj+L** met un curseur sur chaque ligne sélectionnée,
   **Ctrl+Alt+↑ / ↓** en ajoute un au-dessus / en dessous, **Ctrl+clic** où tu veux.

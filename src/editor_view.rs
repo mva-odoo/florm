@@ -431,6 +431,23 @@ fn text_area(
     if let Some(y) = doc.scroll_request.take() {
         sa = sa.vertical_scroll_offset(y.max(0.0));
     }
+    // as in Zed: a scroll bar always there, its handle seen at rest; the changes, the problems
+    // and the cursor marked on it (below)
+    let saved_scroll = ui.spacing().scroll;
+    {
+        let sc = &mut ui.spacing_mut().scroll;
+        *sc = egui::style::ScrollStyle { fade: saved_scroll.fade, kinetic: saved_scroll.kinetic, ..egui::style::ScrollStyle::solid() };
+        sc.bar_width = 10.0;
+        sc.bar_inner_margin = 2.0;
+        sc.bar_outer_margin = 2.0;
+        sc.handle_min_length = 24.0;
+        sc.dormant_handle_opacity = 0.7;
+        sc.active_handle_opacity = 0.9;
+        sc.interact_handle_opacity = 1.0;
+        sc.dormant_background_opacity = 0.0;
+        sc.active_background_opacity = 0.0;
+        sc.interact_background_opacity = 0.0;
+    }
     let out = sa.show_viewport(ui, |ui, vp| {
         let content_w = if wrap_cols.is_some() { 0.0 } else { gutter_w + (doc.max_cols as f32 + 8.0) * cw };
         let beyond = if opts.scroll_beyond { (vp.height() - 3.0 * rh).max(0.0) } else { rh };
@@ -1606,11 +1623,59 @@ fn text_area(
         }
         resp
     });
+    let bar_w = ui.spacing().scroll.allocated_width();
+    ui.spacing_mut().scroll = saved_scroll;
+    scroll_marks(ui, doc, &rm, rh, out.inner_rect, bar_w, out.content_size.y);
     doc.wraps = wraps;
     doc.scroll_y = out.state.clamped_offset().y;
     doc.view_h = out.inner_rect.height();
     doc.page_lines = ((doc.view_h / rh) as usize).saturating_sub(1).max(1);
     out.inner
+}
+
+/// On the scroll bar at the right of `view`, as in Zed: the changes since the last commit (at
+/// its left, green, yellow, red), the problems (at its right, red or orange) and the cursor line.
+fn scroll_marks(ui: &Ui, doc: &Document, rm: &RowMap, rh: f32, view: Rect, bar_w: f32, content_h: f32) {
+    if bar_w <= 0.0 || content_h <= 0.0 {
+        return;
+    }
+    let track = Rect::from_min_max(Pos2::new(view.right(), view.top()), Pos2::new(view.right() + bar_w, view.bottom()));
+    let p = ui.painter().with_clip_rect(track);
+    let v = ui.visuals();
+    // the track: a fine line at its left, as the other edges of the panels
+    p.vline(track.left() + 0.5, track.y_range(), Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color));
+    let nlines = doc.rope.len_lines();
+    let y_of = |l: usize| track.top() + rm.row(l.min(nlines.saturating_sub(1))) as f32 * rh / content_h * track.height();
+    // at least 2 px, else a one-line change in a long file is not seen
+    let span = |a: usize, b: usize| {
+        let (y0, y1) = (y_of(a), y_of(b.max(a + 1)));
+        (y0, (y1 - y0).max(2.0))
+    };
+    for h in &doc.hunks {
+        let col = match h.kind() {
+            GitMark::Added => highlight::green(),
+            GitMark::Modified => highlight::yellow(),
+            GitMark::Deleted => highlight::red(),
+        };
+        let (y, hgt) = span(h.new_start, h.new_end);
+        p.rect_filled(Rect::from_min_size(Pos2::new(track.left() + 2.0, y), egui::vec2(3.0, hgt)), 0.0, col);
+    }
+    let mut problems: HashMap<usize, Severity> = HashMap::new();
+    for d in &doc.diagnostics {
+        let e = problems.entry(d.line).or_insert(d.severity);
+        if d.severity == Severity::Error {
+            *e = Severity::Error;
+        }
+    }
+    for (l, sev) in problems {
+        let col = if sev == Severity::Error { highlight::red() } else { highlight::yellow() };
+        let (y, hgt) = span(l, l + 1);
+        p.rect_filled(Rect::from_min_size(Pos2::new(track.right() - 5.0, y), egui::vec2(3.0, hgt)), 0.0, col);
+    }
+    // the cursor: a thin line across
+    let caret = doc.rope.char_to_line(doc.primary_sel().head);
+    let y = y_of(caret);
+    p.hline(track.x_range().shrink(1.0), y + 0.5, Stroke::new(1.5, v.text_color().gamma_multiply(0.6)));
 }
 
 enum Peek {

@@ -39,6 +39,9 @@ sidebar shown or not.
 
 ## Editing
 
+- **The scroll bar**, at the right of the text, always shown as in Zed: at a glance, the changes
+  since the last commit (at its left: green added, yellow changed, red removed), the errors and
+  warnings (at its right, red or orange) and the cursor line.
 - **Several cursors**: **Ctrl+D** selects the word then adds the next occurrence, **Alt+F3**
   takes them all, **Ctrl+Shift+L** puts a cursor on each selected line, **Ctrl+Alt+↑ / ↓** adds
   one above / below, **Ctrl+click** where you want. **Alt+drag** (or drag with the middle button)
