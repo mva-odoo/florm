@@ -110,7 +110,7 @@ impl App {
         let mut bar_act: Option<GitBarAct> = None;
         let remotes = self.git.remotes.clone();
         let repo_dir = self.history.repo.clone();
-        let row = ui.horizontal(|ui| {
+        let row = ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             // the repository first and large (easy to mistake in a project with several)
             let labels: Vec<String> = repo_choices.iter().map(|(_, l)| l.clone()).collect();
@@ -308,7 +308,7 @@ impl App {
                 if h.loading {
                     spinner(ui);
                 }
-                crate::input::add(ui, egui::TextEdit::singleline(&mut h.filter).hint_text(t!("🔍 Filtrer : message, auteur, hash, branche…", "🔍 Filter: message, author, hash, branch…")).desired_width(220.0))
+                crate::input::add_in_bar(ui, egui::TextEdit::singleline(&mut h.filter).hint_text(t!("🔍 Filtrer : message, auteur, hash, branche…", "🔍 Filter: message, author, hash, branch…")).desired_width(220.0))
                     .on_hover_text(t!("↑ ↓ commits · ← → fichiers du diff · Page ↑ ↓ défiler", "↑ ↓ commits · ← → files of the diff · Page ↑ ↓ scroll"));
             });
         });

@@ -12,7 +12,11 @@ pub fn add(ui: &mut Ui, edit: TextEdit) -> Response {
     // the frame goes behind the text: its place is kept, it is painted once the state is known
     let behind = ui.painter().add(Shape::Noop);
     let ir = egui::Frame::NONE.inner_margin(MARGIN).show(ui, |ui| ui.add(edit.frame(egui::Frame::NONE)));
-    let (r, rect) = (ir.inner, ir.response.rect);
+    paint(ui, behind, ir.inner, ir.response.rect)
+}
+
+/// Its frame, behind it (`behind`), now that its state is known.
+fn paint(ui: &Ui, behind: egui::layers::ShapeIdx, r: Response, rect: egui::Rect) -> Response {
     let v = ui.visuals();
     // as in Zed: the line color, the accent once it has the keyboard, a little rounded
     let stroke = if r.has_focus() {
@@ -26,6 +30,15 @@ pub fn add(ui: &mut Ui, edit: TextEdit) -> Response {
     ui.painter().set(behind, Shape::rect_filled(rect, 4.0, fill));
     ui.painter().rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Middle);
     r
+}
+
+/// The same field, as high as the buttons of a view's bar (`view_bar::ITEM_H`).
+pub fn add_in_bar(ui: &mut Ui, edit: TextEdit) -> Response {
+    let font_h = ui.text_style_height(&egui::TextStyle::Body);
+    let pad = ((crate::view_bar::ITEM_H - font_h) / 2.0).floor().max(1.0) as i8;
+    let behind = ui.painter().add(Shape::Noop);
+    let ir = egui::Frame::NONE.inner_margin(Margin { left: 8, right: 8, top: pad, bottom: pad }).show(ui, |ui| ui.add(edit.frame(egui::Frame::NONE).margin(Margin::ZERO)));
+    paint(ui, behind, ir.inner, ir.response.rect)
 }
 
 #[cfg(test)]

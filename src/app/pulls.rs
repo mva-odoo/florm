@@ -521,7 +521,7 @@ impl App {
         crate::view_bar::header("pr_bar", ui)
             .show(ui, |ui| {
                 crate::view_bar::style(ui);
-                ui.horizontal(|ui| {
+                ui.horizontal_centered(|ui| {
                     crate::view_bar::title(ui, "Pull requests");
                     crate::view_bar::sep(ui);
                     let labels: Vec<String> = repo_choices.iter().map(|(_, l)| l.clone()).collect();
@@ -553,7 +553,8 @@ impl App {
                     if before != (p.state, p.who) {
                         act = Some(PrAct::Reload);
                     }
-                    ui.add_enabled_ui(usable, |ui| crate::input::add(ui, egui::TextEdit::singleline(&mut p.filter).hint_text(t!("🔍 Filtrer : titre, auteur, branche, numéro…", "🔍 Filter: title, author, branch, number…")).desired_width(240.0)));
+                    ui.add_space(4.0);
+                    ui.add_enabled_ui(usable, |ui| crate::input::add_in_bar(ui, egui::TextEdit::singleline(&mut p.filter).hint_text(t!("🔍 Filtrer : titre, auteur, branche, numéro…", "🔍 Filter: title, author, branch, number…")).desired_width(240.0)));
                     if p.loading || p.busy {
                         spinner(ui);
                     }

@@ -124,7 +124,7 @@ pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
     crate::view_bar::header(egui::Id::unique("claude_bar").with(c.id), ui)
         .show(ui, |ui| {
             crate::view_bar::style(ui);
-            ui.horizontal(|ui| {
+            ui.horizontal_centered(|ui| {
                 // its folder is set once something was said: then a plain label (a disabled list
                 // was faded until hard to read), the dot in the color of its project
                 let color = hub::project_color(dir_name, ui.visuals().dark_mode);

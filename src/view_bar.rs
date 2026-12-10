@@ -27,11 +27,28 @@ pub fn header(id: impl std::hash::Hash + std::fmt::Debug, ui: &egui::Ui) -> egui
         .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 12, right: 10, top: 4, bottom: 4 }))
 }
 
-/// Inside a bar: its buttons, menus and labels at `UI_TEXT`, centered in its height.
+/// The height of what a bar holds (buttons, menus, its field): all the same, centered in it.
+pub const ITEM_H: f32 = 24.0;
+
+/// Inside a bar: its buttons, menus and labels at `UI_TEXT`, all as high (`ITEM_H`); as in Zed,
+/// buttons and menus are plain text, a soft background under the pointer or while open.
 pub fn style(ui: &mut egui::Ui) {
     let s = ui.style_mut();
     for t in [egui::TextStyle::Body, egui::TextStyle::Button] {
         s.text_styles.insert(t, egui::FontId::proportional(UI_TEXT));
+    }
+    s.spacing.button_padding = egui::vec2(7.0, 3.0);
+    s.spacing.interact_size.y = ITEM_H;
+    let w = &mut s.visuals.widgets;
+    let soft = w.hovered.weak_bg_fill.gamma_multiply(0.7);
+    w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+    for v in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+        v.bg_stroke = egui::Stroke::NONE;
+        v.corner_radius = egui::CornerRadius::same(5);
+        v.expansion = 0.0;
+    }
+    for v in [&mut w.hovered, &mut w.active, &mut w.open] {
+        v.weak_bg_fill = soft;
     }
 }
 
@@ -114,7 +131,7 @@ pub fn controls(ui: &mut egui::Ui, place: Option<bool>, refresh: Option<&str>, m
         }
     }
     if let Some(tip) = refresh {
-        if ui.small_button("⟳").on_hover_text(tip).clicked() {
+        if ui.button("⟳").on_hover_text(tip).clicked() {
             act = Some(BarAct::Refresh);
         }
     }
