@@ -58,7 +58,6 @@ impl App {
                 JobResult::GitStatus { selected, statuses, remotes, stashes } => self.on_git_status(selected, statuses, remotes, stashes),
                 JobResult::PrList(repo, r) => self.pr_list_loaded(repo, r),
                 JobResult::ClaudeCommits(id, out) => self.claude_commits_loaded(id, out),
-                JobResult::ClaudeTranscript(id, t) => self.claude_transcript_loaded(id, t),
                 JobResult::HistContent(q, out) => {
                     self.history.content_loading = false;
                     self.history.content = Some((q, Arc::new(out.lines().map(str::to_string).collect())));

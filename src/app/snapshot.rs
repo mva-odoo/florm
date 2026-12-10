@@ -175,23 +175,6 @@ fn snapshot() {
         app.claude.term = Some(id);
         app.claude.dir = Some(root.clone());
     }
-    // its file of messages, drawn by Florm (`FLORM_SNAPSHOT_CLAUDE_TRANSCRIPT=…/session.jsonl`)
-    if let Ok(path) = std::env::var("FLORM_SNAPSHOT_CLAUDE_TRANSCRIPT") {
-        let mut t = crate::transcript::Transcript::new(path.into());
-        t.poll();
-        app.claude.transcript = Some(t);
-        app.claude.wish = Some("…".into());
-        // its field written (`FLORM_SNAPSHOT_CLAUDE_DRAFT=/co`: the commands proposed)
-        // at work (`FLORM_SNAPSHOT_CLAUDE_BUSY=1`): the stop beside Send
-        if std::env::var_os("FLORM_SNAPSHOT_CLAUDE_BUSY").is_some() {
-            app.claude.busy = true;
-        }
-        if let Ok(d) = std::env::var("FLORM_SNAPSHOT_CLAUDE_DRAFT") {
-            app.claude.draft = d;
-            app.claude.focus = true;
-        }
-        frame(&mut app, 5);
-    }
     // other conversations in the list (`FLORM_SNAPSHOT_CLAUDE_LIST=1`): one per state, and a history
     if std::env::var_os("FLORM_SNAPSHOT_CLAUDE_LIST").is_some() {
         let titles = [("Corriger le ctrl+enter du chat qui envoie deux fois le message quand on appuie vite", 1), ("Ajouter les labels aux PR", 2), ("Pourquoi le scroll est lent", 3), ("Revoir le README anglais", 0), ("Tests du débogueur", 0)];
@@ -401,7 +384,7 @@ fn bench_real() {
     eprintln!("historique : {} conversations", app.claude_saved.len());
     let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1568.0, 856.0)));
     let mut parts: Vec<(&str, Duration)> = Vec::new();
-    let mut frame = |app: &mut App, parts: &mut Vec<(&'static str, Duration)>| {
+    let frame = |app: &mut App, parts: &mut Vec<(&'static str, Duration)>| {
         parts.clear();
         let t = Instant::now();
         app.process_jobs();
@@ -433,14 +416,10 @@ fn bench_real() {
     };
     // the files of the screenshot, then the Claude tab beside them
     app.open_path(root.join("florm/src/app.rs"));
-    let session = home.join(".claude/projects/-home-odoo-src-florm/6779efcd-286e-447c-844a-5198af168fef.jsonl");
     app.exec(&ctx, crate::commands::by_id("claude").unwrap());
     let argv: Vec<String> = ["sh", "-c", "sleep 60"].iter().map(|s| s.to_string()).collect();
     app.claude.term = app.term.open_embedded(&ctx, &argv, root.join("florm"), &[]).ok();
     app.claude.dir = Some(root.join("florm"));
-    let mut t = crate::transcript::Transcript::new(session);
-    t.poll();
-    app.claude.transcript = Some(t);
     app.claude.wish = Some("…".into());
     let t0 = Instant::now();
     while t0.elapsed() < Duration::from_secs(8) {

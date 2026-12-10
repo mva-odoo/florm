@@ -38,7 +38,7 @@ pub struct State {
     pub tokens: u64,
     /// The quotas of the plan: (window "five_hour" / "seven_day", fraction used, reset time).
     pub limits: Vec<(String, f32, i64)>,
-    /// Its file of messages (drawn as the conversation, see `crate::transcript`).
+    /// Its file of messages (where an interrupted answer is told, see `Interrupts`).
     pub transcript: String,
     /// How many messages were sent: a new one after an interruption (no hook says the end of an
     /// interrupted answer, the state stays « busy ») is still seen as a new start.
@@ -667,6 +667,46 @@ pub fn open_asked(file: &Path) -> bool {
     std::fs::remove_file(file.with_extension("open")).is_ok()
 }
 
+/// The answers interrupted (Échap) in a session's file of messages: Claude Code says it there
+/// only. Only what was added since the last look is read (the file grows to megabytes).
+#[derive(Default)]
+pub struct Interrupts {
+    path: PathBuf,
+    read: u64,
+    rest: String,
+}
+
+impl Interrupts {
+    /// How many answers were interrupted since the last call; none at the first look at a file
+    /// (taken from its end: the old ones do not count).
+    pub fn poll(&mut self, path: &Path) -> u64 {
+        use std::io::{Read, Seek, SeekFrom};
+        let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        if self.path != path || len < self.read {
+            *self = Interrupts { path: path.to_path_buf(), read: len, rest: String::new() };
+            return 0;
+        }
+        if len == self.read {
+            return 0;
+        }
+        let Ok(mut f) = std::fs::File::open(path) else { return 0 };
+        let mut buf = Vec::new();
+        if f.seek(SeekFrom::Start(self.read)).is_err() || f.take(len - self.read).read_to_end(&mut buf).is_err() {
+            return 0;
+        }
+        self.read = len;
+        let text = std::mem::take(&mut self.rest) + &String::from_utf8_lossy(&buf);
+        // its last line may be written still: kept for the next look
+        let (done, rest) = match text.rfind('\n') {
+            Some(i) => (&text[..i], &text[i + 1..]),
+            None => ("", text.as_str()),
+        };
+        let n = done.lines().filter(|l| l.contains("\"type\":\"user\"") && l.contains("[Request interrupted")).count() as u64;
+        self.rest = rest.to_string();
+        n
+    }
+}
+
 /// The tokens read by the last answer of a session: its file of messages (`transcript_path`),
 /// read from the end. Only its end is read (more if no answer is there): the file grows with
 /// the session (megabytes of tool results) and the status line asks at each of its updates.
@@ -754,6 +794,32 @@ pub fn run_flag(args: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interruptions_are_counted_as_they_are_added() {
+        let dir = std::env::temp_dir().join(format!("florm-interrupts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.jsonl");
+        let stop = r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
+        std::fs::write(&path, format!("{stop}\n")).unwrap();
+        let mut i = Interrupts::default();
+        // the old ones do not count
+        assert_eq!(i.poll(&path), 0);
+        let add = |text: &str| {
+            use std::io::Write;
+            std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(text.as_bytes()).unwrap();
+        };
+        add(r#"{"type":"assistant","message":{"content":"ok"}}"#);
+        add("\n");
+        assert_eq!(i.poll(&path), 0);
+        // a line written in two times is counted once it ends
+        add(&stop[..30]);
+        assert_eq!(i.poll(&path), 0);
+        add(&format!("{}\n", &stop[30..]));
+        assert_eq!(i.poll(&path), 1);
+        assert_eq!(i.poll(&path), 0);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     /// « Claude is waiting for your input », a minute after the end: left aside (the end was
     /// told then); a permission asked is a wait.

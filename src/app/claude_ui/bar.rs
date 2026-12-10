@@ -11,8 +11,6 @@ pub(super) struct BarData<'a> {
     pub(super) account_name: &'a str,
     /// Its commands run in the sandbox.
     pub(super) sandbox: bool,
-    /// The conversation drawn by Florm (else Claude Code's terminal).
-    pub(super) native: bool,
 }
 
 /// The state of the sandbox in the bar of a conversation: a green shield « Bac à sable », or an
@@ -63,8 +61,6 @@ pub(super) struct Acts {
     pub(super) account: Option<String>,
     /// « Gérer les comptes… »: Préférences → Claude.
     pub(super) manage_accounts: bool,
-    /// ⌨ / 💬: the terminal, or the conversation drawn by Florm.
-    pub(super) toggle_native: bool,
 }
 
 /// « + Contexte »: a file, the selection, the diff, a commit, the problems, a picture, written
@@ -122,7 +118,7 @@ fn context_menu(ui: &mut egui::Ui, c: &mut ClaudeUi, a: &mut Acts) {
 
 /// The bar above the conversation.
 pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
-    let BarData { dirs, dir_name, accounts, account_name, sandbox, native } = d;
+    let BarData { dirs, dir_name, accounts, account_name, sandbox } = d;
     let mut a = Acts::default();
     // the bar of every view: its folder, the context, the account, the sandbox
     crate::view_bar::header(egui::Id::unique("claude_bar").with(c.id), ui)
@@ -175,14 +171,6 @@ pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     crate::view_bar::controls(ui, None, None, None);
-                    let (label, tip) = if native {
-                        (t!("⌨ Terminal", "⌨ Terminal"), t!("Claude Code dans son terminal, tel quel (toutes ses commandes et ses menus)", "Claude Code in its terminal, as it is (all its commands and menus)"))
-                    } else {
-                        (t!("💬 Conversation", "💬 Conversation"), t!("La conversation dessinée par Florm : messages, changements et commandes en cartes", "The conversation drawn by Florm: messages, changes and commands as cards"))
-                    };
-                    if ui.add(egui::Button::new(label).frame(false)).on_hover_text(tip).clicked() {
-                        a.toggle_native = true;
-                    }
                 });
             });
         });

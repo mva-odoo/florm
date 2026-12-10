@@ -44,8 +44,6 @@ pub enum JobResult {
     ClaudeCommits(u64, String),
     /// The commits whose changes add or take away a text (`git log -S`): (the text, their hashes).
     HistContent(String, String),
-    /// The file of messages of a conversation with Claude, read the first time: (conversation, it).
-    ClaudeTranscript(u64, crate::transcript::Transcript),
     /// What `claude auth status` says of the Claude account named so.
     ClaudeAuth(String, Result<crate::claude_account::Status, String>),
     /// The commits of a pull request fetched to show one of them in the Git view: repository,

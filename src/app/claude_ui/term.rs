@@ -156,17 +156,6 @@ impl App {
         if self.claude.term.is_none() {
             self.claude_term_start();
         }
-        // the conversation drawn by Florm: into its field
-        if self.settings.claude_native {
-            let d = &mut self.claude.draft;
-            if !d.is_empty() && !d.ends_with([' ', '\n']) {
-                d.push(' ');
-            }
-            d.push_str(&text);
-            self.claude.focus = true;
-            self.set_status(tf!("✳ {label} écrit dans le champ de Claude", "✳ {label} written in Claude's field"));
-            return;
-        }
         match self.claude.term {
             Some(id) if self.term.ready(id) => {
                 self.term.paste(id, &text);
@@ -271,30 +260,10 @@ impl App {
                 c.changed_len = listed;
             }
             let st = claude_term::read(&file);
-            // the conversation shown, drawn from its file of messages as it grows
-            // (its first reading, megabytes, on a thread; then what was added, here)
-            if k == 0 && !st.transcript.is_empty() {
-                let path = PathBuf::from(&st.transcript);
-                if c.transcript.as_ref().is_some_and(|t| t.path == path) {
-                    if c.transcript.as_mut().is_some_and(|t| t.poll()) {
-                        self.egui_ctx.request_repaint();
-                    }
-                    // an answer interrupted: no hook tells it, the file does
-                    let interrupts = c.transcript.as_ref().map_or(0, |t| t.interrupts);
-                    if interrupts > c.interrupts_seen {
-                        c.interrupts_seen = interrupts;
-                        c.busy = false;
-                        c.term_waiting = false;
-                    }
-                } else if c.transcript_loading.as_ref() != Some(&path) {
-                    c.transcript_loading = Some(path.clone());
-                    let id = c.id;
-                    self.jobs.spawn(move || {
-                        let mut t = crate::transcript::Transcript::new(path);
-                        t.poll();
-                        JobResult::ClaudeTranscript(id, t)
-                    });
-                }
+            // an answer interrupted: no hook tells it, its file of messages does
+            if !st.transcript.is_empty() && c.interrupts.poll(Path::new(&st.transcript)) > 0 {
+                c.busy = false;
+                c.term_waiting = false;
             }
             if st == c.term_state {
                 continue;

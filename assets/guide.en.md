@@ -800,36 +800,16 @@ Florm runs the `claude` command with your login: no key to set up. Its commands 
 `/usage`, `/mcp`, `/memory`, `/agents`…), its modes (**Shift+Tab**), its permissions and what is
 new in it work as they are.
 
-- **The conversation, drawn by Florm**: your messages on the right, Claude's answers as text, what
-  it read or searched on one line (a click: the detail), each changed file in a card with its diff
-  (**Open**; a click on “n more lines” shows all of it), each command in a card with ✔ or ✖ and the
-  end of what it printed. In its answers, **addresses and files are links**: a file of the project
-  it names (`src/app.rs:42`, in code or not) opens in the editor, at that line; a command it
-  proposes has **▶ Run in the terminal** (in the bottom terminal, in the folder of the
-  conversation, its lines chained) and **🗐 Copy**. Scrolled up in the conversation, **↓ Jump to
-  now**, at the bottom right, goes back to the last message. Under a turn: “This turn: 3 files +80 −57”, and under the last one **↶ Go back…** (Claude Code's
-  `/rewind`: the conversation, the files or both, as before one of your messages). Above the field,
-  **Claude's list of tasks** while it works (✓ done, ◌ under way, ○ to do). At the bottom, the field:
-  **Ctrl+Enter** (or **Send**) sends, **Enter** goes to the line; **+ Context** and ✳ write into it; **@**
-  followed by the start of a name offers the files of the project (**Tab** or **Enter** takes one).
-  Under the field, **Model ▾** (Opus, Sonnet, Haiku) and **Mode ⇄** (normal, accepts edits, plan…:
-  Claude Code's Shift+Tab), and the **context** used (orange past 80 %, with **Sum up
-  (/compact)**). **/** at the start of the field offers Claude Code's commands with what they do,
-  the project's and yours (`.claude/commands`), and the skills (↑ ↓ to choose, **Tab** or **Enter**
-  to take it); those that open a screen of their own (`/config`, `/resume`, `/mcp`, `/model`
-  alone…) go to the terminal. In the conversation: the commands typed and what they printed, the
-  sub-agents at work, the errors, and how long each turn took. When Claude
-  asks for a permission, a card offers **Allow** and **Deny**; while it works, the **⏹** button at the left of **Send**
-  (or Escape in its terminal) stops it, and “Interrupted” shows in the conversation. Claude
-  Code still runs behind it: **⌨ Terminal**, at the top right, shows it as it is (its menus, its
-  `/…` commands, “always allow”); **💬 Conversation** goes back to the drawing (`claude_native` in
-  settings.toml).
-- **The conversations**, on the left, one line each as in the tree of the files, the newest at
-  the top: a conversation stays in its place when its state changes. At the right, what it does,
-  in words: **for you** (in blue: it waits for your answer), **done**, how long Claude has been
-  writing (“3 min”), **paused**; its project when the conversations are not all in the same one.
-  On hover, the project, the branch, the cost. **+** starts a new one, **⋯** offers a
-  conversation in a worktree and the filter (**🔍** shows in the header when the list is long;
+- **The conversation**: Claude Code itself, in its terminal, as it is (its menus, its `/…`
+  commands, its permissions, “always allow”). Escape interrupts it; Florm sees it and the
+  conversation is no longer marked “at work”.
+- **The conversations**, on the left, a card each, the newest at the top: a conversation stays in
+  its place when its state changes. On the card: its whole title, its **project** (its colored dot
+  and its branch), what it does (**for you** in blue: it waits for your answer; **done**; “working
+  for 3 min”; **paused**) or since when it rests, the **tokens** used and the cost, then a bar of
+  its **context** with its percentage (orange past 70 %, red past 90 %). **+** starts a new one,
+  **⋯** offers a conversation in a worktree and the filter (**🔍** shows in the header when the
+  list is long;
   Escape closes the filter). A click goes from one to another (Claude keeps working in the
   others), right click to rename or duplicate it. At the bottom, the quotas, once known.
 - **The changed files**, on the right, when the conversation works in a Git repository: as in the
