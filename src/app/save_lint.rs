@@ -274,6 +274,7 @@ impl App {
             ignore: ignore.into_iter().filter(|(_, c)| !c.is_empty()).map(|(n, c)| (n.to_string(), c.clone())).collect(),
             trusted: self.trusted(path),
             linters: s.linters.clone(),
+            line_length: s.lang_of(Some(path)).rulers.first().copied(),
         }
     }
 

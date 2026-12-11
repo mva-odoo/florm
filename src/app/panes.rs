@@ -110,6 +110,12 @@ impl App {
                 let matches: &[(usize, usize)] = if focused && self.find.open { &self.find.matches } else { &[] };
                 // a file Claude changed: its changes in green and red in the text, as in a diff
                 let by_claude = self.docs.get(i).and_then(|d| d.path.as_deref()).is_some_and(|p| self.claude_changed_files().iter().any(|c| c == p));
+                // Python: the ruler at the line length of the project's linter, when it sets one
+                // (the linter warns past it; a ruler elsewhere would say otherwise)
+                let project_ruler: Option<[usize; 1]> = self.docs.get(i).and_then(|d| d.path.as_deref()).filter(|p| lint::lang_of(p) == Some("python")).and_then(|p| {
+                    let root = self.repo_for(p).or_else(|| self.root.clone())?;
+                    lint::project_line_length(&root).map(|n| [n])
+                });
                 let doc = self.docs.get_mut(i)?;
                 let s = &self.settings;
                 // the settings of the file's language over the general ones
@@ -121,7 +127,7 @@ impl App {
                     wrap: lang.word_wrap,
                     inline_diff: s.inline_diff || by_claude,
                     sticky: s.sticky_scroll,
-                    rulers: &lang.rulers,
+                    rulers: project_ruler.as_ref().map_or(&lang.rulers[..], |r| &r[..]),
                     notes: doc.path.as_ref().and_then(|p| self.pr.notes.get(p)).map_or(&[], |v| &v[..]),
                     tests: &tests,
                     rainbow: lang.rainbow_brackets,

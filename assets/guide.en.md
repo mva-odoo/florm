@@ -471,7 +471,10 @@ linters declared in settings.toml and the trusted folders.
 Problems are underlined in the code and listed in **Problems** (bottom panel):
 
 - **Python**: the first linter installed (`flake8`, else `ruff`, `pyflakes`, `pylint`; Preferences →
-  Languages → Python), while typing. **JavaScript**: `eslint`, on save.
+  Languages → Python), while typing. **Line length**: the project's when its configuration gives
+  one (`.flake8`, `setup.cfg`, `tox.ini`, `pyproject.toml`, `ruff.toml`), and the vertical ruler
+  then moves to that column; else the one of your first vertical ruler (instead of flake8's 79
+  columns). **JavaScript**: `eslint`, on save.
 - **Language servers** (Preferences → Languages → Language servers): their errors too, for every
   language they know (TypeScript, Rust, Go, C…). **Format the file** (Ctrl+Alt+F, palette) goes
   through `ruff` for Python; in a web project that uses **Biome** or **Prettier** (their

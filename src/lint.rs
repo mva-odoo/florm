@@ -62,6 +62,9 @@ pub struct LintConfig {
     pub trusted: bool,
     /// `[linters]` of the settings (added to the ones Florm knows, or replacing them).
     pub linters: HashMap<String, LinterCfg>,
+    /// The line length of the first ruler: given to the Python linter when neither the project
+    /// nor `python_args` set one (else flake8 warns past 79 while the ruler is at 120).
+    pub line_length: Option<usize>,
 }
 
 /// A linter of `[linters.<name>]` in settings.toml: its command (the text of the file on its
@@ -725,6 +728,65 @@ fn flake8_to_ruff(args: &[String]) -> Vec<String> {
     out
 }
 
+/// The line length a Python project sets in `text`, a configuration file named `name`:
+/// flake8 (`max-line-length`, in `[flake8]` of setup.cfg / tox.ini / .flake8), ruff
+/// (`line-length`, at the top of ruff.toml or in `[tool.ruff]`), pylint (`max-line-length`), black.
+fn line_length_in(name: &str, text: &str) -> Option<usize> {
+    // the sections where the key counts ("" = the top of the file)
+    let sections: &[&str] = match name {
+        ".flake8" | "setup.cfg" | "tox.ini" => &["flake8", "pycodestyle"],
+        "ruff.toml" | ".ruff.toml" => &["", "lint.pycodestyle", "pycodestyle"],
+        "pyproject.toml" => &["tool.ruff", "tool.black", "tool.flake8", "tool.pylint.format"],
+        ".pylintrc" | "pylintrc" => &["format", "FORMAT"],
+        _ => return None,
+    };
+    let mut section = String::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(inner) = t.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+            section = inner.trim().to_string();
+            continue;
+        }
+        if !sections.contains(&section.as_str()) {
+            continue;
+        }
+        let Some((key, value)) = t.split_once(['=', ':']) else { continue };
+        let key = key.trim().replace('_', "-");
+        if key == "max-line-length" || key == "line-length" {
+            if let Ok(n) = value.split('#').next().unwrap_or("").trim().trim_matches('"').parse::<usize>() {
+                return Some(n);
+            }
+        }
+    }
+    None
+}
+
+/// The line length the configuration of the project in `root` sets, if any (read again at most
+/// every 10 seconds: the ruler of every frame asks for it).
+pub fn project_line_length(root: &Path) -> Option<usize> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, (std::time::Instant, Option<usize>)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some((at, n)) = cache.lock().unwrap().get(root) {
+        if at.elapsed() < std::time::Duration::from_secs(10) {
+            return *n;
+        }
+    }
+    let n = [".flake8", "setup.cfg", "tox.ini", "ruff.toml", ".ruff.toml", "pyproject.toml", ".pylintrc", "pylintrc"]
+        .iter()
+        .find_map(|name| std::fs::read_to_string(root.join(name)).ok().and_then(|t| line_length_in(name, &t)));
+    cache.lock().unwrap().insert(root.to_path_buf(), (std::time::Instant::now(), n));
+    n
+}
+
+/// The arguments giving `n` as the line length to linter `name` (flake8, ruff, pylint).
+fn line_length_args(name: &str, n: usize) -> Vec<String> {
+    match name {
+        "flake8" | "pylint" => vec![format!("--max-line-length={n}")],
+        "ruff" => vec![format!("--line-length={n}")],
+        _ => Vec::new(),
+    }
+}
+
 /// Lints Python source `text` (the buffer) as if it were `path`. Runs in the project /
 /// repository root so the project configuration (setup.cfg, .flake8, tox.ini,
 /// pyproject.toml) applies. Returns the diagnostics and the linter used.
@@ -741,7 +803,21 @@ pub fn lint_python(path: &Path, text: &str, root: Option<&Path>, cfg: &LintConfi
     for name in wanted {
         let Some(runner) = find_runner(name) else { continue };
         // the arguments are written for flake8: in automatic mode ruff only gets the line length
-        let extra = if auto && name == "ruff" { flake8_to_ruff(&cfg.python_args) } else { cfg.python_args.clone() }.into_iter();
+        let mut extra = if auto && name == "ruff" { flake8_to_ruff(&cfg.python_args) } else { cfg.python_args.clone() };
+        // the line length: the arguments of the settings first, then the project's (flake8 does
+        // not read it in an untrusted folder, --isolated: given here, a number is harmless),
+        // else the ruler's
+        let set_by_args = cfg.python_args.iter().any(|a| a.contains("line-length"));
+        let length = match project_line_length(cwd) {
+            _ if set_by_args => None,
+            Some(n) if !cfg.trusted && name == "flake8" => Some(n),
+            Some(_) => None,
+            None => cfg.line_length,
+        };
+        if let Some(n) = length {
+            extra.extend(line_length_args(name, n));
+        }
+        let extra = extra.into_iter();
         let args: Vec<String> = match name {
             // JSON: the rule code is always there (in preview mode, the text formats show the
             // rule name instead, e.g. "undefined-name:" for F821)
@@ -899,6 +975,19 @@ mod tests {
     use super::*;
 
     /// The lines of the linters Florm knows, as they write them.
+    #[test]
+    fn line_length_of_a_project() {
+        assert_eq!(line_length_in(".flake8", "[flake8]\nmax-line-length = 120\n"), Some(120));
+        assert_eq!(line_length_in("setup.cfg", "[metadata]\nmax-line-length = 9\n[flake8]\nmax_line_length: 100  # odoo\n"), Some(100));
+        assert_eq!(line_length_in("ruff.toml", "line-length = 110\n[lint]\nselect = [\"E\"]\n"), Some(110));
+        assert_eq!(line_length_in("pyproject.toml", "[project]\nname = \"x\"\n[tool.ruff]\nline-length = 88\n"), Some(88));
+        assert_eq!(line_length_in("pyproject.toml", "[tool.isort]\nline-length = 70\n"), None);
+        assert_eq!(line_length_in("tox.ini", "[tox]\nenvlist = py3\n"), None);
+        assert_eq!(line_length_args("flake8", 120), vec!["--max-line-length=120".to_string()]);
+        assert_eq!(line_length_args("ruff", 120), vec!["--line-length=120".to_string()]);
+        assert!(line_length_args("pyflakes", 120).is_empty());
+    }
+
     #[test]
     fn generic_outputs_are_read() {
         let one = |out: &str| {
