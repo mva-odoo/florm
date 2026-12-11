@@ -488,13 +488,15 @@ frappe, à l'enregistrement), les linters déclarés dans settings.toml et les d
 
 ## Erreurs dans le code
 
-Les problèmes sont soulignés dans le code et listés dans **Problèmes** (panneau du bas) :
+Les problèmes sont soulignés dans le code et listés dans **Problèmes** (panneau du bas). Le
+numéro d'une ligne qui a un problème est en couleur (rouge : erreur, orange : avertissement) ; au
+survol, il dit lesquels.
 
 - **Python** : le premier linter installé (`flake8`, sinon `ruff`, `pyflakes`, `pylint` ; Préférences →
   Langages → Python), pendant la frappe. **Longueur des lignes** : celle du projet si sa
   configuration en donne une (`.flake8`, `setup.cfg`, `tox.ini`, `pyproject.toml`, `ruff.toml`), et la
   règle verticale se met alors à cette colonne ; sinon celle de ta première règle verticale (au lieu
-  des 79 colonnes de flake8). **JavaScript** : `eslint`, à l'enregistrement.
+  des 79 colonnes de flake8). Une ligne trop longue est soulignée à partir de la limite. **JavaScript** : `eslint`, à l'enregistrement.
 - **Serveurs de langage** (Préférences → Langages → Serveurs de langage) : leurs erreurs aussi, pour
   tous les langages qu'ils connaissent (TypeScript, Rust, Go, C…). **Formater le fichier**
   (Ctrl+Alt+F, palette) passe par `ruff` pour Python ; dans un projet web qui utilise **Biome** ou

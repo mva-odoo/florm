@@ -129,6 +129,25 @@ impl Default for ViewOpts<'_> {
     }
 }
 
+/// A problem about the length of the line (flake8 / ruff E501, pylint C0301, "line too long").
+fn about_length(d: &crate::lint::Diagnostic) -> bool {
+    matches!(d.code.as_deref(), Some("E501" | "C0301" | "W505")) || d.message.contains("line too long") || d.message.contains("line-too-long")
+}
+
+/// The columns a problem underlines on its line: the word at its column, or for a line too long
+/// all that is past the limit (one word there looked like a spelling mistake).
+fn diag_span(doc: &Document, d: &crate::lint::Diagnostic) -> (usize, usize) {
+    let ll = doc.line_len(d.line);
+    let col = d.col.min(ll);
+    if about_length(d) && col < ll {
+        return (col, ll);
+    }
+    let ls = doc.rope.line_to_char(d.line);
+    let (_, we) = doc.word_at(ls + col);
+    let end = if we > ls + col { we - ls } else { (col + 1).min(ll.max(col + 1)) };
+    (col, end)
+}
+
 /// Columns of the blame of the gutter.
 const BLAME_COLS: usize = 22;
 
@@ -674,10 +693,8 @@ fn text_area(
                         .iter()
                         .filter(|d| d.line == l)
                         .filter(|d| {
-                            let start = d.col.min(doc.line_len(l));
-                            let (_, we) = doc.word_at(ls + start);
-                            let end = (we - ls).max(start + 1);
-                            col >= start && col <= end
+                            let (start, end) = diag_span(doc, d);
+                            col >= start && col <= end.max(start + 1)
                         })
                         .map(|d| format!("{} : {}", d.source, d.message))
                         .collect();
@@ -1289,10 +1306,7 @@ fn text_area(
         // diagnostics (squiggles)
         for d in doc.diagnostics.iter().filter(|d| (first..=last).contains(&d.line) && !rm.is_hidden(d.line)) {
             let ll = doc.line_len(d.line);
-            let col = d.col.min(ll);
-            let ls = doc.rope.line_to_char(d.line);
-            let (_, we) = doc.word_at(ls + col);
-            let end = if we > ls + col { we - ls } else { (col + 1).min(ll.max(col + 1)) };
+            let (col, end) = diag_span(doc, d);
             let color = if d.severity == Severity::Error { highlight::red() } else { highlight::yellow() };
             let (v0, v1) = (doc.vcol(d.line, col), doc.vcol(d.line, end.min(ll)));
             for (k, a, b) in wraps.spans(d.line, v0, v1.max(v0 + 1)) {
@@ -1442,6 +1456,21 @@ fn text_area(
             .pointer_hover_pos()
             .filter(|p| gutter.contains(*p))
             .map(|p| rm.line_at_row(((p.y - origin.y) / rh).floor().max(0.0) as usize, nlines));
+        // a number in color says there is a problem on its line: hovered, it says which
+        if let Some(l) = hover_line.filter(|l| problems.contains_key(l) && opts.line_numbers) {
+            let text: Vec<String> = doc
+                .diagnostics
+                .iter()
+                .filter(|d| d.line == l)
+                .map(|d| {
+                    let mark = if d.severity == Severity::Error { "⛔" } else { "⚠" };
+                    // flake8 puts the code at the start of its message already
+                    let code = d.code.as_deref().filter(|c| !d.message.starts_with(c)).map(|c| format!(" {c}")).unwrap_or_default();
+                    format!("{mark} {}{code} : {}", d.source, d.message)
+                })
+                .collect();
+            egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("gutter_problems"), egui::PopupAnchor::Pointer).show(|ui| ui.label(text.join("\n")));
+        }
         for l in first..=last {
             if rm.is_hidden(l) {
                 continue;
@@ -1801,6 +1830,17 @@ fn minimap_ui(ui: &mut Ui, doc: &mut Document, hl: &Highlighting, rh: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_too_long_is_underlined_past_the_limit() {
+        let doc = Document::from_text(1, "x = env['ir.actions.actions']._for_xml_id('syndic_base.action_mutation')\n", 4, true);
+        let diag = |col, code: &str, msg: &str| crate::lint::Diagnostic { line: 0, col, severity: Severity::Warning, message: msg.into(), source: "flake8".into(), code: Some(code.into()) };
+        let ll = doc.line_len(0);
+        // past the limit, to the end of the line (not only the word there)
+        assert_eq!(diag_span(&doc, &diag(60, "E501", "line too long (73 > 59 characters)")), (60, ll));
+        // another problem: its word
+        assert_eq!(diag_span(&doc, &diag(0, "F821", "undefined name 'x'")), (0, 1));
+    }
 
     /// The cursor position (column × char_width) must match where the text is really drawn.
     #[test]
