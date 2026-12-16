@@ -572,6 +572,8 @@ enum DiffOp {
     Apply { patch: String, flags: Vec<&'static str> },
     Git(Vec<String>),
     Delete(PathBuf),
+    /// Several, one after the other (stops at the first that fails).
+    Seq(Vec<DiffOp>),
 }
 
 /// What a diff shows: unstaged changes, staged changes, or a commit.

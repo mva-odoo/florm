@@ -528,20 +528,30 @@ impl App {
     pub(super) fn run_diff_op_in(&mut self, repo: Option<PathBuf>, label: String, op: DiffOp) {
         let Some(repo) = repo else { return };
         self.git.busy += 1;
-        self.jobs.spawn(move || {
-            let result = match op {
+        fn run(repo: &Path, op: DiffOp) -> Result<String, String> {
+            match op {
                 DiffOp::Apply { patch, flags } => {
                     let mut a = vec!["apply"];
                     a.extend(flags);
                     a.extend(["--recount", "-"]);
-                    git::run_with(&repo, &a, &[], Some(&patch))
+                    git::run_with(repo, &a, &[], Some(&patch))
                 }
                 DiffOp::Git(args) => {
                     let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                    git::run(&repo, &a)
+                    git::run(repo, &a)
                 }
                 DiffOp::Delete(p) => std::fs::remove_file(&p).map(|()| tf!("{} supprimé", "{} deleted", p.display())).map_err(|e| e.to_string()),
-            };
+                DiffOp::Seq(ops) => {
+                    let mut out = String::new();
+                    for op in ops {
+                        out.push_str(&run(repo, op)?);
+                    }
+                    Ok(out)
+                }
+            }
+        }
+        self.jobs.spawn(move || {
+            let result = run(&repo, op);
             JobResult::GitOp { label, result, status: Some((repo.clone(), git::status(&repo))) }
         });
     }

@@ -13,6 +13,8 @@ enum Act {
     Open(String, usize),
     Send(String),
     Undo(usize),
+    /// Several blocks of a file (their « @@ » lines), or every change (None).
+    UndoMany(Option<Vec<usize>>),
     Commit(String, Option<Vec<String>>),
     Suggest,
 }
@@ -59,7 +61,7 @@ impl App {
         ui: &mut egui::Ui,
         uid: u64,
         repo: PathBuf,
-        files: Vec<(String, u32, u32)>,
+        files: Vec<(String, u32, u32, bool)>,
         review_file: Option<PathBuf>,
         transcript: Option<PathBuf>,
     ) -> Option<ListAct> {
@@ -99,7 +101,12 @@ impl App {
                 ui.add_space(10.0);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(12.0);
+                ui.add_space(8.0);
+                let (icon, tip) = if r.wide { ("⇲", t!("Réduire la revue", "Narrow the review")) } else { ("⇱", t!("Agrandir la revue", "Widen the review")) };
+                if ui.add(egui::Button::new(RichText::new(icon).size(14.0)).frame(false)).on_hover_text(tip).clicked() {
+                    r.wide = !r.wide;
+                }
+                ui.add_space(6.0);
                 ui.label(RichText::new(format!("−{dels}")).size(12.0).color(red));
                 ui.label(RichText::new(format!("+{adds}")).size(12.0).color(green));
             });
@@ -274,8 +281,9 @@ impl App {
                                     let what = c.as_ref().map(|c| c.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| tf!("le bloc vers la ligne {line}", "the block around line {line}"));
                                     acts.push(Act::Send(tf!("Pourquoi ce changement dans {} ({what}) ?", "Why this change in {} ({what})?", b.file)));
                                 }
-                                if bs.len() == 1 && ui.add(egui::Button::new(RichText::new(t!("Annuler ce changement", "Undo this change")).color(red))).clicked() {
-                                    acts.push(Act::Undo(b.at));
+                                let undo = if bs.len() == 1 { t!("Annuler ce changement", "Undo this change") } else { t!("Annuler ces changements", "Undo these changes") };
+                                if ui.add(egui::Button::new(RichText::new(undo).color(red))).clicked() {
+                                    acts.push(if bs.len() == 1 { Act::Undo(b.at) } else { Act::UndoMany(Some(bs.iter().map(|b| b.at).collect())) });
                                 }
                             });
                         });
@@ -290,18 +298,19 @@ impl App {
                         ui.spacing_mut().item_spacing.y = 6.0;
                         ui.label(RichText::new(t!("Hypothèses à confirmer", "Hypotheses to confirm")).size(14.0).strong().color(yellow));
                         for (k, h) in p.hypotheses.iter().enumerate() {
-                            ui.label(RichText::new(h).size(13.0).color(fg));
+                            ui.label(RichText::new(&h.q).size(13.0).color(fg));
                             match r.answered.get(&k) {
                                 Some(a) => {
                                     ui.label(RichText::new(tf!("✓ Envoyé à Claude : « {a} »", "✓ Sent to Claude: “{a}”")).size(12.5).color(green));
                                 }
                                 None => {
-                                    ui.horizontal(|ui| {
-                                        for (yes, label) in [(true, t!("Oui", "Yes")), (false, t!("Non", "No"))] {
-                                            let b = if yes { filled_button(label, yellow) } else { egui::Button::new(label) };
+                                    ui.horizontal_wrapped(|ui| {
+                                        let answers: Vec<String> = if h.answers.is_empty() { vec![t!("Oui", "Yes").into(), t!("Non", "No").into()] } else { h.answers.clone() };
+                                        for (j, label) in answers.iter().enumerate() {
+                                            let b = if j == 0 { filled_button(label.as_str(), yellow) } else { egui::Button::new(label.as_str()) };
                                             if ui.add(b).clicked() {
-                                                r.answered.insert(k, label.to_string());
-                                                acts.push(Act::Send(tf!("« {h} » : {}.", "“{h}”: {}.", label.to_lowercase())));
+                                                r.answered.insert(k, label.clone());
+                                                acts.push(Act::Send(tf!("« {} » : {label}.", "“{}”: {label}.", h.q)));
                                             }
                                         }
                                     });
@@ -326,7 +335,7 @@ impl App {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 6.0;
                     ui.label(RichText::new("Commit").size(14.0).strong().color(fg));
-                    for (path, a, d) in &files {
+                    for (path, a, d, _) in &files {
                         let mut on = !r.excluded.contains(path);
                         ui.horizontal(|ui| {
                             if ui.checkbox(&mut on, RichText::new(path).monospace().size(12.0)).changed() {
@@ -342,6 +351,9 @@ impl App {
                     }
                     crate::input::add(ui, egui::TextEdit::multiline(&mut r.msg).desired_rows(2).desired_width(f32::INFINITY).hint_text(t!("Message de commit", "Commit message")));
                     ui.horizontal(|ui| {
+                        if ui.add(egui::Button::new(RichText::new(t!("Tout annuler", "Undo all")).color(red))).on_hover_text(t!("Annuler tous ces changements (après confirmation)", "Undo all these changes (after a confirmation)")).clicked() {
+                            acts.push(Act::UndoMany(None));
+                        }
                         let label = if r.suggesting { t!("✨ Claude écrit…", "✨ Claude writes…") } else { t!("✨ Proposer", "✨ Suggest") };
                         if ui.add_enabled(!r.suggesting, egui::Button::new(label)).on_hover_text(t!("Claude propose un message d'après ces changements", "Claude suggests a message from these changes")).clicked() {
                             acts.push(Act::Suggest);
@@ -373,6 +385,30 @@ impl App {
                     }
                 }
                 Act::Suggest => self.claude_review_suggest(repo.clone(), uid),
+                Act::UndoMany(blocks) => {
+                    let lose = t!("Ces changements ne sont pas encore dans un commit : ils seront perdus.", "These changes are not in a commit yet: they will be lost.");
+                    let (op, msg) = match blocks {
+                        // the last block first: the ones above keep their lines
+                        Some(mut at) => {
+                            let text = self.claude_review.as_ref().map(|r| r.text.as_str()).unwrap_or_default();
+                            at.sort_unstable_by(|a, b| b.cmp(a));
+                            let ops: Vec<DiffOp> = at.iter().filter_map(|&i| crate::history::hunk_patch(text, i)).map(|patch| DiffOp::Apply { patch, flags: vec!["-R"] }).collect();
+                            (DiffOp::Seq(ops), tf!("Annuler ces {} blocs ?\n\n{lose}", "Undo these {} blocks?\n\n{lose}", at.len()))
+                        }
+                        None => {
+                            let tracked: Vec<String> = files.iter().filter(|f| !f.3).map(|f| f.0.clone()).collect();
+                            let mut ops = Vec::new();
+                            if !tracked.is_empty() {
+                                let mut a: Vec<String> = ["restore", "--source=HEAD", "--staged", "--worktree", "--"].map(String::from).to_vec();
+                                a.extend(tracked);
+                                ops.push(DiffOp::Git(a));
+                            }
+                            ops.extend(files.iter().filter(|f| f.3).map(|f| DiffOp::Delete(repo.join(&f.0))));
+                            (DiffOp::Seq(ops), tf!("Annuler tous les changements ({} fichiers), nouveaux fichiers supprimés ?\n\n{lose}", "Undo all the changes ({} files), new files deleted?\n\n{lose}", files.len()))
+                        }
+                    };
+                    self.confirm = Some(Confirm::DiffOp { msg, label: "undo".into(), op, repo: Some(repo.clone()) });
+                }
                 Act::Commit(msg, only) => {
                     let cmds = match only {
                         None => vec![vec!["add".into(), "-A".into()], vec!["commit".into(), "-m".into(), msg]],
@@ -499,14 +535,14 @@ fn journal_ui(ui: &mut egui::Ui, r: &Review, repo: &Path, weak: Color32, fg: Col
     let repo_s = format!("{}/", repo.display());
     ui.spacing_mut().item_spacing.y = 2.0;
     for e in &r.journal {
-        let (label, color) = match e.kind {
+        let (label, color) = if e.blocked { (t!("Bloqué", "Blocked"), red) } else { match e.kind {
             JournalKind::Read => (t!("Lu", "Read"), accent),
             JournalKind::Search => (t!("Cherché", "Searched"), accent),
             JournalKind::Write => (t!("Écrit", "Wrote"), green),
             JournalKind::Run => (t!("Lancé", "Ran"), yellow),
             JournalKind::Agent => (t!("Agent", "Agent"), yellow),
             JournalKind::Other => (t!("Outil", "Tool"), weak),
-        };
+        } };
         ui.horizontal(|ui| {
             ui.label(RichText::new(since(e.at)).monospace().size(11.5).color(weak));
             let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), Sense::hover());
@@ -517,9 +553,20 @@ fn journal_ui(ui: &mut egui::Ui, r: &Review, repo: &Path, weak: Color32, fg: Col
             for sep in ["; ", " && "] {
                 what = what.strip_prefix(&format!("cd {}{sep}", repo.display())).unwrap_or(what);
             }
-            ui.add(egui::Label::new(RichText::new(what).monospace().size(12.5).color(fg)).truncate());
-            if e.failed {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(RichText::new(t!("échec", "failed")).size(12.0).color(red)));
+            // its result at the right, the command taking the rest
+            let result = if e.blocked { tf!("bac à sable · {}", "sandbox · {}", e.result) } else if e.failed && e.result.is_empty() { t!("échec", "failed").into() } else { e.result.clone() };
+            let rw = if result.is_empty() { 0.0 } else { (ui.available_width() * 0.4).min(220.0) };
+            let left = egui::Layout::left_to_right(egui::Align::Center);
+            ui.allocate_ui_with_layout(egui::vec2((ui.available_width() - rw).max(40.0), 18.0), left, |ui| {
+                ui.set_max_width(ui.available_width());
+                ui.add(egui::Label::new(RichText::new(what).monospace().size(12.5).color(fg)).truncate());
+            });
+            if !result.is_empty() {
+                let c = if e.blocked || e.failed { red } else { weak };
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 18.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.set_max_width(ui.available_width());
+                    ui.add(egui::Label::new(RichText::new(result).size(12.0).color(c)).truncate());
+                });
             }
         });
     }

@@ -165,8 +165,37 @@ pub struct Proposal {
     /// The tests it ran and how they went ("399 passés").
     pub tests: String,
     pub changes: Vec<Change>,
-    pub hypotheses: Vec<String>,
+    pub hypotheses: Vec<Hypothesis>,
     pub unverified: Vec<String>,
+}
+
+/// A choice Claude made in the user's place: its question and the answers offered (none: yes /
+/// no). Given as a text alone, or as {"q": …, "answers": […]}.
+#[derive(serde::Deserialize, Clone, Debug, PartialEq)]
+#[serde(from = "HypothesisIn")]
+pub struct Hypothesis {
+    pub q: String,
+    pub answers: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum HypothesisIn {
+    Text(String),
+    Full {
+        q: String,
+        #[serde(default)]
+        answers: Vec<String>,
+    },
+}
+
+impl From<HypothesisIn> for Hypothesis {
+    fn from(h: HypothesisIn) -> Self {
+        match h {
+            HypothesisIn::Text(q) => Hypothesis { q, answers: Vec::new() },
+            HypothesisIn::Full { q, answers } => Hypothesis { q, answers },
+        }
+    }
 }
 
 #[derive(serde::Deserialize, Clone, Default, Debug, PartialEq)]
@@ -776,6 +805,10 @@ pub struct JournalEntry {
     pub kind: JournalKind,
     pub what: String,
     pub failed: bool,
+    /// What came of it, in a few words ("399 passed", "12 results"); `blocked`: stopped by the
+    /// sandbox.
+    pub result: String,
+    pub blocked: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -801,6 +834,39 @@ fn iso_secs(t: &str) -> Option<i64> {
     Some((era * 146_097 + doe - 719_468) * 86_400 + hh * 3600 + mm * 60 + ss)
 }
 
+/// What came of a tool, from the text of its result: a few words, and whether the sandbox
+/// stopped it.
+fn journal_result(kind: JournalKind, failed: bool, text: &str) -> (String, bool) {
+    let short = |s: &str| -> String {
+        let s = s.trim();
+        if s.chars().count() > 60 { s.chars().take(59).chain(['…']).collect() } else { s.to_string() }
+    };
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    if text.contains("Florm shows this command") {
+        return (t!("remis à l'utilisateur", "handed to the user").into(), false);
+    }
+    if text.contains("Florm shows this review") {
+        return (t!("revue décrite", "review described").into(), false);
+    }
+    // a network or file access the sandbox refused
+    let refused = ["deny network", "Operation not permitted", "Permission denied"];
+    if let Some(l) = lines.iter().find(|l| refused.iter().any(|r| l.contains(r))) {
+        let host = l.split_whitespace().find(|w| w.contains(':') && w.contains('.')).unwrap_or("");
+        return (if host.is_empty() { short(l) } else { short(host) }, true);
+    }
+    let r = match kind {
+        JournalKind::Search if lines.first().is_some_and(|l| l.starts_with("No ")) => t!("aucun résultat", "no result").to_string(),
+        JournalKind::Search => tf!("{} résultat(s)", "{} result(s)", lines.len()),
+        JournalKind::Read if !failed && !lines.is_empty() => tf!("{} lignes", "{} lines", lines.len()),
+        JournalKind::Run | JournalKind::Agent | JournalKind::Other => {
+            lines.iter().rev().find(|l| !l.starts_with('<') && !l.starts_with("(Bash completed")).map(|l| short(l)).unwrap_or_default()
+        }
+        _ if failed => lines.first().map(|l| short(l)).unwrap_or_default(),
+        _ => String::new(),
+    };
+    (r, false)
+}
+
 /// The journal of the last request in the file of messages `transcript`.
 pub fn journal(transcript: &Path) -> Vec<JournalEntry> {
     let Ok(text) = std::fs::read_to_string(transcript) else { return Vec::new() };
@@ -816,12 +882,20 @@ pub fn journal(transcript: &Path) -> Vec<JournalEntry> {
     };
     let start = rows.iter().rposition(typed).unwrap_or(0);
     let t0 = rows.get(start).and_then(|v| iso_secs(v["timestamp"].as_str()?)).unwrap_or(0);
-    let failed: std::collections::HashSet<String> = rows[start..]
+    // the result of each tool: whether it failed, its text
+    let results: std::collections::HashMap<String, (bool, String)> = rows[start..]
         .iter()
         .filter_map(|v| v["message"]["content"].as_array())
         .flatten()
-        .filter(|c| c["type"] == "tool_result" && c["is_error"] == true)
-        .filter_map(|c| c["tool_use_id"].as_str().map(str::to_string))
+        .filter(|c| c["type"] == "tool_result")
+        .filter_map(|c| {
+            let text = match &c["content"] {
+                Value::String(s) => s.clone(),
+                Value::Array(a) => a.iter().filter_map(|x| x["text"].as_str()).collect::<Vec<_>>().join("\n"),
+                _ => String::new(),
+            };
+            Some((c["tool_use_id"].as_str()?.to_string(), (c["is_error"] == true, text)))
+        })
         .collect();
     let mut out = Vec::new();
     for v in &rows[start..] {
@@ -842,7 +916,9 @@ pub fn journal(transcript: &Path) -> Vec<JournalEntry> {
                 other => (JournalKind::Other, other.to_string()),
             };
             let what: String = if what.chars().count() > 120 { what.chars().take(119).chain(['…']).collect() } else { what };
-            out.push(JournalEntry { at, kind, what, failed: c["id"].as_str().is_some_and(|id| failed.contains(id)) });
+            let (failed, text) = c["id"].as_str().and_then(|id| results.get(id)).cloned().unwrap_or_default();
+            let (result, blocked) = journal_result(kind, failed, &text);
+            out.push(JournalEntry { at, kind, what, failed: failed && !blocked, result, blocked });
         }
     }
     out
@@ -953,6 +1029,9 @@ mod tests {
         assert_eq!(j.len(), 2);
         assert_eq!((j[0].kind, j[0].what.as_str(), j[0].at, j[0].failed), (JournalKind::Write, "/p/x.rs", 30, false));
         assert_eq!((j[1].kind, j[1].what.as_str(), j[1].failed), (JournalKind::Run, "cargo test", true));
+        assert_eq!(journal_result(JournalKind::Run, false, "Compiling\ntest result: ok. 3 passed\n").0, "test result: ok. 3 passed");
+        assert_eq!(journal_result(JournalKind::Run, true, "x\ndeny network-outbound registry.npmjs.org:443 (not allowed)"), ("registry.npmjs.org:443".to_string(), true));
+        assert_eq!(journal_result(JournalKind::Search, false, "a.rs\nb.rs").0, "2 résultat(s)");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -962,6 +1041,8 @@ mod tests {
         let p = review_given(cmd).unwrap().unwrap();
         assert_eq!((p.summary.as_str(), p.changes[0].line, p.hypotheses.len(), p.unverified.len()), ("S", 3, 1, 0));
         assert!(review_given("florm-reviewx {}").is_none() && review_given("ls").is_none());
+        let h = review_given(r#"florm-review {"hypotheses":["A ?",{"q":"B ?","answers":["Oui, garder","Non"]}]}"#).unwrap().unwrap().hypotheses;
+        assert_eq!((h[0].q.as_str(), h[0].answers.len(), h[1].answers[0].as_str()), ("A ?", 0, "Oui, garder"));
         assert!(review_given("florm-review {pas du json}").unwrap().is_err());
     }
 

@@ -129,8 +129,9 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   per change** (title, risk); unfolded, its block of diff, why, how it is checked, and **Open in the editor**, **Ask
   why**, **Undo this change**. The blocks not described are grouped by file. A click on a line leaves **your remark**
   there; **Send to Claude** gives them all. Then the **hypotheses** (Yes / No sends it your answer), what it did not
-  check, and the **commit**: the files to keep, the message (**✨ Suggest**) and **Commit**. **Journal** tab: what
-  Claude read, searched, wrote and ran for your last request. It only shows when there are some. Each conversation of the list is a card:
+  check, and the **commit**: the files to keep, the message (**✨ Suggest**), **Commit** and **Undo all**. **⇱** widens it,
+  **⇲** narrows it. **Journal** tab: what Claude read, searched, wrote and ran for your last request, with what came of
+  each and, in red, what the sandbox blocked. It only shows when there are some. Each conversation of the list is a card:
   its whole title (two lines at most), its **project** (its colored dot and its branch), its state or
   since when it rests, the **tokens** it used, and a bar of its **context** with its percentage
   (orange past 70 %, red past 90 %; the details on hover). On the right, Florm's **version number** (a click looks for an update),

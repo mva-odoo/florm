@@ -202,9 +202,10 @@ impl App {
                 if changes {
                     // the files and the diff of one under them: a third of the width at first
                     let full = ui.available_width();
-                    egui::Panel::right(egui::Id::unique("claude_changes").with(uid))
-                        .resizable(true)
-                        .default_size((full * 0.32).max(420.0))
+                    let wide = self.claude_review.as_ref().is_some_and(|r| r.wide);
+                    let panel = egui::Panel::right(egui::Id::unique("claude_changes").with(uid).with(wide));
+                    let panel = if wide { panel.exact_size(full * 0.62) } else { panel.resizable(true).default_size((full * 0.32).max(420.0)) };
+                    panel
                         .size_range(220.0..=1000.0)
                         .show_separator_line(false)
                         .frame(egui::Frame::NONE.fill(fill))

@@ -139,13 +139,13 @@ impl App {
             }
             h.finish()
         };
-        let files: Vec<(String, u32, u32)> = st
+        let files: Vec<(String, u32, u32, bool)> = st
             .entries
             .iter()
             .map(|e| {
                 let s = |m: &HashMap<String, (Option<u32>, Option<u32>)>| m.get(&e.path).copied().unwrap_or((Some(0), Some(0)));
                 let ((a1, d1), (a2, d2)) = (s(&st.unstaged_stats), s(&st.staged_stats));
-                (e.path.clone(), a1.unwrap_or(0) + a2.unwrap_or(0), d1.unwrap_or(0) + d2.unwrap_or(0))
+                (e.path.clone(), a1.unwrap_or(0) + a2.unwrap_or(0), d1.unwrap_or(0) + d2.unwrap_or(0), e.x == '?')
             })
             .collect();
         let stale = self.claude_review.as_ref().is_none_or(|r| r.repo != repo || (r.stamp != stamp && r.asked != stamp));
@@ -187,6 +187,7 @@ impl App {
                     proposal: None,
                     answered: HashMap::new(),
                     tab: 0,
+                    wide: false,
                     open: None,
                     remarks: Vec::new(),
                     note_at: None,
@@ -294,7 +295,7 @@ pub(in crate::app) struct Review {
     pub(super) repo: PathBuf,
     stamp: u64,
     asked: u64,
-    text: String,
+    pub(super) text: String,
     pub(super) lines: Option<Result<std::sync::Arc<(Vec<crate::history::DiffLine>, Vec<crate::history::DiffFile>)>, String>>,
     pub(super) msg: String,
     pub(super) suggesting: bool,
@@ -304,6 +305,8 @@ pub(in crate::app) struct Review {
     pub(super) answered: HashMap<usize, String>,
     /// 0: the proposal, 1: the journal; the card unfolded (its « @@ » line).
     pub(in crate::app) tab: u8,
+    /// Shown wide (⇱), the conversation narrower.
+    pub(in crate::app) wide: bool,
     pub(super) open: Option<usize>,
     /// The remarks on the lines, the line whose remark is being written and its text, whether the
     /// last ones were sent.
