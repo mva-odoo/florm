@@ -1,5 +1,5 @@
 //! The commands Claude hands over (`florm-terminal <command>`: they cannot run in its sandbox),
-//! shown as cards under the conversation: the command, the folder, ▶ Lancer, ✏ Modifier, Annuler.
+//! shown as cards in the column at the right of the conversation: the command, the folder, ▶ Lancer, ✏ Modifier, Annuler.
 //! Nothing runs before the click. A card warns when the command runs a file Claude changed in the
 //! conversation (a script, or a build of the project: `cargo`, `npm`…), which the command line
 //! alone does not show.
@@ -178,6 +178,14 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, keys: bool) -> Option<Ca
 }
 
 impl App {
+    /// The cards of the conversation shown, in the column at its right.
+    pub(in crate::app) fn claude_cards_ui(&mut self, ui: &mut egui::Ui) {
+        let keys = self.term.has_focus(ui.ctx()) || ui.ctx().memory(|m| m.focused().is_none());
+        if let Some(act) = show(ui, &mut self.claude, keys) {
+            self.claude_card_act(act);
+        }
+    }
+
     /// What a card of the conversation shown asked.
     pub(super) fn claude_card_act(&mut self, act: CardAct) {
         match act {

@@ -887,7 +887,7 @@ new in it work as they are.
   login, the tokens of npm and cargo, the browsers' cookies, the shell's history… are not readable,
   the secret environment variables (`GH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `*_TOKEN`,
   `*_PASSWORD`…) are taken out, and your SSH agent is not given to it. What needs them (a `git push`,
-  `ssh`, `gh pr create`…), Claude hands over to you: **a card under the conversation** shows the
+  `ssh`, `gh pr create`…), Claude hands over to you: **a card in the column at the right of the conversation** shows the
   command and its folder, without running it. **▶ Run** (or **Ctrl+Enter**, for the newest) runs it in the terminal of the bottom panel,
   **✏ Edit** changes it first, **Cancel** does not run it (Claude is told). The card warns you (**⚠**)
   when the command runs a file Claude changed in the conversation (a script), or the code of a project

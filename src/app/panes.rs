@@ -199,7 +199,9 @@ impl App {
                 }
                 // the files changed in its repository, at the right (none changed, or not in a Git repository: no panel)
                 let changes = self.claude_repo_status(uid).is_some_and(|(_, st)| !st.entries.is_empty());
-                if changes {
+                // with the commands Claude hands over (nothing runs before a click)
+                let cards = !self.claude.cards.is_empty();
+                if changes || cards {
                     // the files and the diff of one under them: a third of the width at first
                     let full = ui.available_width();
                     let wide = self.claude_review.as_ref().is_some_and(|r| r.wide);
@@ -212,7 +214,16 @@ impl App {
                         .show(ui, |ui| {
                             let r = ui.max_rect();
                             ui.painter().vline(r.left() + 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
-                            if let Some(a) = self.claude_changes_ui(ui, uid) {
+                            let frame = egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 2 });
+                            if cards && changes {
+                                egui::Panel::bottom(egui::Id::unique("claude_cards").with(uid))
+                                    .frame(frame)
+                                    .resizable(false)
+                                    .show(ui, |ui| self.claude_cards_ui(ui));
+                            } else if cards {
+                                frame.show(ui, |ui| self.claude_cards_ui(ui));
+                            }
+                            if let Some(a) = changes.then(|| self.claude_changes_ui(ui, uid)).flatten() {
                                 act = Some(a);
                             }
                         });

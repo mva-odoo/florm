@@ -489,13 +489,6 @@ impl App {
         let c = &mut self.claude;
         let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox };
         let a = bar::bar(ui, c, d);
-        // the commands Claude hands over, under the conversation: nothing runs before a click
-        let mut card_act = None;
-        if !c.cards.is_empty() {
-            let keys = term.has_focus(ui.ctx()) || ui.ctx().memory(|m| m.focused().is_none());
-            let frame = egui::Frame::NONE.fill(colors.bg).inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 2 });
-            card_act = egui::Panel::bottom(egui::Id::unique("claude_cards").with(c.id)).frame(frame).resizable(false).show_separator_line(true).show(ui, |ui| cards::show(ui, c, keys)).inner;
-        }
         let mut paste_image = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(colors.bg)).show(ui, |ui| match c.term {
             Some(id) => {
@@ -523,9 +516,6 @@ impl App {
             self.jobs.spawn(move || JobResult::ClaudeImage { label, png: clipboard_image().ok_or_else(|| t!("pas d'image dans le presse-papiers", "no image in the clipboard").to_string()) });
         }
         self.claude_apply(a);
-        if let Some(act) = card_act {
-            self.claude_card_act(act);
-        }
     }
 
     /// What the bar asked for, done now that `self` is free.
