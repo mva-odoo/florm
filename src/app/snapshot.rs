@@ -202,6 +202,14 @@ fn snapshot() {
         }
         frame(&mut app, 5);
     }
+    // what Claude said of its changes, for the review at its right (`FLORM_SNAPSHOT_CLAUDE_REVIEW=…/review.json`)
+    if let Ok(json) = std::env::var("FLORM_SNAPSHOT_CLAUDE_REVIEW") {
+        let file = std::env::temp_dir().join(format!("florm-snapshot-{}.json", std::process::id()));
+        std::fs::copy(json, crate::claude_term::review_of(&file)).unwrap();
+        app.claude.term_file = Some(file);
+        app.claude.dir = Some(root.clone());
+        frame(&mut app, 30);
+    }
     if let Ok(files) = std::env::var("FLORM_SNAPSHOT_CLAUDE_CHANGED") {
         app.claude.dir = Some(root.clone());
         app.claude.changed = files.split(',').map(|f| root.join(f)).collect();

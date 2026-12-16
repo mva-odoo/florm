@@ -147,6 +147,50 @@ fn ran(file: &Path, code: &str) {
 /// What Claude runs to hand a command to the user (see `florm_terminal_command`).
 pub const HAND_OVER: &str = "florm-terminal";
 
+/// `florm-review <<'EOF' {…} EOF`: Claude describes its changes for the review beside the
+/// conversation (written in `review_of`, nothing run).
+pub const REVIEW: &str = "florm-review";
+
+/// Where the last `florm-review` of the conversation of `file` is kept.
+pub fn review_of(file: &Path) -> PathBuf {
+    file.with_extension("review")
+}
+
+/// What Claude says of its changes, for the review: what they do, each block (a line of the
+/// file in it, in its new version), its choices to confirm, what it could not check.
+#[derive(serde::Deserialize, Clone, Default, Debug, PartialEq)]
+#[serde(default)]
+pub struct Proposal {
+    pub summary: String,
+    pub changes: Vec<Change>,
+    pub hypotheses: Vec<String>,
+    pub unverified: Vec<String>,
+}
+
+#[derive(serde::Deserialize, Clone, Default, Debug, PartialEq)]
+#[serde(default)]
+pub struct Change {
+    pub file: String,
+    pub line: usize,
+    pub title: String,
+    pub why: String,
+    pub check: String,
+}
+
+/// The JSON of `florm-review …` (None: not a call of it; Err: one whose JSON does not read).
+fn review_given(command: &str) -> Option<Result<Proposal, String>> {
+    let rest = command.trim_start().strip_prefix(REVIEW)?;
+    if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let (a, b) = (rest.find('{'), rest.rfind('}'));
+    let json = match (a, b) {
+        (Some(a), Some(b)) if a < b => &rest[a..=b],
+        _ => return Some(Err(format!("{REVIEW}: give the JSON on its input, e.g. {REVIEW} <<'EOF' {{\"summary\":…}} EOF"))),
+    };
+    Some(serde_json::from_str(json).map_err(|e| format!("{REVIEW}: the JSON does not read ({e})")))
+}
+
 /// The command of `florm-terminal <command>` (a Bash call of Claude), if it is one.
 pub fn handed_over(command: &str) -> Option<&str> {
     let c = command.trim();
@@ -468,7 +512,7 @@ pub fn settings(exe: &Path, file: &Path, sandbox: bool, hidden: &[String]) -> Va
     v["sandbox"] = if sandbox { json!({ "enabled": true, "allowUnsandboxedCommands": false, "filesystem": { "denyRead": secrets } }) } else { json!({ "enabled": false }) };
     // `florm-terminal <command>` runs nothing (its hook types the command for the user to run):
     // never asked nor refused by Claude Code's checks of the commands
-    v["permissions"] = json!({ "allow": [format!("Bash({HAND_OVER}:*)")] });
+    v["permissions"] = json!({ "allow": [format!("Bash({HAND_OVER}:*)"), format!("Bash({REVIEW}:*)")] });
     if sandbox {
         let deny: Vec<String> = secrets.iter().map(|p| rule_path(p)).flat_map(|p| [format!("Read({p})"), format!("Read({p}/**)"), format!("Edit({p})"), format!("Edit({p}/**)")]).collect();
         v["permissions"]["deny"] = json!(deny);
@@ -537,6 +581,18 @@ pub fn hook(file: &Path, what: &str, sandboxed: bool) {
                 std::process::exit(2);
             }
             Err(_) => {}
+        }
+        // `florm-review`: its description of the changes, kept for the review (nothing runs)
+        if let Some(r) = review_given(command) {
+            match r {
+                Ok(_) => {
+                    let json = &command[command.find('{').unwrap_or(0)..=command.rfind('}').unwrap_or(0)];
+                    let _ = std::fs::write(review_of(file), json);
+                    eprintln!("Done: Florm shows this review to the user beside the conversation. Do not run it again.");
+                }
+                Err(why) => eprintln!("{why}"),
+            }
+            std::process::exit(2);
         }
         // a Bash call of Claude: `florm-terminal <command>` is written for Florm, which shows it in
         // a card of the conversation, and the call is stopped (exit 2: its reason goes to Claude)
@@ -796,6 +852,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_review_is_read_from_its_command() {
+        let cmd = "florm-review <<'EOF'\n{\"summary\":\"S\",\"changes\":[{\"file\":\"a.rs\",\"line\":3,\"title\":\"T\",\"why\":\"W\"}],\"hypotheses\":[\"H ?\"]}\nEOF";
+        let p = review_given(cmd).unwrap().unwrap();
+        assert_eq!((p.summary.as_str(), p.changes[0].line, p.hypotheses.len(), p.unverified.len()), ("S", 3, 1, 0));
+        assert!(review_given("florm-reviewx {}").is_none() && review_given("ls").is_none());
+        assert!(review_given("florm-review {pas du json}").unwrap().is_err());
+    }
+
+    #[test]
     fn interruptions_are_counted_as_they_are_added() {
         let dir = std::env::temp_dir().join(format!("florm-interrupts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -865,7 +930,7 @@ mod tests {
         // folder): the login of another account is hidden from Read too
         assert!(s.contains("Read(//home/u/.claude-perso/.credentials.json)") && s.contains(r#""denyRead":["#) && s.contains(r#""/home/u/.claude-perso/.credentials.json""#), "{s}");
         // handing a command over is never asked nor refused, sandbox or not
-        assert!(s.contains(r#""allow":["Bash(florm-terminal:*)"]"#) && settings(Path::new("/opt/florm"), &f, false, &[]).to_string().contains("Bash(florm-terminal:*)"), "{s}");
+        assert!(s.contains(r#""allow":["Bash(florm-terminal:*)","Bash(florm-review:*)"]"#) && settings(Path::new("/opt/florm"), &f, false, &[]).to_string().contains("Bash(florm-terminal:*)"), "{s}");
         // `florm-terminal <command>`: the command handed over, quotes taken off; others: none
         assert_eq!(handed_over("florm-terminal git push origin main"), Some("git push origin main"));
         assert_eq!(handed_over("  florm-terminal 'ssh prod uptime' "), Some("ssh prod uptime"));

@@ -3,6 +3,7 @@
 
 use super::*;
 use hub::ListAct;
+use crate::claude_term;
 
 /// What the words « changé par Claude » above a file ask for.
 pub(in crate::app) enum FileAct {
@@ -152,6 +153,16 @@ impl App {
             self.claude_review_load(repo.clone(), stamp);
         }
         let mut act = None;
+        // what Claude said of these changes (`florm-review`), read again when its file changes
+        let review_file = self.all_convs().find(|c| c.tab == Some(uid)).and_then(|c| c.term_file.as_deref()).map(claude_term::review_of);
+        if let Some(r) = self.claude_review.as_mut().filter(|r| r.repo == repo) {
+            let when = review_file.as_deref().and_then(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok());
+            if when != r.proposal.as_ref().map(|p| p.0) {
+                let read = review_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<claude_term::Proposal>(&t).ok());
+                r.proposal = when.zip(read);
+                r.answered.clear();
+            }
+        }
         // its header, as high as the bar of the conversation: how many files, their lines + −
         let size = egui::vec2(ui.available_width(), TAB_STRIP_H);
         let header = ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -191,6 +202,40 @@ impl App {
                 });
             });
         });
+        // what it does, the choices to confirm (a click answers Claude), what was not checked
+        let mut answer = None;
+        if let Some((_, p)) = &r.proposal {
+            let warn_c = crate::highlight::yellow();
+            let about = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() * 0.3).auto_shrink([false, true]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    if !p.summary.is_empty() {
+                        ui.label(RichText::new(&p.summary).size(13.5).strong());
+                    }
+                    for (k, h) in p.hypotheses.iter().enumerate() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new("?").strong().color(warn_c));
+                            ui.label(RichText::new(h).size(13.0));
+                            if r.answered.contains(&k) {
+                                ui.label(RichText::new(t!("✓ répondu", "✓ answered")).size(12.0).color(crate::highlight::green()));
+                            } else {
+                                for yes in [true, false] {
+                                    if ui.small_button(if yes { t!("Oui", "Yes") } else { t!("Non", "No") }).clicked() {
+                                        r.answered.insert(k);
+                                        let word = if yes { t!("oui", "yes") } else { t!("non", "no") };
+                                        answer = Some(tf!("« {h} » : {word}.", "“{h}”: {word}."));
+                                    }
+                                }
+                            }
+                        });
+                    }
+                    for u in &p.unverified {
+                        ui.label(RichText::new(tf!("Non vérifié : {u}", "Not checked: {u}")).size(12.5).color(weak));
+                    }
+                });
+            });
+            ui.painter().hline(ui.clip_rect().x_range(), about.response.rect.bottom(), line);
+        }
         let mut click = None;
         egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 0, top: 4, bottom: 0 })).show(ui, |ui| match &r.lines {
             None => {
@@ -208,16 +253,48 @@ impl App {
                     (t!("Ouvrir", "Open"), t!("Ouvrir le fichier", "Open the file"), crate::history::DiffAct::Open),
                     (t!("Annuler", "Undo"), t!("Annuler tous les changements de ce fichier", "Undo all the changes of this file"), crate::history::DiffAct::Discard),
                 ];
-                click = crate::history::stacked_diff_view(ui, lines, files, &mut r.collapsed, &review_id(uid), hunk, file, None, None);
+                // each change Claude described, under the « @@ » line of its block
+                let mut under: HashMap<usize, Vec<claude_term::Change>> = HashMap::new();
+                for c in r.proposal.iter().flat_map(|p| p.1.changes.iter()) {
+                    if let Some(i) = hunk_of(lines, files, &c.file, c.line) {
+                        under.entry(i).or_default().push(c.clone());
+                    }
+                }
+                let at: HashSet<usize> = under.keys().copied().collect();
+                let mut show = |ui: &mut egui::Ui, i: usize| {
+                    for c in under.get(&i).into_iter().flatten() {
+                        egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 8, top: 2, bottom: 2 }).show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            if !c.title.is_empty() {
+                                ui.label(RichText::new(&c.title).size(13.0).strong());
+                            }
+                            if !c.why.is_empty() {
+                                ui.label(RichText::new(&c.why).size(12.5));
+                            }
+                            if !c.check.is_empty() {
+                                ui.label(RichText::new(tf!("Vérifié : {}", "Checked: {}", c.check)).size(12.0).color(weak));
+                            }
+                        });
+                    }
+                };
+                let notes = (!at.is_empty()).then(|| crate::history::Notes { at: &at, show: &mut show });
+                click = crate::history::stacked_diff_view(ui, lines, files, &mut r.collapsed, &review_id(uid), hunk, file, None, notes);
             }
         });
         let msg = r.msg.trim().to_string();
         if commit {
             r.msg.clear();
+            r.proposal = None;
+            if let Some(f) = &review_file {
+                let _ = std::fs::remove_file(f);
+            }
             self.git_seq_at(repo.clone(), "commit", vec![vec!["add".into(), "-A".into()], vec!["commit".into(), "-m".into(), msg]]);
         }
         if suggest {
             self.claude_review_suggest(repo.clone(), uid);
+        }
+        if let Some(text) = answer {
+            self.claude_term_send(text);
         }
         if let Some(c) = click {
             if let Some(a) = self.claude_review_action(&repo, uid, c) {
@@ -231,7 +308,9 @@ impl App {
     pub(in crate::app) fn claude_review_load(&mut self, repo: PathBuf, stamp: u64) {
         match self.claude_review.as_mut().filter(|r| r.repo == repo) {
             Some(r) => r.asked = stamp,
-            None => self.claude_review = Some(Review { repo: repo.clone(), stamp: 0, asked: stamp, text: String::new(), lines: None, collapsed: HashSet::new(), msg: String::new(), suggesting: false }),
+            None => {
+                self.claude_review = Some(Review { repo: repo.clone(), stamp: 0, asked: stamp, text: String::new(), lines: None, collapsed: HashSet::new(), msg: String::new(), suggesting: false, proposal: None, answered: HashSet::new() })
+            }
         }
         self.jobs.spawn(move || {
             let result = crate::app::git_view::worktree_diff(&repo, &["diff", "HEAD"]);
@@ -333,4 +412,44 @@ pub(in crate::app) struct Review {
     collapsed: HashSet<usize>,
     msg: String,
     suggesting: bool,
+    /// What Claude said of them (`florm-review`), with the time of its file, and the hypotheses
+    /// already answered.
+    proposal: Option<(std::time::SystemTime, claude_term::Proposal)>,
+    answered: HashSet<usize>,
+}
+
+/// The « @@ » line of the block of `file` holding line `line` of its new version (else its first
+/// block).
+fn hunk_of(lines: &[crate::history::DiffLine], files: &[crate::history::DiffFile], file: &str, line: usize) -> Option<usize> {
+    use crate::history::DiffKind;
+    let k = files.iter().position(|f| f.path == file || f.path.ends_with(&format!("/{file}")) || file.ends_with(&format!("/{}", f.path)))?;
+    let end = files.get(k + 1).map_or(lines.len(), |n| n.start);
+    let (mut first, mut cur) = (None, None);
+    for (i, l) in lines.iter().enumerate().take(end).skip(files[k].start) {
+        if l.kind == DiffKind::Hunk {
+            cur = Some(i);
+            first = first.or(cur);
+        } else if l.new == Some(line) && l.kind != DiffKind::Meta {
+            return cur;
+        }
+    }
+    first
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_goes_under_the_block_of_its_line() {
+        let text = "diff --git a/x.rs b/x.rs\n--- a/x.rs\n+++ b/x.rs\n@@ -1,2 +1,2 @@\n-a\n+A\n b\n@@ -10,2 +10,3 @@\n c\n+d\n e\ndiff --git a/y.rs b/y.rs\n--- a/y.rs\n+++ b/y.rs\n@@ -1 +1 @@\n-q\n+Q\n";
+        let lines = crate::history::parse_diff(text);
+        let files = crate::history::diff_files(&lines);
+        let at = |i: Option<usize>| i.map(|i| lines[i].text.clone());
+        assert_eq!(at(hunk_of(&lines, &files, "x.rs", 11)).as_deref(), Some("@@ -10,2 +10,3 @@"));
+        assert_eq!(at(hunk_of(&lines, &files, "x.rs", 1)).as_deref(), Some("@@ -1,2 +1,2 @@"));
+        // a line it does not know: the first block of the file
+        assert_eq!(at(hunk_of(&lines, &files, "src/y.rs", 99)).as_deref(), Some("@@ -1 +1 @@"));
+        assert!(hunk_of(&lines, &files, "z.rs", 1).is_none());
+    }
 }

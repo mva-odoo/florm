@@ -128,7 +128,8 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   what is not committed yet in the repository: the diffs of every file one under the other, **Undo** on each block or file
   (after a confirmation), a click on a line to choose the lines to undo, double click to open the file there; at the
   bottom, the commit message (**✨ Suggest** has Claude write it) and **Commit**, which takes everything, new files
-  included. It only shows when there are some. Each conversation of the list is a card:
+  included. When Claude is done, it describes its changes (`florm-review` command): at the top, what the change does, its
+  **hypotheses** (Yes / No sends it your answer) and what it did not check; under each block, its title, why and how it is checked. It only shows when there are some. Each conversation of the list is a card:
   its whole title (two lines at most), its **project** (its colored dot and its branch), its state or
   since when it rests, the **tokens** it used, and a bar of its **context** with its percentage
   (orange past 70 %, red past 90 %; the details on hover). On the right, Florm's **version number** (a click looks for an update),
