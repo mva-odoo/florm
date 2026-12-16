@@ -124,12 +124,13 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   it; another one, or **Files**, goes back to the editor, on the last file shown. Under it, every view
   has the same bar (same height, same text). At the left of the Files, Claude and Pull requests views, a column: the tree, the
   conversations, the list of the pull requests; **Ctrl+B** hides it. The search has its fields at
-  the top and its results under them, on the whole width. In Claude, the right column is the **review** of
-  what is not committed yet in the repository: the diffs of every file one under the other, **Undo** on each block or file
-  (after a confirmation), a click on a line to choose the lines to undo, double click to open the file there; at the
-  bottom, the commit message (**✨ Suggest** has Claude write it) and **Commit**, which takes everything, new files
-  included. When Claude is done, it describes its changes (`florm-review` command): at the top, what the change does, its
-  **hypotheses** (Yes / No sends it your answer) and what it did not check; under each block, its title, why and how it is checked. It only shows when there are some. Each conversation of the list is a card:
+  the top and its results under them, on the whole width. In Claude, the right column is the **review** of what is not committed yet in the repository. **Proposal** tab:
+  what the change does (Claude describes it at the end of each task, `florm-review` command), its tests, then **one card
+  per change** (title, risk); unfolded, its block of diff, why, how it is checked, and **Open in the editor**, **Ask
+  why**, **Undo this change**. The blocks not described are grouped by file. A click on a line leaves **your remark**
+  there; **Send to Claude** gives them all. Then the **hypotheses** (Yes / No sends it your answer), what it did not
+  check, and the **commit**: the files to keep, the message (**✨ Suggest**) and **Commit**. **Journal** tab: what
+  Claude read, searched, wrote and ran for your last request. It only shows when there are some. Each conversation of the list is a card:
   its whole title (two lines at most), its **project** (its colored dot and its branch), its state or
   since when it rests, the **tokens** it used, and a bar of its **context** with its percentage
   (orange past 70 %, red past 90 %; the details on hover). On the right, Florm's **version number** (a click looks for an update),

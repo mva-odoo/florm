@@ -109,6 +109,7 @@ impl App {
                 JobResult::LineHistoryDiff(hash, result) => self.on_line_history_diff(hash, result),
                 JobResult::ClaudeReview(repo, stamp, result) => self.claude_review_loaded(repo, stamp, result),
                 JobResult::ClaudeReviewMessage(repo, result) => self.claude_review_message(repo, result),
+                JobResult::ClaudeJournal(repo, len, entries) => self.claude_journal_read(repo, len, entries),
                 JobResult::HistoryDiff { hash, path, result } => self.on_history_diff(hash, path, result),
                 JobResult::HistoryDetails(hash, r) => self.on_history_details(hash, r),
                 JobResult::GitBranches(list, pick, target) => self.branches_ready(list, pick, target),

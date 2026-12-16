@@ -12,6 +12,7 @@ mod cards;
 pub(super) use cards::Card;
 mod context;
 mod hub;
+mod review;
 mod session;
 mod side;
 pub(in crate::app) use side::Review;

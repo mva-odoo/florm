@@ -106,7 +106,7 @@ fn snapshot() {
     let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("FLORM_CONFIG", &dir);
     let ppp: f32 = std::env::var("FLORM_SNAPSHOT_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
-    let (w, h) = (1500.0f32, 900.0f32);
+    let (w, h) = (1500.0f32, std::env::var("FLORM_SNAPSHOT_HEIGHT").ok().and_then(|v| v.parse().ok()).unwrap_or(900.0f32));
     let ctx = egui::Context::default();
     ctx.set_pixels_per_point(ppp);
     super::claude_ui::NO_START.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -208,6 +208,14 @@ fn snapshot() {
         std::fs::copy(json, crate::claude_term::review_of(&file)).unwrap();
         app.claude.term_file = Some(file);
         app.claude.dir = Some(root.clone());
+        frame(&mut app, 30);
+    }
+    // its journal shown (`FLORM_SNAPSHOT_CLAUDE_JOURNAL=…/session.jsonl`)
+    if let Ok(t) = std::env::var("FLORM_SNAPSHOT_CLAUDE_JOURNAL") {
+        app.claude.term_state.transcript = t;
+        if let Some(r) = app.claude_review.as_mut() {
+            r.tab = 1;
+        }
         frame(&mut app, 30);
     }
     if let Ok(files) = std::env::var("FLORM_SNAPSHOT_CLAUDE_CHANGED") {

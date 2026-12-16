@@ -1160,7 +1160,7 @@ pub fn side_rows(lines: &[DiffLine], idx: impl IntoIterator<Item = usize>) -> Ve
 }
 
 /// Background and text colors of a diff line.
-fn line_colors(kind: DiffKind, light: bool, weak: Color32, fg: Color32) -> (Option<Color32>, Color32) {
+pub fn line_colors(kind: DiffKind, light: bool, weak: Color32, fg: Color32) -> (Option<Color32>, Color32) {
     match kind {
         DiffKind::Added if light => (Some(Color32::from_rgba_unmultiplied(0x2e, 0xa0, 0x43, 34)), crate::highlight::green()),
         DiffKind::Removed if light => (Some(Color32::from_rgba_unmultiplied(0xd0, 0x3a, 0x4c, 34)), crate::highlight::red()),

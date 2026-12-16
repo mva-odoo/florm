@@ -162,6 +162,8 @@ pub fn review_of(file: &Path) -> PathBuf {
 #[serde(default)]
 pub struct Proposal {
     pub summary: String,
+    /// The tests it ran and how they went ("399 passés").
+    pub tests: String,
     pub changes: Vec<Change>,
     pub hypotheses: Vec<String>,
     pub unverified: Vec<String>,
@@ -175,6 +177,8 @@ pub struct Change {
     pub title: String,
     pub why: String,
     pub check: String,
+    /// "low", "medium" or "high".
+    pub risk: String,
 }
 
 /// The JSON of `florm-review …` (None: not a call of it; Err: one whose JSON does not read).
@@ -763,6 +767,87 @@ impl Interrupts {
     }
 }
 
+/// What Claude did for the last request of a session, read in its file of messages: each tool
+/// it used, from the last message of the user on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JournalEntry {
+    /// Seconds since the request.
+    pub at: i64,
+    pub kind: JournalKind,
+    pub what: String,
+    pub failed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JournalKind {
+    Read,
+    Search,
+    Write,
+    Run,
+    Agent,
+    Other,
+}
+
+/// Unix seconds of an ISO time of Claude Code ("2026-12-16T09:03:14.123Z").
+fn iso_secs(t: &str) -> Option<i64> {
+    let n = |a: usize, b: usize| t.get(a..b)?.parse::<i64>().ok();
+    let (y, m, d, hh, mm, ss) = (n(0, 4)?, n(5, 7)?, n(8, 10)?, n(11, 13)?, n(14, 16)?, n(17, 19)?);
+    // days from 1970-01-01 (Howard Hinnant's days_from_civil)
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some((era * 146_097 + doe - 719_468) * 86_400 + hh * 3600 + mm * 60 + ss)
+}
+
+/// The journal of the last request in the file of messages `transcript`.
+pub fn journal(transcript: &Path) -> Vec<JournalEntry> {
+    let Ok(text) = std::fs::read_to_string(transcript) else { return Vec::new() };
+    let rows: Vec<Value> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    // the last message typed by the user (not a tool's result)
+    let typed = |v: &Value| {
+        v["type"] == "user"
+            && match &v["message"]["content"] {
+                Value::String(s) => !s.starts_with('<'),
+                Value::Array(a) => a.iter().any(|c| c["type"] == "text"),
+                _ => false,
+            }
+    };
+    let start = rows.iter().rposition(typed).unwrap_or(0);
+    let t0 = rows.get(start).and_then(|v| iso_secs(v["timestamp"].as_str()?)).unwrap_or(0);
+    let failed: std::collections::HashSet<String> = rows[start..]
+        .iter()
+        .filter_map(|v| v["message"]["content"].as_array())
+        .flatten()
+        .filter(|c| c["type"] == "tool_result" && c["is_error"] == true)
+        .filter_map(|c| c["tool_use_id"].as_str().map(str::to_string))
+        .collect();
+    let mut out = Vec::new();
+    for v in &rows[start..] {
+        let at = iso_secs(v["timestamp"].as_str().unwrap_or("")).map_or(0, |t| t - t0);
+        for c in v["message"]["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "tool_use") {
+            let i = &c["input"];
+            let s = |k: &str| i[k].as_str().unwrap_or("").to_string();
+            let (kind, what) = match c["name"].as_str().unwrap_or("") {
+                "Read" => (JournalKind::Read, s("file_path")),
+                "Grep" | "Glob" => (JournalKind::Search, s("pattern")),
+                "WebSearch" => (JournalKind::Search, s("query")),
+                "WebFetch" => (JournalKind::Read, s("url")),
+                "Edit" | "MultiEdit" | "Write" => (JournalKind::Write, s("file_path")),
+                "NotebookEdit" => (JournalKind::Write, s("notebook_path")),
+                "Bash" => (JournalKind::Run, s("command").lines().next().unwrap_or("").to_string()),
+                "Task" | "Agent" => (JournalKind::Agent, s("description")),
+                "TodoWrite" => continue,
+                other => (JournalKind::Other, other.to_string()),
+            };
+            let what: String = if what.chars().count() > 120 { what.chars().take(119).chain(['…']).collect() } else { what };
+            out.push(JournalEntry { at, kind, what, failed: c["id"].as_str().is_some_and(|id| failed.contains(id)) });
+        }
+    }
+    out
+}
+
 /// The tokens read by the last answer of a session: its file of messages (`transcript_path`),
 /// read from the end. Only its end is read (more if no answer is there): the file grows with
 /// the session (megabytes of tool results) and the status line asks at each of its updates.
@@ -850,6 +935,26 @@ pub fn run_flag(args: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_journal_of_the_last_request() {
+        let dir = std::env::temp_dir().join(format!("florm-journal-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("s.jsonl");
+        let rows = [
+            r#"{"type":"user","timestamp":"2026-12-16T09:00:00Z","message":{"content":"avant"}}"#,
+            r#"{"type":"assistant","timestamp":"2026-12-16T09:00:05Z","message":{"content":[{"type":"tool_use","id":"a","name":"Read","input":{"file_path":"/p/old.rs"}}]}}"#,
+            r#"{"type":"user","timestamp":"2026-12-16T09:10:00Z","message":{"content":[{"type":"text","text":"corrige"}]}}"#,
+            r#"{"type":"assistant","timestamp":"2026-12-16T09:10:30Z","message":{"content":[{"type":"tool_use","id":"b","name":"Edit","input":{"file_path":"/p/x.rs"}},{"type":"tool_use","id":"c","name":"Bash","input":{"command":"cargo test\nmore"}}]}}"#,
+            r#"{"type":"user","timestamp":"2026-12-16T09:11:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"c","is_error":true}]}}"#,
+        ];
+        std::fs::write(&f, rows.join("\n")).unwrap();
+        let j = journal(&f);
+        assert_eq!(j.len(), 2);
+        assert_eq!((j[0].kind, j[0].what.as_str(), j[0].at, j[0].failed), (JournalKind::Write, "/p/x.rs", 30, false));
+        assert_eq!((j[1].kind, j[1].what.as_str(), j[1].failed), (JournalKind::Run, "cargo test", true));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn a_review_is_read_from_its_command() {

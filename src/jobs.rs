@@ -150,6 +150,9 @@ pub enum JobResult {
     /// The changes of a repository reviewed at the right of Claude: (repository, what they were
     /// read for, `git diff HEAD` and the new files).
     ClaudeReview(PathBuf, u64, Result<String, String>),
+    /// What Claude did for the last request (the journal of the review of this repository), and
+    /// the size of the file of messages it was read from.
+    ClaudeJournal(PathBuf, u64, Vec<crate::claude_term::JournalEntry>),
     /// A commit message proposed by Claude for the review of this repository.
     ClaudeReviewMessage(PathBuf, Result<String, String>),
     /// Message of the last commit, to amend it.

@@ -130,7 +130,6 @@ impl App {
     /// undone, a click on a line opens the file there), the commit under them.
     pub(in crate::app) fn claude_changes_ui(&mut self, ui: &mut egui::Ui, uid: u64) -> Option<ListAct> {
         let (repo, st) = self.claude_repo_status(uid)?;
-        let weak = ui.visuals().weak_text_color();
         // what the diff was read for: read again when a file or its lines + / − change
         let stamp = {
             use std::hash::{Hash, Hasher};
@@ -140,14 +139,15 @@ impl App {
             }
             h.finish()
         };
-        let (n, (adds, dels)) = (
-            st.entries.len(),
-            st.entries.iter().fold((0u32, 0u32), |(a, d), e| {
+        let files: Vec<(String, u32, u32)> = st
+            .entries
+            .iter()
+            .map(|e| {
                 let s = |m: &HashMap<String, (Option<u32>, Option<u32>)>| m.get(&e.path).copied().unwrap_or((Some(0), Some(0)));
                 let ((a1, d1), (a2, d2)) = (s(&st.unstaged_stats), s(&st.staged_stats));
-                (a + a1.unwrap_or(0) + a2.unwrap_or(0), d + d1.unwrap_or(0) + d2.unwrap_or(0))
-            }),
-        );
+                (e.path.clone(), a1.unwrap_or(0) + a2.unwrap_or(0), d1.unwrap_or(0) + d2.unwrap_or(0))
+            })
+            .collect();
         let stale = self.claude_review.as_ref().is_none_or(|r| r.repo != repo || (r.stamp != stamp && r.asked != stamp));
         if stale {
             self.claude_review_load(repo.clone(), stamp);
@@ -161,145 +161,12 @@ impl App {
                 let read = review_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<claude_term::Proposal>(&t).ok());
                 r.proposal = when.zip(read);
                 r.answered.clear();
+                r.open = None;
             }
         }
-        // its header, as high as the bar of the conversation: how many files, their lines + −
-        let size = egui::vec2(ui.available_width(), TAB_STRIP_H);
-        let header = ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_min_size(size);
-            ui.add_space(12.0);
-            let label = if n == 1 { t!("Revue · 1 fichier", "Review · 1 file").to_string() } else { tf!("Revue · {n} fichiers", "Review · {n} files") };
-            ui.label(RichText::new(label).size(12.0).color(weak));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(12.0);
-                ui.label(RichText::new(format!("−{dels}")).size(12.0).color(crate::highlight::red()));
-                ui.label(RichText::new(format!("+{adds}")).size(12.0).color(crate::highlight::green()));
-            });
-        });
-        let line = ui.visuals().widgets.noninteractive.bg_stroke;
-        ui.painter().hline(ui.clip_rect().x_range(), header.response.rect.bottom(), line);
-        let Some(r) = self.claude_review.as_mut().filter(|r| r.repo == repo) else { return None };
-        // the commit, under the diffs
-        let mut commit = false;
-        let mut suggest = false;
-        egui::Panel::bottom(egui::Id::unique("claude_review_commit").with(uid)).frame(egui::Frame::NONE.inner_margin(egui::Margin::same(10))).show_separator_line(true).show(ui, |ui| {
-            crate::input::add(
-                ui,
-                egui::TextEdit::multiline(&mut r.msg).desired_rows(2).desired_width(f32::INFINITY).hint_text(t!("Message de commit", "Commit message")),
-            );
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                let tip = t!("Claude propose un message d'après ces changements", "Claude suggests a message from these changes");
-                if ui.add_enabled(!r.suggesting, egui::Button::new(if r.suggesting { t!("✨ Claude écrit…", "✨ Claude writes…") } else { t!("✨ Proposer", "✨ Suggest") })).on_hover_text(tip).clicked() {
-                    suggest = true;
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let ok = !r.msg.trim().is_empty();
-                    let tip = t!("Commit de tous ces changements, nouveaux fichiers compris", "Commit all these changes, new files included");
-                    if ui.add_enabled(ok, egui::Button::new(t!("Commit", "Commit"))).on_hover_text(tip).clicked() {
-                        commit = true;
-                    }
-                });
-            });
-        });
-        // what it does, the choices to confirm (a click answers Claude), what was not checked
-        let mut answer = None;
-        if let Some((_, p)) = &r.proposal {
-            let warn_c = crate::highlight::yellow();
-            let about = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
-                egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() * 0.3).auto_shrink([false, true]).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    if !p.summary.is_empty() {
-                        ui.label(RichText::new(&p.summary).size(13.5).strong());
-                    }
-                    for (k, h) in p.hypotheses.iter().enumerate() {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("?").strong().color(warn_c));
-                            ui.label(RichText::new(h).size(13.0));
-                            if r.answered.contains(&k) {
-                                ui.label(RichText::new(t!("✓ répondu", "✓ answered")).size(12.0).color(crate::highlight::green()));
-                            } else {
-                                for yes in [true, false] {
-                                    if ui.small_button(if yes { t!("Oui", "Yes") } else { t!("Non", "No") }).clicked() {
-                                        r.answered.insert(k);
-                                        let word = if yes { t!("oui", "yes") } else { t!("non", "no") };
-                                        answer = Some(tf!("« {h} » : {word}.", "“{h}”: {word}."));
-                                    }
-                                }
-                            }
-                        });
-                    }
-                    for u in &p.unverified {
-                        ui.label(RichText::new(tf!("Non vérifié : {u}", "Not checked: {u}")).size(12.5).color(weak));
-                    }
-                });
-            });
-            ui.painter().hline(ui.clip_rect().x_range(), about.response.rect.bottom(), line);
-        }
-        let mut click = None;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 0, top: 4, bottom: 0 })).show(ui, |ui| match &r.lines {
-            None => {
-                ui.add_space(10.0);
-                spinner(ui);
-            }
-            Some(Err(e)) => {
-                ui.label(RichText::new(e).color(crate::highlight::red()));
-            }
-            Some(Ok(d)) => {
-                let (lines, files) = &**d;
-                ui.style_mut().text_styles.insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.0));
-                let hunk: &[crate::history::DiffButton] = &[(t!("Annuler", "Undo"), t!("Annuler ce bloc dans le fichier", "Undo this block in the file"), crate::history::DiffAct::Discard)];
-                let file: &[crate::history::DiffButton] = &[
-                    (t!("Ouvrir", "Open"), t!("Ouvrir le fichier", "Open the file"), crate::history::DiffAct::Open),
-                    (t!("Annuler", "Undo"), t!("Annuler tous les changements de ce fichier", "Undo all the changes of this file"), crate::history::DiffAct::Discard),
-                ];
-                // each change Claude described, under the « @@ » line of its block
-                let mut under: HashMap<usize, Vec<claude_term::Change>> = HashMap::new();
-                for c in r.proposal.iter().flat_map(|p| p.1.changes.iter()) {
-                    if let Some(i) = hunk_of(lines, files, &c.file, c.line) {
-                        under.entry(i).or_default().push(c.clone());
-                    }
-                }
-                let at: HashSet<usize> = under.keys().copied().collect();
-                let mut show = |ui: &mut egui::Ui, i: usize| {
-                    for c in under.get(&i).into_iter().flatten() {
-                        egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 8, top: 2, bottom: 2 }).show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 2.0;
-                            if !c.title.is_empty() {
-                                ui.label(RichText::new(&c.title).size(13.0).strong());
-                            }
-                            if !c.why.is_empty() {
-                                ui.label(RichText::new(&c.why).size(12.5));
-                            }
-                            if !c.check.is_empty() {
-                                ui.label(RichText::new(tf!("Vérifié : {}", "Checked: {}", c.check)).size(12.0).color(weak));
-                            }
-                        });
-                    }
-                };
-                let notes = (!at.is_empty()).then(|| crate::history::Notes { at: &at, show: &mut show });
-                click = crate::history::stacked_diff_view(ui, lines, files, &mut r.collapsed, &review_id(uid), hunk, file, None, notes);
-            }
-        });
-        let msg = r.msg.trim().to_string();
-        if commit {
-            r.msg.clear();
-            r.proposal = None;
-            if let Some(f) = &review_file {
-                let _ = std::fs::remove_file(f);
-            }
-            self.git_seq_at(repo.clone(), "commit", vec![vec!["add".into(), "-A".into()], vec!["commit".into(), "-m".into(), msg]]);
-        }
-        if suggest {
-            self.claude_review_suggest(repo.clone(), uid);
-        }
-        if let Some(text) = answer {
-            self.claude_term_send(text);
-        }
-        if let Some(c) = click {
-            if let Some(a) = self.claude_review_action(&repo, uid, c) {
-                act = Some(a);
-            }
+        let transcript = self.all_convs().find(|c| c.tab == Some(uid)).map(|c| c.term_state.transcript.clone()).filter(|t| !t.is_empty()).map(PathBuf::from);
+        if let Some(a) = self.claude_review_ui(ui, uid, repo, files, review_file, transcript) {
+            act = Some(a);
         }
         act
     }
@@ -309,7 +176,27 @@ impl App {
         match self.claude_review.as_mut().filter(|r| r.repo == repo) {
             Some(r) => r.asked = stamp,
             None => {
-                self.claude_review = Some(Review { repo: repo.clone(), stamp: 0, asked: stamp, text: String::new(), lines: None, collapsed: HashSet::new(), msg: String::new(), suggesting: false, proposal: None, answered: HashSet::new() })
+                self.claude_review = Some(Review {
+                    repo: repo.clone(),
+                    stamp: 0,
+                    asked: stamp,
+                    text: String::new(),
+                    lines: None,
+                    msg: String::new(),
+                    suggesting: false,
+                    proposal: None,
+                    answered: HashMap::new(),
+                    tab: 0,
+                    open: None,
+                    remarks: Vec::new(),
+                    note_at: None,
+                    draft: String::new(),
+                    sent: false,
+                    excluded: HashSet::new(),
+                    journal: Vec::new(),
+                    journal_len: 0,
+                    journal_loading: false,
+                })
             }
         }
         self.jobs.spawn(move || {
@@ -330,7 +217,7 @@ impl App {
     }
 
     /// A commit message for the changes of `repo`, from Claude, with the wish of the conversation.
-    fn claude_review_suggest(&mut self, repo: PathBuf, uid: u64) {
+    pub(super) fn claude_review_suggest(&mut self, repo: PathBuf, uid: u64) {
         let Some(r) = self.claude_review.as_mut() else { return };
         r.suggesting = true;
         let diff = r.text.clone();
@@ -353,7 +240,7 @@ impl App {
 
     /// A button or a double click in the review: open the file, or undo a block, some lines or
     /// a whole file (after a confirmation: the change is not in a commit).
-    fn claude_review_action(&mut self, repo: &Path, uid: u64, click: crate::history::DiffClick) -> Option<ListAct> {
+    pub(super) fn claude_review_action(&mut self, repo: &Path, uid: u64, click: crate::history::DiffClick) -> Option<ListAct> {
         use crate::history::{self, DiffAct, DiffClick};
         let r = self.claude_review.as_ref()?;
         let text = r.text.clone();
@@ -404,23 +291,37 @@ fn review_id(uid: u64) -> String {
 /// (`stamp`) and the one being read (`asked`), `git diff HEAD` with the new files, its lines and
 /// files (None: being read), the files folded, the commit message being written.
 pub(in crate::app) struct Review {
-    repo: PathBuf,
+    pub(super) repo: PathBuf,
     stamp: u64,
     asked: u64,
     text: String,
-    lines: Option<Result<std::sync::Arc<(Vec<crate::history::DiffLine>, Vec<crate::history::DiffFile>)>, String>>,
-    collapsed: HashSet<usize>,
-    msg: String,
-    suggesting: bool,
+    pub(super) lines: Option<Result<std::sync::Arc<(Vec<crate::history::DiffLine>, Vec<crate::history::DiffFile>)>, String>>,
+    pub(super) msg: String,
+    pub(super) suggesting: bool,
     /// What Claude said of them (`florm-review`), with the time of its file, and the hypotheses
-    /// already answered.
-    proposal: Option<(std::time::SystemTime, claude_term::Proposal)>,
-    answered: HashSet<usize>,
+    /// already answered (the answer).
+    pub(super) proposal: Option<(std::time::SystemTime, claude_term::Proposal)>,
+    pub(super) answered: HashMap<usize, String>,
+    /// 0: the proposal, 1: the journal; the card unfolded (its « @@ » line).
+    pub(in crate::app) tab: u8,
+    pub(super) open: Option<usize>,
+    /// The remarks on the lines, the line whose remark is being written and its text, whether the
+    /// last ones were sent.
+    pub(super) remarks: Vec<review::Remark>,
+    pub(super) note_at: Option<String>,
+    pub(super) draft: String,
+    pub(super) sent: bool,
+    /// The files left out of the commit.
+    pub(super) excluded: HashSet<String>,
+    /// What Claude did for the last request, the size of the file it was read from.
+    pub(super) journal: Vec<claude_term::JournalEntry>,
+    pub(super) journal_len: u64,
+    pub(super) journal_loading: bool,
 }
 
 /// The « @@ » line of the block of `file` holding line `line` of its new version (else its first
 /// block).
-fn hunk_of(lines: &[crate::history::DiffLine], files: &[crate::history::DiffFile], file: &str, line: usize) -> Option<usize> {
+pub(super) fn hunk_of(lines: &[crate::history::DiffLine], files: &[crate::history::DiffFile], file: &str, line: usize) -> Option<usize> {
     use crate::history::DiffKind;
     let k = files.iter().position(|f| f.path == file || f.path.ends_with(&format!("/{file}")) || file.ends_with(&format!("/{}", f.path)))?;
     let end = files.get(k + 1).map_or(lines.len(), |n| n.start);
