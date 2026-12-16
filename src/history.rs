@@ -1287,6 +1287,10 @@ fn paint_pair(ui: &Ui, rect: Rect, half: f32, lines: &[DiffLine], left: Option<u
 /// The button that switches every diff between one column and side by side, at the bottom
 /// right of `area` (the place of the diff).
 fn side_toggle(ui: &mut Ui, area: Rect) {
+    // only under the pointer: at rest it covered the end of the code lines
+    if !ui.rect_contains_pointer(area) {
+        return;
+    }
     let on = side_by_side();
     let (label, tip) = if on {
         (t!("≡ Une colonne", "≡ One column"), t!("Les lignes enlevées au-dessus des lignes ajoutées, pour tous les diffs", "The removed lines above the added lines, for every diff"))
