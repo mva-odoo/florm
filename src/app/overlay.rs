@@ -1054,6 +1054,7 @@ impl App {
         let Some(choice) = choice else { return };
         let c = self.confirm.take().unwrap();
         match (c, choice) {
+            (Confirm::DiffOp { label, op, repo: Some(r), .. }, 1) => self.run_diff_op_in(Some(r), label, op),
             (Confirm::DiffOp { label, op, .. }, 1) => self.run_diff_op(label, op),
             (Confirm::DropStash(hash, _), 1) => self.stash_act(super::git_actions::StashAct::Drop(hash)),
             (Confirm::Git { label, cmds, alt, at, .. }, 1 | 2) => {

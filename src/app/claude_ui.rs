@@ -14,7 +14,7 @@ mod context;
 mod hub;
 mod session;
 mod side;
-pub(in crate::app) use side::FileDiff;
+pub(in crate::app) use side::Review;
 mod store;
 mod term;
 pub(in crate::app) use context::*;

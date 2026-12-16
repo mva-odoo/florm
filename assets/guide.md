@@ -126,7 +126,7 @@ l'éditeur.
   place. Un clic sur une vue la montre ; un autre, ou **Fichiers**, revient à l'éditeur, sur le
   dernier fichier montré. Sous elle, chaque vue a la même barre (même hauteur, même texte). À gauche
   des vues Fichiers, Claude et Pull requests, une colonne : l'arborescence, les conversations, la liste des pull
-  requests ; **Ctrl+B** la masque. La recherche a ses champs en haut et ses résultats dessous, sur toute la largeur. Dans Claude, la colonne de droite (les fichiers modifiés du dépôt) ne se montre
+  requests ; **Ctrl+B** la masque. La recherche a ses champs en haut et ses résultats dessous, sur toute la largeur. Dans Claude, la colonne de droite est la **revue** de ce qui n'est pas encore commité dans le dépôt : les diffs de tous les fichiers l'un sous l'autre, **Annuler** sur chaque bloc ou fichier (après confirmation), un clic sur une ligne pour choisir les lignes à annuler, double-clic pour ouvrir le fichier là ; en bas, le message de commit (**✨ Proposer** le fait écrire par Claude) et **Commit**, qui prend tout, nouveaux fichiers compris. Elle ne se montre
   que s'il y en a. Chaque conversation de la liste est une carte : son titre entier (deux lignes au
   plus), son **projet** (sa pastille de couleur et sa branche), son état ou depuis quand elle est au
   repos, les **tokens** qu'elle a consommés, et une barre de son **contexte** avec son pourcentage

@@ -124,8 +124,11 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   it; another one, or **Files**, goes back to the editor, on the last file shown. Under it, every view
   has the same bar (same height, same text). At the left of the Files, Claude and Pull requests views, a column: the tree, the
   conversations, the list of the pull requests; **Ctrl+B** hides it. The search has its fields at
-  the top and its results under them, on the whole width. In Claude, the right column (the changed
-  files of the repository) only shows when there are some. Each conversation of the list is a card:
+  the top and its results under them, on the whole width. In Claude, the right column is the **review** of
+  what is not committed yet in the repository: the diffs of every file one under the other, **Undo** on each block or file
+  (after a confirmation), a click on a line to choose the lines to undo, double click to open the file there; at the
+  bottom, the commit message (**✨ Suggest** has Claude write it) and **Commit**, which takes everything, new files
+  included. It only shows when there are some. Each conversation of the list is a card:
   its whole title (two lines at most), its **project** (its colored dot and its branch), its state or
   since when it rests, the **tokens** it used, and a bar of its **context** with its percentage
   (orange past 70 %, red past 90 %; the details on hover). On the right, Florm's **version number** (a click looks for an update),

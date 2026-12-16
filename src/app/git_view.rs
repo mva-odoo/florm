@@ -503,7 +503,7 @@ impl App {
             }
         };
         match confirm {
-            Some(msg) => self.confirm = Some(Confirm::DiffOp { msg, label: label.into(), op }),
+            Some(msg) => self.confirm = Some(Confirm::DiffOp { msg, label: label.into(), op, repo: None }),
             None => {
                 // the changes leave the diff shown at once; git's new diff follows
                 if source != DiffSource::Commit && source != DiffSource::Compare && !matches!(click, DiffClick::Lines(..)) {
@@ -520,7 +520,13 @@ impl App {
     }
 
     pub(super) fn run_diff_op(&mut self, label: String, op: DiffOp) {
-        let Some(repo) = self.history.repo.clone() else { return };
+        let repo = self.history.repo.clone();
+        self.run_diff_op_in(repo, label, op);
+    }
+
+    /// The same in `repo`.
+    pub(super) fn run_diff_op_in(&mut self, repo: Option<PathBuf>, label: String, op: DiffOp) {
+        let Some(repo) = repo else { return };
         self.git.busy += 1;
         self.jobs.spawn(move || {
             let result = match op {
@@ -541,7 +547,7 @@ impl App {
     }
 
     /// Opens a file of the repository at a line (from a diff).
-    fn jump_to_file(&mut self, repo: &Path, rel: &str, line: usize) {
+    pub(super) fn jump_to_file(&mut self, repo: &Path, rel: &str, line: usize) {
         let path = repo.join(rel);
         if !path.is_file() {
             self.history.notice = Some((tf!("« {rel} » n'existe plus dans tes fichiers.", "“{rel}” no longer exists in your files."), err()));

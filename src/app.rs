@@ -552,7 +552,8 @@ enum Confirm {
     SwitchProject(PathBuf),
     ReplaceInFiles,
     /// Irreversible change requested from a diff (discarding uncommitted changes).
-    DiffOp { msg: String, label: String, op: DiffOp },
+    /// `repo`: the repository it is in (None: the one of the Git view).
+    DiffOp { msg: String, label: String, op: DiffOp, repo: Option<PathBuf> },
     /// Deleting a stash: (its commit, what it is).
     DropStash(String, String),
     /// Saving a document whose file was changed by another program meanwhile.
@@ -985,7 +986,7 @@ pub struct App {
     tree: Option<Node>,
     show_sidebar: bool,
     /// The diff of a changed file shown at the right of Claude, in place of their list.
-    claude_diff: Option<claude_ui::FileDiff>,
+    claude_review: Option<claude_ui::Review>,
     /// The last tab of the editor shown (not a view): where « Fichiers » goes back.
     last_file_tab: Option<u64>,
     /// Distraction-free mode: full screen, only the text, centered (Ctrl+K Z).
@@ -1354,7 +1355,7 @@ impl App {
             tree: None,
             show_sidebar: true,
             last_file_tab: None,
-            claude_diff: None,
+            claude_review: None,
             zen: false,
             macros: MacroState { rec: None, last: Vec::new() },
             auto_save_seen: (true, 0),
