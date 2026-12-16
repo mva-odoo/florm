@@ -292,6 +292,8 @@ impl App {
                         c.unseen = true;
                         c.done_at = Some(Instant::now());
                         crate::sound::play(&sound);
+                        // files changed by a command (not by Edit / Write) show in its review too
+                        touched.extend(c.dir.clone());
                     }
                     _ => {}
                 }
