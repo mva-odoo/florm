@@ -118,9 +118,17 @@ impl App {
             ui.label(RichText::new(text.to_uppercase()).size(11.5).color(weak));
         };
         let chip = |ui: &mut egui::Ui, text: String, color: Color32| {
-            egui::Frame::NONE.fill(icons::mix(card_bg, color, 0.14)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-                ui.add(egui::Label::new(RichText::new(text).size(12.0).color(color)).extend());
-            });
+            // its size known before it is placed, so that the row goes to the line before it; never
+            // wider than the panel, cut with « … », the whole of it on hover (in a frame, a long one
+            // went past the panel, which grew at every image, under the conversation)
+            let room = (ui.max_rect().width() - 16.0).max(40.0);
+            let mut job = egui::text::LayoutJob::single_section(text.clone(), egui::TextFormat::simple(egui::FontId::proportional(12.0), color));
+            job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+            let galley = ui.fonts_mut(|f| f.layout_job(job));
+            let (rect, resp) = ui.allocate_exact_size(galley.size() + egui::vec2(16.0, 4.0), Sense::hover());
+            ui.painter().rect_filled(rect, 10.0, icons::mix(card_bg, color, 0.14));
+            ui.painter().galley(rect.min + egui::vec2(8.0, 2.0), galley, color);
+            resp.on_hover_text(&text);
         };
 
         egui::ScrollArea::vertical().id_salt(("claude_review", uid)).auto_shrink([false, false]).show(ui, |ui| {
