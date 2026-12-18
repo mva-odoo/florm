@@ -608,6 +608,8 @@ impl App {
             return;
         }
         let root = self.root.clone();
+        let untrusted = self.trust_pending(i);
+        let (mut trust, mut later) = (false, false);
         let Some(d) = self.docs.get_mut(i) else { return };
         // the views (Claude, Git, GitHub, Docker, terminal…) have their own bar: no room lost
         if !matches!(d.view, document::View::Text | document::View::Image | document::View::Preview(_)) {
@@ -789,6 +791,9 @@ impl App {
                                 }
                             });
                         }
+                        if let Some(dir) = &untrusted {
+                            (trust, later) = Self::trust_inline(ui, dir);
+                        }
                         if is_md {
                             if ui.small_button(t!("Aperçu", "Preview")).on_hover_text(t!("Aperçu Markdown à côté (Ctrl+K V)", "Markdown preview to the side (Ctrl+K V)")).clicked() {
                                 preview = true;
@@ -797,6 +802,13 @@ impl App {
                     });
                 });
             });
+        if let Some(dir) = untrusted {
+            if trust {
+                self.trust_folder(dir);
+            } else if later {
+                self.trust_later.insert(dir);
+            }
+        }
         if let Some(c) = copy {
             self.active = i;
             self.pending.push(c);

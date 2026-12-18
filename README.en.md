@@ -303,7 +303,7 @@ nim = { cmd = "nimlangserver", ext = ["nim", "nims"] }
 
 A language server, eslint, the flake8 plugins of a project or the configuration of a git repository
 (`.git/config`, filters of `.gitattributes`) may run its code: Git, the language servers and the
-linters of the project only run in a **trusted folder**. Elsewhere, a “🔒 Restricted mode” bar above the file offers to trust the folder.
+linters of the project only run in a **trusted folder**. Elsewhere, “🔒 Restricted mode”, at the right of the file's path, offers to trust the folder.
 **Preferences → Languages → Trusted folders** lists them, × takes the trust back (the folder goes back to
 restricted mode); the list is in `settings.toml`:
 

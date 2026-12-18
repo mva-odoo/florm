@@ -530,14 +530,15 @@ survol, il dit lesquels.
   nim = { cmd = "nimlangserver", ext = ["nim", "nims"] }
   ```
 
-Au-dessus du code, **un seul bandeau à la fois** (conflits, fichier changé sur le disque, mode
-restreint, outils d'un langage à installer) : le suivant s'affiche une fois celui-là réglé.
+Au-dessus du code, **un seul bandeau à la fois** (conflits, fichier changé sur le disque, outils
+d'un langage à installer) : le suivant s'affiche une fois celui-là réglé.
 
 **🔒 Mode restreint.** Un serveur de langage, eslint, les plugins flake8 déclarés par un projet ou la
 configuration d'un dépôt git (`.git/config`, filtres de `.gitattributes`) peuvent exécuter son code.
-Dans un dossier qui n'est pas encore de confiance, une barre au-dessus du fichier le dit : Git, les
+Dans un dossier qui n'est pas encore de confiance, la ligne du chemin du fichier le dit, à droite
+(sans bandeau de plus au-dessus du code ; un bandeau si le fil d'Ariane est caché) : Git, les
 serveurs de langage, eslint et les linters des autres langages ne tournent pas, et flake8 ignore la configuration du projet
-(`node --check` et le lint Python restent) ; la vue Git le dit aussi, avec le même bouton. **Faire confiance à « dossier »** les lance, pour
+(`node --check` et le lint Python restent) ; la vue Git le dit aussi, avec le même bouton. **Faire confiance** les lance, pour
 ce dossier et ceux qu'il contient (clé `trusted_folders` de `settings.toml`) ; **Plus tard** cache la
 barre jusqu'à la fermeture de Florm. Cette barre, comme celles des outils à installer, d'un conflit ou
 d'un fichier changé sur le disque, est une seule ligne discrète au-dessus du code, sans fond de couleur. **Préférences → Langages → Dossiers de confiance** les liste ; × retire

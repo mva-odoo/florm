@@ -71,22 +71,27 @@ impl App {
         git::set_trusted(&self.settings.trusted_folders);
     }
 
-    /// Bar above a file of a folder not trusted, when something waits for that (a language
-    /// server, eslint, the flake8 configuration of the project).
+    /// The folder to trust for the file of tab `i`, when something waits for that (a language
+    /// server, eslint, the flake8 configuration of the project) and it was not put off.
+    pub(super) fn trust_pending(&self, i: usize) -> Option<PathBuf> {
+        let d = self.docs.get(i).filter(|d| d.view == document::View::Text)?;
+        let path = d.path.as_deref()?;
+        let waits = (self.settings.lsp && lsp::language_of(path, &self.settings.lsp_servers).is_some())
+            || matches!(lint::lang_of(path), Some("python" | "javascript"))
+            || !lint::generic_linters(path, &self.settings.linters).is_empty()
+            || (crate::features::on(crate::features::Feature::Git) && self.repo_for(path).is_some());
+        if !waits || self.trusted(path) {
+            return None;
+        }
+        self.trust_root(path).filter(|dir| !self.trust_later.contains(dir))
+    }
+
+    /// Bar above a file of a folder not trusted (when the path bar is hidden: else it is in it).
     pub(super) fn trust_bar(&mut self, ui: &mut egui::Ui, i: usize, pane: u8) {
-        let Some(d) = self.docs.get(i).filter(|d| d.view == document::View::Text) else { return };
-        let Some(path) = d.path.clone() else { return };
-        let waits = (self.settings.lsp && lsp::language_of(&path, &self.settings.lsp_servers).is_some())
-            || matches!(lint::lang_of(&path), Some("python" | "javascript"))
-            || !lint::generic_linters(&path, &self.settings.linters).is_empty()
-            || (crate::features::on(crate::features::Feature::Git) && self.repo_for(&path).is_some());
-        if !waits || self.trusted(&path) {
+        if self.settings.breadcrumbs {
             return;
         }
-        let Some(dir) = self.trust_root(&path) else { return };
-        if self.trust_later.contains(&dir) {
-            return;
-        }
+        let Some(dir) = self.trust_pending(i) else { return };
         let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir.display().to_string());
         let (mut trust, mut later) = (false, false);
         let (fill, edge) = (self.hl.colors.bg, self.hl.edge());
@@ -106,6 +111,26 @@ impl App {
         } else if later {
             self.trust_later.insert(dir);
         }
+    }
+
+    /// The same, small, at the right of the path bar: no band of its own above the code.
+    /// `(trust, later)` clicked.
+    pub(super) fn trust_inline(ui: &mut egui::Ui, dir: &Path) -> (bool, bool) {
+        let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir.display().to_string());
+        let small = |s: &str| RichText::new(s).size(12.0);
+        let later = ui.add(egui::Button::new(small(t!("Plus tard", "Later")).weak())).on_hover_text(t!("Jusqu'à la fermeture de Florm", "Until Florm is closed")).clicked();
+        ui.add_space(4.0);
+        let trust = ui
+            .add(egui::Button::new(small(t!("Faire confiance", "Trust"))).stroke(egui::Stroke::new(1.0_f32, warn().gamma_multiply(0.7))))
+            .on_hover_text(tf!("Faire confiance à « {name} » ({})", "Trust “{name}” ({})", dir.display()))
+            .clicked();
+        ui.add_space(8.0);
+        ui.label(RichText::new(t!("🔒 Mode restreint", "🔒 Restricted mode")).size(12.0).color(warn())).on_hover_text(t!(
+            "Git, les serveurs de langage et les linters configurés par ce dossier ne tournent pas : ils peuvent exécuter son code",
+            "Git, the language servers and the linters set up by this folder do not run: they may run its code"
+        ));
+        ui.add_space(10.0);
+        (trust, later)
     }
 }
 

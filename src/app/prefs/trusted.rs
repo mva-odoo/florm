@@ -20,7 +20,7 @@ impl App {
         pref_row(ui, rc, title, desc, |ui| {
             ui.vertical(|ui| {
                 if folders.iter().all(|f| f.trim().is_empty()) {
-                    ui.label(RichText::new(t!("Aucun pour l'instant : la barre « 🔒 Mode restreint » au-dessus d'un fichier en ajoute un.", "None yet: the “🔒 Restricted mode” bar above a file adds one.")).weak());
+                    ui.label(RichText::new(t!("Aucun pour l'instant : « 🔒 Mode restreint », à droite du chemin d'un fichier, en ajoute un.", "None yet: “🔒 Restricted mode”, at the right of a file's path, adds one.")).weak());
                 }
                 for f in folders.iter().filter(|f| !f.trim().is_empty()) {
                     ui.horizontal(|ui| {
