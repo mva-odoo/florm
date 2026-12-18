@@ -488,8 +488,8 @@ impl App {
         let max_columns = self.settings.claude_max_columns;
         let c = &mut self.claude;
         let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox };
-        let a = bar::bar(ui, c, d);
-        let mut paste_image = false;
+        let mut a = bar::bar(ui, c, d);
+        let (mut paste_image, mut open_folder) = (false, false);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(colors.bg)).show(ui, |ui| match c.term {
             Some(id) => {
                 // at most `claude_max_columns` columns, centered (0: the whole width)
@@ -506,10 +506,30 @@ impl App {
                 paste_image = ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| term.embedded_ui(ui, id, focus, colors, light)).inner;
             }
             None => {
-                ui.add_space(20.0);
-                ui.vertical_centered(|ui| ui.label(RichText::new(t!("Choisis un dossier en haut pour lancer Claude.", "Choose a folder at the top to start Claude.")).weak()));
+                // where to start it: the folders of the menu at the top, as buttons in the middle
+                ui.add_space((ui.available_height() * 0.25).max(20.0));
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new(t!("Lancer Claude dans…", "Start Claude in…")).size(16.0).strong());
+                    ui.add_space(10.0);
+                    for (dir, label) in dirs.iter().take(6) {
+                        let b = egui::Button::new(RichText::new(label).size(13.0)).min_size(egui::vec2(260.0, 30.0));
+                        if ui.add(b).on_hover_text(dir.display().to_string()).clicked() {
+                            a.dir = Some(dir.clone());
+                        }
+                        ui.add_space(4.0);
+                    }
+                    if dirs.is_empty() {
+                        open_folder = ui.add(egui::Button::new(RichText::new(t!("Ouvrir un dossier…", "Open a folder…")).size(13.0)).min_size(egui::vec2(260.0, 30.0))).clicked();
+                    } else {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(t!("ou un autre dans le menu en haut", "or another one in the menu at the top")).weak().size(12.0));
+                    }
+                });
             }
         });
+        if open_folder {
+            self.pending.push(Cmd::OpenFolder);
+        }
         // Ctrl+V of an image: read on a thread (wl-paste), then given to Claude by its path
         if paste_image {
             let label = t!("Image collée", "Pasted image").to_string();

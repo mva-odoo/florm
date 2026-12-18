@@ -356,6 +356,8 @@ impl App {
         // the newest at the top: its project is on its second line (headers per project took a
         // line each)
         rows.sort_by_key(|r| std::cmp::Reverse(r.id));
+        // all in the same project and branch: said on every card, it told nothing (in the tooltip)
+        let one_place = rows.windows(2).all(|w| w[0].project == w[1].project && w[0].branch == w[1].branch);
         let dark = ui.visuals().dark_mode;
         let mut act = None;
         // its header, as the « ~/src » of the tree: small and faint, as high as the bar of the
@@ -467,7 +469,7 @@ impl App {
                 job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
                 let title = ui.fonts_mut(|f| f.layout_job(job));
                 // the project, as a name of its own: its color, then its branch, fainter
-                let project = (!r.project.is_empty()).then(|| {
+                let project = (!r.project.is_empty() && !one_place).then(|| {
                     let mut j = egui::text::LayoutJob::default();
                     j.append(&r.project, 0.0, egui::TextFormat::simple(egui::FontId::proportional(13.0), ui.visuals().text_color()));
                     if !r.branch.is_empty() {
@@ -498,7 +500,8 @@ impl App {
                 meta.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
                 let meta = (!meta.text.is_empty()).then(|| ui.fonts_mut(|f| f.layout_job(meta)));
                 let (pad, gap, gauge_h) = (9.0, 4.0, 14.0);
-                let used = (r.context.1 > 0).then(|| r.context.0 as f32 / r.context.1 as f32);
+                // the context bar once it is worth watching (its part is in the tooltip before)
+                let used = (r.context.1 > 0).then(|| r.context.0 as f32 / r.context.1 as f32).filter(|u| *u >= 0.6);
                 let row_h = pad * 2.0
                     + title.size().y
                     + project.as_ref().map_or(0.0, |g| gap + g.size().y)
