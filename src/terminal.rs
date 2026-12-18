@@ -402,7 +402,7 @@ impl Session {
         let size = (24, 80);
         let pair = native_pty_system()
             .openpty(PtySize { rows: size.0, cols: size.1, pixel_width: 0, pixel_height: 0 })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| pty_error(&e.to_string()))?;
         let mut cmd = CommandBuilder::new(argv.first().copied().unwrap_or("sh"));
         cmd.args(argv.iter().skip(1));
         cmd.cwd(&cwd);
@@ -848,7 +848,12 @@ impl Terminal {
             self.open(&ctx, shell, None);
         }
         if let Some(e) = &self.error {
-            ui.label(RichText::new(e).color(crate::highlight::red()));
+            // the reason in words; what the system said, under « Détails »
+            let (said, detail) = e.split_once('\n').unwrap_or((e, ""));
+            ui.label(RichText::new(said).color(crate::highlight::red()));
+            if !detail.is_empty() {
+                ui.collapsing(t!("Détails", "Details"), |ui| ui.label(RichText::new(detail).monospace().weak()));
+            }
             if ui.button(t!("Réessayer", "Retry")).clicked() {
                 self.error = None;
             }
@@ -2252,6 +2257,18 @@ fn key_bytes(key: Key, m: Modifiers, app_cursor: bool) -> Option<Vec<u8>> {
 /// would run what follows.
 fn without_escapes(text: &str) -> String {
     text.chars().filter(|&c| c != '\x1b' && c != '\u{9b}').collect()
+}
+
+/// A pseudo-terminal the system would not open: the reason in words, then what it said.
+fn pty_error(raw: &str) -> String {
+    let reason = if raw.contains("PermissionDenied") || raw.contains("not permitted") {
+        t!("le système refuse d'ouvrir un pseudo-terminal (permission refusée)", "the system refuses to open a pseudo-terminal (permission denied)")
+    } else if raw.contains("Too many open files") || raw.contains("No such device") {
+        t!("plus de pseudo-terminal disponible (trop de terminaux ouverts ?)", "no pseudo-terminal left (too many terminals open?)")
+    } else {
+        t!("le système n'a pas ouvert de pseudo-terminal", "the system did not open a pseudo-terminal")
+    };
+    format!("{reason}\n{raw}")
 }
 
 #[cfg(test)]
