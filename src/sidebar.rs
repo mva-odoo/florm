@@ -696,10 +696,14 @@ fn node_ui(
         *scroll_to = None;
     }
     let v = ui.visuals();
-    // the selection as in every list: a tint of the accent, rounded, a little in from the edges
+    // the selection: a light tint of the accent and a mark of it at the left (a full block was
+    // louder than the tab of the file it repeats)
     let pill = rect.shrink2(egui::vec2(4.0, 1.0));
+    let accent = v.selection.stroke.color;
     if selected {
-        ui.painter().rect_filled(pill, 5.0, v.widgets.active.bg_fill);
+        ui.painter().rect_filled(pill, 5.0, crate::icons::mix(v.panel_fill, accent, 0.18));
+        let mark = Rect::from_min_size(pill.left_top() + egui::vec2(0.0, 3.0), egui::vec2(2.0, pill.height() - 6.0));
+        ui.painter().rect_filled(mark, 1.0, accent);
     } else if r.hovered() {
         ui.painter().rect_filled(pill, 5.0, v.widgets.hovered.weak_bg_fill);
     }
@@ -715,7 +719,9 @@ fn node_ui(
         let gx = (rect.left() + 6.0 + k as f32 * INDENT + 7.5).round() + 0.5;
         painter.vline(gx, rect.y_range(), Stroke::new(1.0_f32, crate::icons::mix(v.panel_fill, v.text_color(), 0.14)));
     }
-    icons::paint_tree_icon(&painter, Pos2::new(x + 7.5, cy), &node.name, node.is_dir, node.expanded, v.weak_text_color());
+    // a folder in a touch of the accent: told apart from the files at a glance
+    let icon_color = if node.is_dir { crate::icons::mix(v.weak_text_color(), accent, 0.65) } else { v.weak_text_color() };
+    icons::paint_tree_icon(&painter, Pos2::new(x + 7.5, cy), &node.name, node.is_dir, node.expanded, icon_color);
     x += 22.0;
     let color = git
         .status
