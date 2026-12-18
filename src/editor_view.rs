@@ -1776,8 +1776,14 @@ fn minimap_ui(ui: &mut Ui, doc: &mut Document, hl: &Highlighting, rh: f32) {
     // Opaque, slightly tinted color: translucent fills are blended very differently by
     // some OpenGL drivers (software renderers make them much brighter).
     let (a, bg) = (hl.colors.accent, hl.colors.bg);
-    let tint = |x: u8, y: u8| (x as f32 * 0.93 + y as f32 * 0.07) as u8;
+    let tint = |x: u8, y: u8| (x as f32 * 0.88 + y as f32 * 0.12) as u8;
     painter.rect_filled(view, 3.0, Color32::from_rgb(tint(bg.r(), a.r()), tint(bg.g(), a.g()), tint(bg.b(), a.b())));
+    // the text, toned down towards the background (opaque, for the same reason): a shape of the
+    // file, not a second copy of its colors competing with the code
+    let soft = |c: Color32| {
+        let m = |x: u8, y: u8| (x as f32 * 0.45 + y as f32 * 0.55) as u8;
+        Color32::from_rgb(m(c.r(), bg.r()), m(c.g(), bg.g()), m(c.b(), bg.b()))
+    };
     let ts = doc.tab_size;
     for l in first..last {
         let y = rect.min.y + l as f32 * lh - off;
@@ -1787,7 +1793,7 @@ fn minimap_ui(ui: &mut Ui, doc: &mut Document, hl: &Highlighting, rh: f32) {
         let flush = |run: &mut Option<(usize, Color32)>, end: usize| {
             if let Some((s, col)) = run.take() {
                 let r = Rect::from_min_size(Pos2::new(rect.min.x + 4.0 + s as f32, y), egui::vec2((end - s) as f32, lh * 0.75));
-                painter.rect_filled(r, 0.0, col.gamma_multiply(0.7));
+                painter.rect_filled(r, 0.0, soft(col));
             }
         };
         for ch in doc.rope.line(l).chars() {
