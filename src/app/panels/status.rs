@@ -152,7 +152,7 @@ impl App {
                 let (busy, waiting, done) = self.claude_states();
                 if let Some((id, lit)) = done {
                     let col = if lit { ok() } else { weak };
-                    if state_chip(ui, icons::ViewIcon::Claude, t!("Claude a fini", "Claude has finished"), col).on_hover_text(t!("Claude a fini de répondre · clic : voir la réponse", "Claude has finished answering · click: see the answer")).clicked() {
+                    if state_chip(ui, icons::ViewIcon::Claude, Mark::Done, t!("Claude a fini", "Claude has finished"), col).on_hover_text(t!("Claude a fini de répondre · clic : voir la réponse", "Claude has finished answering · click: see the answer")).clicked() {
                         self.claude_go_to(id);
                     }
                 }
@@ -162,13 +162,13 @@ impl App {
                     // what it waits for, as Claude Code says it (a permission, a question)
                     let what = self.claude_waiting_for().unwrap_or_else(|| t!("Claude attend ta réponse à ses questions", "Claude waits for your answer to its questions").to_string());
                     let tip = tf!("{what} · clic : y aller (Ctrl+Alt+W : la suivante)", "{what} · click: go there (Ctrl+Alt+W: the next one)");
-                    if state_chip(ui, icons::ViewIcon::Claude, &text, warn()).on_hover_text(tip).clicked() {
+                    if state_chip(ui, icons::ViewIcon::Claude, Mark::Waiting, &text, warn()).on_hover_text(tip).clicked() {
                         self.claude_next_waiting();
                     }
                 }
                 if busy > 0 {
                     let text = if busy > 1 { tf!("{busy} conversations au travail", "{busy} conversations working") } else { t!("Claude au travail", "Claude working").to_string() };
-                    if state_chip(ui, icons::ViewIcon::Claude, &text, self.hl.colors.accent).on_hover_text(t!("Claude répond", "Claude is answering")).clicked() {
+                    if state_chip(ui, icons::ViewIcon::Claude, Mark::Working, &text, self.hl.colors.accent).on_hover_text(t!("Claude répond", "Claude is answering")).clicked() {
                         self.open_claude();
                     }
                 }
@@ -536,14 +536,36 @@ impl App {
 }
 
 /// A state of the status bar: the icon of its view and a short text, without a frame.
-fn state_chip(ui: &mut egui::Ui, icon: icons::ViewIcon, text: &str, color: Color32) -> egui::Response {
+/// A state of the Claude conversations, by its sign as in their list: ✓ finished, ● waits for
+/// you, ◌ works (the color alone did not tell them apart, their icon being the same).
+#[derive(Clone, Copy)]
+enum Mark {
+    Done,
+    Waiting,
+    Working,
+}
+
+fn state_chip(ui: &mut egui::Ui, icon: icons::ViewIcon, mark: Mark, text: &str, color: Color32) -> egui::Response {
     let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(12.5), color);
-    let (rect, r) = ui.allocate_exact_size(egui::vec2(galley.size().x + 26.0, 22.0), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(galley.size().x + 38.0, 22.0), Sense::click());
+    let p = ui.painter();
     if r.hovered() {
-        ui.painter().rect_filled(rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
+        p.rect_filled(rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
     }
-    icons::paint_view(ui.painter(), egui::pos2(rect.left() + 10.0, rect.center().y), icon, color);
-    ui.painter().galley(egui::pos2(rect.left() + 20.0, rect.center().y - galley.size().y / 2.0), galley, color);
+    icons::paint_view(p, egui::pos2(rect.left() + 10.0, rect.center().y), icon, color);
+    let m = egui::pos2(rect.left() + 25.0, rect.center().y);
+    match mark {
+        Mark::Done => {
+            p.text(m, egui::Align2::CENTER_CENTER, "✓", egui::FontId::proportional(12.0), color);
+        }
+        Mark::Waiting => {
+            p.circle_filled(m, 3.5, color);
+        }
+        Mark::Working => {
+            p.circle_stroke(m, 3.5, egui::Stroke::new(1.2_f32, color));
+        }
+    }
+    p.galley(egui::pos2(rect.left() + 32.0, rect.center().y - galley.size().y / 2.0), galley, color);
     r
 }
 
