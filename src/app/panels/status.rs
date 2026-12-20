@@ -110,8 +110,6 @@ impl App {
             .show_separator_line(false)
             .frame(egui::Frame::NONE.fill(s.bar).inner_margin(egui::Margin::symmetric(8, 0)))
             .show(ui, |ui| {
-            let edge = ui.max_rect();
-            ui.painter().hline(edge.x_range(), edge.top() + 0.5, egui::Stroke::new(1.0_f32, self.hl.edge()));
             ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(12.0));
             ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(12.5));
             // Zed's muted text: readable, a step below the text of the editor

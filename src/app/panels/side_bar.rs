@@ -40,8 +40,6 @@ impl App {
             .show_separator_line(false)
             .frame(egui::Frame::NONE.fill(panel))
             .show(ui, |ui| {
-            let edge = ui.max_rect();
-            ui.painter().vline(edge.right() - 0.5, edge.y_range(), egui::Stroke::new(1.0_f32, self.hl.edge()));
             let card = egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 4, top: 4, bottom: 4 });
             card.show(ui, |ui| {
             ui.set_min_size(ui.available_size());

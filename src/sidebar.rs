@@ -696,19 +696,17 @@ fn node_ui(
         *scroll_to = None;
     }
     let v = ui.visuals();
-    // the selection: a light tint of the accent and a mark of it at the left (a full block was
-    // louder than the tab of the file it repeats)
-    let pill = rect.shrink2(egui::vec2(4.0, 1.0));
+    // the selection: a rounded pill, a light tint of the accent (a full block was louder than
+    // the tab of the file it repeats)
+    let pill = rect.shrink2(egui::vec2(6.0, 1.0));
     let accent = v.selection.stroke.color;
     if selected {
-        ui.painter().rect_filled(pill, 5.0, crate::icons::mix(v.panel_fill, accent, 0.18));
-        let mark = Rect::from_min_size(pill.left_top() + egui::vec2(0.0, 3.0), egui::vec2(2.0, pill.height() - 6.0));
-        ui.painter().rect_filled(mark, 1.0, accent);
+        ui.painter().rect_filled(pill, 6.0, crate::icons::mix(v.panel_fill, accent, 0.22));
     } else if r.hovered() {
-        ui.painter().rect_filled(pill, 5.0, v.widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(pill, 6.0, v.widgets.hovered.weak_bg_fill);
     }
     if cursor == Some(node.path.as_path()) {
-        ui.painter().rect_stroke(pill, 5.0, Stroke::new(1.0_f32, v.selection.stroke.color), egui::StrokeKind::Middle);
+        ui.painter().rect_stroke(pill, 6.0, Stroke::new(1.0_f32, v.selection.stroke.color), egui::StrokeKind::Middle);
     }
     let painter = ui.painter().with_clip_rect(rect);
     let cy = rect.center().y;

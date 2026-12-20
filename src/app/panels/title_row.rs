@@ -33,14 +33,12 @@ enum TitleAct {
 impl App {
     pub(in crate::app) fn title_row(&mut self, ui: &mut egui::Ui) {
         let tc = self.hl.tab_colors();
-        let edge = self.hl.edge();
         let mut act = None;
         let items = self.title_views();
         let shown_view = self.docs.get(self.active).map(|d| d.view).filter(|v| self.is_icon_view(*v));
         let projects: Vec<(String, PathBuf)> = self.projects.iter().filter(|p| crate::stat_cache::is_dir(&p.path)).map(|p| (p.name.clone(), p.path.clone())).collect();
         egui::Panel::top("title_row").exact_size(TITLE_ROW_H).show_separator_line(false).frame(egui::Frame::NONE.fill(tc.bar)).show(ui, |ui| {
             let bar = ui.max_rect();
-            ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, edge));
             ui.visuals_mut().panel_fill = tc.bar;
             let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
             let controls = self.own_title_bar().then(crate::os::window_controls).filter(|c| *c != crate::os::Controls::None);

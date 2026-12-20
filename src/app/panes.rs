@@ -182,7 +182,6 @@ impl App {
                 let mut act = None;
                 // as the tree of the files: on the panels' surface, a line at its edge
                 let fill = self.hl.surfaces().surface;
-                let edge = self.hl.edge();
                 // Ctrl+B hides it, as the tree
                 if self.show_sidebar {
                 egui::Panel::left(egui::Id::unique("claude_list").with(uid))
@@ -192,8 +191,6 @@ impl App {
                     .show_separator_line(false)
                     .frame(egui::Frame::NONE.fill(fill))
                     .show(ui, |ui| {
-                        let r = ui.max_rect();
-                        ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
                         act = self.claude_list_ui(ui, uid);
                     });
                 }
@@ -212,8 +209,6 @@ impl App {
                         .show_separator_line(false)
                         .frame(egui::Frame::NONE.fill(fill))
                         .show(ui, |ui| {
-                            let r = ui.max_rect();
-                            ui.painter().vline(r.left() + 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
                             let frame = egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 2 });
                             if cards && changes {
                                 egui::Panel::bottom(egui::Id::unique("claude_cards").with(uid))
@@ -653,10 +648,11 @@ impl App {
         let bg = self.hl.colors.bg;
         let text = ui.visuals().text_color();
         // as in Zed: the path in the font of the code (`src/app/panes.rs › App › f`), on the
-        // editor's background (one with the tab shown), a line between it and the text
+        // editor's background (one with the tab shown), no line between it and the text
         let mono = egui::FontId::monospace((self.settings.font_size - 0.5).max(9.0));
         egui::Panel::top(egui::Id::unique("crumbs").with(pane))
             .exact_size(TAB_STRIP_H)
+            .show_separator_line(false)
             .frame(egui::Frame::NONE.fill(bg).inner_margin(egui::Margin { left: 16, right: 10, top: 0, bottom: 0 }))
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
