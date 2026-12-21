@@ -542,6 +542,15 @@ pub enum ViewIcon {
 /// Claude's color (its asterisk), whatever the theme.
 pub const CLAUDE: Color32 = Color32::from_rgb(0xd9, 0x77, 0x57);
 
+/// Claude's asterisk of 8 rounded rays, in `color`.
+pub fn paint_claude(painter: &Painter, center: Pos2, color: Color32) {
+    for k in 0..8 {
+        let a = k as f32 * std::f32::consts::FRAC_PI_4 + 0.2;
+        let d = Vec2::new(a.cos(), a.sin());
+        painter.line_segment([center + d * 1.5, center + d * 6.5], Stroke::new(1.9_f32, color));
+    }
+}
+
 /// `icon` about 15 px wide around `center`.
 pub fn paint_view(painter: &Painter, center: Pos2, icon: ViewIcon, color: Color32) {
     let st = Stroke::new(1.4_f32, color);
@@ -564,14 +573,7 @@ pub fn paint_view(painter: &Painter, center: Pos2, icon: ViewIcon, color: Color3
             painter.add(Shape::line(vec![Pos2::new(r.right() - fold, r.top()), Pos2::new(r.right() - fold, r.top() + fold), Pos2::new(r.right(), r.top() + fold)], Stroke::new(1.1_f32, color)));
         }
         ViewIcon::Terminal => paint_terminal(painter, center, color),
-        ViewIcon::Claude => {
-            // asterisk of 8 rounded rays
-            for k in 0..8 {
-                let a = k as f32 * std::f32::consts::FRAC_PI_4 + 0.2;
-                let d = Vec2::new(a.cos(), a.sin());
-                painter.line_segment([center + d * 1.5, center + d * 6.5], Stroke::new(1.9_f32, CLAUDE));
-            }
-        }
+        ViewIcon::Claude => paint_claude(painter, center, CLAUDE),
         ViewIcon::Git => {
             // branch: a trunk and a branch leaving it
             let (a, b, c) = (center + Vec2::new(-3.5, -5.0), center + Vec2::new(-3.5, 5.0), center + Vec2::new(4.0, -3.0));

@@ -119,7 +119,7 @@ l'éditeur.
   Édition, Git…), le **nom du
   projet ▾** (un clic : changer de projet, **×** au survol d'un projet le retire de la liste ; clic
   droit : nouveau fichier, nouveau dossier, rafraîchir, tout replier…). Au milieu, **les vues,
-  avec leur nom** : **Fichiers** (l'éditeur), **Claude** (un point de sa couleur quand il travaille ou
+  par leur icône** (leur nom et leur raccourci au survol, un trait sous celle montrée) : **Fichiers** (l'éditeur), **Claude** (un point de sa couleur quand il travaille ou
   vient de finir), **Git** (le nombre de fichiers changés), **Pull requests** et **Recherche** dans
   les fichiers. **Chaque vue a la fenêtre pour elle** : l'arborescence et les onglets des fichiers ne
   se voient que dans **Fichiers** ; Claude, Git, les pull requests et la recherche prennent toute la

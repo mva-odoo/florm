@@ -116,7 +116,7 @@ debugger, problems, output. To see two tabs side by side, split the editor.
 - **The title bar**, over the whole width of the window. On the left, the **F** (the menus File, Edit,
   Git…), the **name of the
   project ▾** (a click: switch project, **×** on hover takes a project out of the list; right click:
-  new file, new folder, refresh, fold everything…). In the middle, **the views, by their name**:
+  new file, new folder, refresh, fold everything…). In the middle, **the views, by their icon** (their name and shortcut on hover, a line under the one shown):
   **Files** (the editor), **Claude** (a dot of its color while it works or just finished), **Git**
   (the number of changed files), **Pull requests** and **Search** in files. A click shows the view in
   place. **Each view has the window to itself**: the tree and the tabs of the files only show in

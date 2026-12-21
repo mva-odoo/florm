@@ -1,5 +1,5 @@
 //! The bar at the top of the window, over its whole width: the F of the menus, the project and its
-//! branch, the views by their name (the files, Claude, Git, the pull requests, the search), then
+//! branch, the views by their icon (the files, Claude, Git, the pull requests, the search), then
 //! the preferences and the window's buttons. Dragging its empty part moves the window.
 
 use super::*;
@@ -8,10 +8,9 @@ use crate::document::View;
 /// Height of the bar.
 pub(in crate::app) const TITLE_ROW_H: f32 = 38.0;
 
-/// A view of the bar: its icon, its name, a count or a dot after it.
+/// A view of the bar: its icon, a count or a dot by it.
 struct ViewItem {
     icon: icons::ViewIcon,
-    label: &'static str,
     /// None: the files (the editor, whatever tab of text is shown).
     view: Option<View>,
     cmd: Cmd,
@@ -70,7 +69,7 @@ impl App {
                         });
                     }
                     // the views in the middle of the window (after the project when it is too narrow)
-                    let widths: f32 = items.iter().map(|it| view_width(ui, it)).sum::<f32>() + 2.0 * items.len().saturating_sub(1) as f32;
+                    let widths = VIEW_W * items.len() as f32 + 2.0 * items.len().saturating_sub(1) as f32;
                     let start = bar.center().x - widths / 2.0;
                     ui.add_space((start - ui.cursor().min.x).max(24.0));
                     for (k, it) in items.iter().enumerate() {
@@ -149,7 +148,6 @@ impl App {
         };
         let mut v = vec![ViewItem {
             icon: icons::ViewIcon::Files,
-            label: t!("Fichiers", "Files"),
             view: None,
             cmd: Cmd::NewFile,
             tip: t!("Les fichiers ouverts", "The open files").to_string(),
@@ -162,7 +160,7 @@ impl App {
             let dot = self.docs.iter().find(|d| d.view == View::Claude).and_then(|d| self.claude_tab_tint(d.uid));
             let mut t = tip("Claude", Cmd::Claude);
             t.push_str(if self.settings.claude_sandbox { t!(" — bac à sable", " — sandbox") } else { t!(" — sans bac à sable", " — no sandbox") });
-            v.push(ViewItem { icon: icons::ViewIcon::Claude, label: "Claude", view: Some(View::Claude), cmd: Cmd::Claude, tip: t, count: None, dot, ext: None });
+            v.push(ViewItem { icon: icons::ViewIcon::Claude, view: Some(View::Claude), cmd: Cmd::Claude, tip: t, count: None, dot, ext: None });
         }
         if on(Feature::Git) {
             let n = self.git.status.as_ref().map_or(0, |s| s.entries.len());
@@ -171,12 +169,11 @@ impl App {
             if n > 0 {
                 t.push_str(&tf!(" — {n} fichiers changés", " — {n} changed files"));
             }
-            v.push(ViewItem { icon: icons::ViewIcon::Git, label: "Git", view: Some(View::Git), cmd: Cmd::ShowGit, tip: t, count, dot: None, ext: None });
+            v.push(ViewItem { icon: icons::ViewIcon::Git, view: Some(View::Git), cmd: Cmd::ShowGit, tip: t, count, dot: None, ext: None });
         }
         if on(Feature::GitHub) {
             v.push(ViewItem {
                 icon: icons::ViewIcon::PullRequests,
-                label: t!("Pull requests", "Pull requests"),
                 view: Some(View::PullRequests),
                 cmd: Cmd::PullRequests,
                 tip: tip(t!("Pull requests (GitHub)", "Pull requests (GitHub)"), Cmd::PullRequests),
@@ -187,7 +184,6 @@ impl App {
         }
         v.push(ViewItem {
             icon: icons::ViewIcon::Search,
-            label: t!("Recherche", "Search"),
             view: Some(View::Search),
             cmd: Cmd::FindInFiles,
             tip: tip(t!("Rechercher dans les fichiers", "Find in files"), Cmd::FindInFiles),
@@ -197,7 +193,7 @@ impl App {
         });
         for e in self.ext_view_entries(super::super::extensions::Place::Top) {
             let view = View::Ext(e.key);
-            v.push(ViewItem { icon: icons::ViewIcon::Glyph(e.glyph), label: "", view: Some(view), cmd: Cmd::OpenSettings, tip: e.title.clone(), count: None, dot: None, ext: Some(e) });
+            v.push(ViewItem { icon: icons::ViewIcon::Glyph(e.glyph), view: Some(view), cmd: Cmd::OpenSettings, tip: e.title.clone(), count: None, dot: None, ext: Some(e) });
         }
         v
     }
@@ -215,53 +211,33 @@ fn paint_back(ui: &egui::Ui, rect: egui::Rect, on: bool, hovered: bool, tc: &cra
     ui.painter().rect_filled(rect, 6.0, fill);
 }
 
-/// The width of `view_button` for `it`.
-fn view_width(ui: &egui::Ui, it: &ViewItem) -> f32 {
-    let label = ui.fonts_mut(|f| f.layout_no_wrap(it.label.to_string(), egui::FontId::proportional(13.0), Color32::WHITE)).size().x;
-    let mut w = 10.0 + 16.0 + if it.label.is_empty() { 0.0 } else { 6.0 } + label + 10.0;
-    if let Some(c) = &it.count {
-        w += ui.fonts_mut(|f| f.layout_no_wrap(c.clone(), egui::FontId::proportional(11.0), Color32::WHITE)).size().x + 5.0;
-    }
-    if it.dot.is_some() {
-        w += 12.0;
-    }
-    w.round()
-}
+/// The width of `view_button`: its icon alone (its name is in its tooltip), as in Zed.
+const VIEW_W: f32 = 34.0;
 
-/// A view: its icon and its name, its count or its dot; on the editor's background when shown.
+/// A view: its icon, a count or a dot at its top right; the one shown in the text's color, a line
+/// of the accent under it.
 fn view_button(ui: &mut egui::Ui, it: &ViewItem, on: bool, tc: &crate::highlight::TabColors) -> egui::Response {
-    let color = if on { tc.text_active } else { tc.text_inactive };
-    let font = egui::FontId::proportional(13.0);
-    let small = egui::FontId::proportional(11.0);
-    let label = ui.fonts_mut(|f| f.layout_no_wrap(it.label.to_string(), font.clone(), color));
-    let count = it.count.as_ref().map(|c| ui.fonts_mut(|f| f.layout_no_wrap(c.clone(), small.clone(), tc.text_inactive)));
-    let (pad, icon_w, gap) = (10.0, 16.0, if it.label.is_empty() { 0.0 } else { 6.0 });
-    let mut w = pad + icon_w + gap + label.size().x + pad;
-    if let Some(c) = &count {
-        w += c.size().x + 5.0;
-    }
-    if it.dot.is_some() {
-        w += 12.0;
-    }
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w.round(), 26.0), Sense::click());
-    paint_back(ui, rect, on, resp.hovered(), tc);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(VIEW_W, 28.0), Sense::click());
+    let color = if on || resp.hovered() { tc.text_active } else { tc.text_inactive };
     let p = ui.painter();
-    let mut x = rect.left() + pad;
-    icons::paint_view(p, egui::pos2(x + icon_w / 2.0, rect.center().y), it.icon, color);
-    x += icon_w + gap;
-    let ty = (rect.center().y - label.size().y / 2.0).round();
-    let lw = label.size().x;
-    p.galley(egui::pos2(x.round(), ty), label, color);
-    x += lw;
-    if let Some(c) = count {
-        x += 5.0;
-        let cy = (rect.center().y - c.size().y / 2.0 + 1.0).round();
-        let cw = c.size().x;
-        p.galley(egui::pos2(x.round(), cy), c, tc.text_inactive);
-        x += cw;
+    if resp.hovered() && !on {
+        p.rect_filled(rect, 6.0, tc.close_hover);
     }
-    if let Some(d) = it.dot {
-        p.circle_filled(egui::pos2(x + 7.0, rect.center().y), 3.5, d);
+    let c = rect.center();
+    match it.icon {
+        // Claude in its color when shown, grey as the others when not
+        icons::ViewIcon::Claude if !on => icons::paint_claude(p, c, color),
+        icon => icons::paint_view(p, c, icon, color),
+    }
+    if on {
+        let y = c.y + TITLE_ROW_H / 2.0 - 1.0;
+        p.line_segment([egui::pos2(c.x - 9.0, y), egui::pos2(c.x + 9.0, y)], egui::Stroke::new(2.0_f32, tc.accent));
+    }
+    let corner = egui::pos2(c.x + 8.0, c.y - 6.0);
+    if let Some(n) = &it.count {
+        p.text(corner, egui::Align2::LEFT_CENTER, n, egui::FontId::proportional(10.0), tc.text_inactive);
+    } else if let Some(d) = it.dot {
+        p.circle_filled(corner + egui::vec2(1.0, 0.0), 3.0, d);
     }
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

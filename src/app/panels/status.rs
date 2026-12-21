@@ -583,9 +583,9 @@ mod tests {
     use super::*;
 
     /// The bar at the top of the window: the F opens the menus (the version at their end), the views
-    /// by their name, the preferences at the right.
+    /// by their icon, the preferences at the right.
     #[test]
-    fn the_top_bar_has_the_menus_the_version_and_the_views() {
+    fn the_top_bar_has_the_menus_the_version_and_the_views_by_their_icon() {
         let dir = std::env::temp_dir().join(format!("florm_status_f_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -618,8 +618,9 @@ mod tests {
         let version = |texts: &[String]| texts.iter().any(|t| t.contains(crate::update::current()));
         assert!(version(&before), "the version, at the left of the preferences: {before:?}");
         assert!(!before.iter().any(|t| t == "Édition"));
-        for want in ["Fichiers", "Recherche"] {
-            assert!(before.iter().any(|t| t == want), "{want}: {before:?}");
+        // their names in their tooltips
+        for not in ["Fichiers", "Recherche"] {
+            assert!(!before.iter().any(|t| t == not), "{not}: {before:?}");
         }
         let click = |app: &mut App, at: egui::Pos2| {
             let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
