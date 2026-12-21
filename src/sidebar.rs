@@ -721,11 +721,9 @@ fn node_ui(
     let icon_color = if node.is_dir { crate::icons::mix(v.weak_text_color(), accent, 0.65) } else { v.weak_text_color() };
     icons::paint_tree_icon(&painter, Pos2::new(x + 7.5, cy), &node.name, node.is_dir, node.expanded, icon_color);
     x += 22.0;
-    let color = git
-        .status
-        .get(&node.path)
-        .and_then(|c| git_color(*c))
-        .unwrap_or_else(|| name_color(v));
+    // what git ignores (`target`, `node_modules`…): greyed, its content with it
+    let ignored = node.path.ancestors().any(|a| git.status.get(a) == Some(&'!'));
+    let color = if ignored { v.weak_text_color() } else { git.status.get(&node.path).and_then(|c| git_color(*c)).unwrap_or_else(|| name_color(v)) };
     // the name first; a git repository's branch at the right of the row, in the room left
     // (shortened with "…", or not shown when there is too little)
     let name = painter.layout_no_wrap(node.name.clone(), FontId::proportional(TREE_FONT), color);

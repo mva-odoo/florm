@@ -261,6 +261,8 @@ pub struct Status {
     pub branch: String,
     pub tracking: String,
     pub entries: Vec<Entry>,
+    /// What git ignores (a folder once, not its content), relative to the root: greyed in the tree.
+    pub ignored: Vec<String>,
     /// +/- lines of the staged and of the unstaged changes, per file.
     pub staged_stats: Stats,
     pub unstaged_stats: Stats,
@@ -404,6 +406,12 @@ pub fn status(root: &Path) -> Result<Status, String> {
         }
         st.entries.push(Entry { path: item[3..].to_string(), x, y });
     }
+    st.ignored = stdout(root, &["-c", "core.quotePath=false", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"])
+        .unwrap_or_default()
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(|p| p.trim_end_matches('/').to_string())
+        .collect();
     st.staged_stats = numstat(root, &["-c", "core.quotePath=false", "diff", "--cached", "--numstat", "--no-renames"]);
     st.unstaged_stats = numstat(root, &["-c", "core.quotePath=false", "diff", "--numstat", "--no-renames"]);
     st.operation = operation(root);

@@ -104,6 +104,9 @@ impl App {
                         }
                         self.git.map.insert(abs, e.label());
                     }
+                    for p in &st.ignored {
+                        self.git.map.entry(repo.join(p)).or_insert('!');
+                    }
                     if repo == selected {
                         // found stopped on conflicts (a rebase started here or in a terminal…):
                         // the first file in conflict opens, once for each stop
