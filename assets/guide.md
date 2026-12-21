@@ -113,8 +113,8 @@ l'éditeur.
 - **Le panneau du bas** : ses vues se choisissent avec les **onglets d'icône en bas à droite** de la
   barre d'état, **Terminal**, **Débogueur** (vert pendant une session, orange en pause),
   **Problèmes** (leur nombre) et **Sortie** ; un clic montre la vue, un autre la masque. En haut du
-  panneau, le nom de la vue ; pour le terminal, un onglet par terminal (**×** au survol le ferme) et
-  **+** pour en ouvrir un autre. **Ctrl+Shift+J** affiche ou masque le panneau.
+  panneau, le nom de la vue ; pour le terminal, un onglet par terminal (**×** au survol le ferme) et,
+  juste après eux, **+** pour en ouvrir un autre. **Ctrl+Shift+J** affiche ou masque le panneau.
 - **La barre de titre**, sur toute la largeur de la fenêtre. À gauche, le **F** (les menus Fichier,
   Édition, Git…), le **nom du
   projet ▾** (un clic : changer de projet, **×** au survol d'un projet le retire de la liste ; clic

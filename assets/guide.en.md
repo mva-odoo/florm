@@ -111,8 +111,8 @@ debugger, problems, output. To see two tabs side by side, split the editor.
 - **The bottom panel**: its views are chosen with the **icon tabs at the bottom right** of the status
   bar, **Terminal**, **Debugger** (green during a session, orange when paused), **Problems** (their
   number) and **Output**; a click shows the view, another one hides it. At the top of the panel, the
-  name of the view; for the terminal, one tab per terminal (**×** on hover closes it) and **+** for
-  another one. **Ctrl+Shift+J** shows or hides the panel.
+  name of the view; for the terminal, one tab per terminal (**×** on hover closes it) and, just
+  after them, **+** for another one. **Ctrl+Shift+J** shows or hides the panel.
 - **The title bar**, over the whole width of the window. On the left, the **F** (the menus File, Edit,
   Git…), the **name of the
   project ▾** (a click: switch project, **×** on hover takes a project out of the list; right click:

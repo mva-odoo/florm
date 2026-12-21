@@ -83,6 +83,11 @@ impl App {
                                     pick = Some(Pick::Term(*id));
                                 }
                             }
+                            // + right after the tabs, as in the editor's strip
+                            ui.add_space(6.0);
+                            if crate::icons::icon_button(ui, crate::icons::Glyph::Plus, t!("Nouveau terminal", "New terminal")).clicked() {
+                                pick = Some(Pick::NewTerm);
+                            }
                         } else {
                             // the name of the view
                             let (icon, title, note) = match cur {
@@ -113,16 +118,13 @@ impl App {
                                 }
                             });
                         }
-                        // on the right: + (a terminal), what goes with the view, × to close
+                        // on the right: what goes with the view, × to close
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
                             ui.add_space(6.0);
                             let keys = self.keymap.label(Cmd::TogglePanel);
                             if crate::icons::icon_button(ui, crate::icons::Glyph::Close, &tf!("Fermer le panneau ({keys})", "Close the panel ({keys})")).clicked() {
                                 self.bottom = None;
-                            }
-                            if cur == BottomTab::Terminal && ui.small_button("+").on_hover_text(t!("Nouveau terminal", "New terminal")).clicked() {
-                                pick = Some(Pick::NewTerm);
                             }
                             let term = cur == BottomTab::Terminal && !sessions.is_empty();
                             if term && icons::layout_button(ui, icons::Layout::ToTab, t!("Ce terminal dans un onglet de l'éditeur", "This terminal in an editor tab")).clicked() {
@@ -326,11 +328,11 @@ mod tests {
         for not in ["Terminal", "Débogueur", "Problèmes", "+"] {
             assert!(!names.iter().any(|t| t == not), "{not}: {names:?}");
         }
-        // the terminal: + for another one
+        // the terminal: its tab (+ for another one is drawn just after it)
         app.bottom = Some(BottomTab::Terminal);
         frame(&mut app, false, Vec::new());
         let names: Vec<String> = frame(&mut app, false, Vec::new()).into_iter().map(|(t, _)| t).collect();
-        assert!(names.iter().any(|t| t == "+"), "{names:?}");
+        assert!(names.iter().any(|t| t == "Terminal"), "{names:?}");
         // the tab of the output at the right of the status bar (left of the last messages, the
         // rightmost): it hides it
         app.bottom = Some(BottomTab::Output);

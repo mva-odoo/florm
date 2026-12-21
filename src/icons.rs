@@ -722,11 +722,12 @@ pub fn paint_layout(p: &Painter, c: Pos2, kind: Layout, color: Color32) {
     }
 }
 
-/// The small marks of buttons (close, previous / next), drawn in thin lines: a glyph of the font is thicker
+/// The small marks of buttons (close, add, previous / next), drawn in thin lines: a glyph of the font is thicker
 /// or thinner, higher or lower, depending on where it is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Glyph {
     Close,
+    Plus,
     Left,
     Right,
 }
@@ -745,6 +746,10 @@ pub fn paint_glyph(p: &Painter, center: Pos2, g: Glyph, size: f32, color: Color3
             let r = h * 0.8;
             p.line_segment([center + Vec2::new(-r, -r), center + Vec2::new(r, r)], st);
             p.line_segment([center + Vec2::new(-r, r), center + Vec2::new(r, -r)], st);
+        }
+        Glyph::Plus => {
+            p.line_segment([center + Vec2::new(-h, 0.0), center + Vec2::new(h, 0.0)], st);
+            p.line_segment([center + Vec2::new(0.0, -h), center + Vec2::new(0.0, h)], st);
         }
         Glyph::Left => chevron([Vec2::new(w, -q), Vec2::new(-w, 0.0), Vec2::new(w, q)]),
         Glyph::Right => chevron([Vec2::new(-w, -q), Vec2::new(w, 0.0), Vec2::new(-w, q)]),
