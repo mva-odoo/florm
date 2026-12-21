@@ -582,10 +582,10 @@ fn news_tag(line: &str) -> (Option<(&'static str, Color32)>, &str) {
 mod tests {
     use super::*;
 
-    /// The bar at the top of the window: the F opens the menus (the version at their end), the views
-    /// by their icon, the preferences at the right.
+    /// The bar at the top of the window: the F opens the menus, the views by their icon, the
+    /// preferences at the right (the version in their menu).
     #[test]
-    fn the_top_bar_has_the_menus_the_version_and_the_views_by_their_icon() {
+    fn the_top_bar_has_the_menus_and_the_views_by_their_icon() {
         let dir = std::env::temp_dir().join(format!("florm_status_f_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -616,9 +616,9 @@ mod tests {
         let before = frame(&mut app, Vec::new());
         let before = frame(&mut app, Vec::new()).into_iter().chain(before).collect::<Vec<_>>();
         let version = |texts: &[String]| texts.iter().any(|t| t.contains(crate::update::current()));
-        assert!(version(&before), "the version, at the left of the preferences: {before:?}");
+        // the version is in the menu of the preferences, the views' names in their tooltips
+        assert!(!version(&before), "{before:?}");
         assert!(!before.iter().any(|t| t == "Édition"));
-        // their names in their tooltips
         for not in ["Fichiers", "Recherche"] {
             assert!(!before.iter().any(|t| t == not), "{not}: {before:?}");
         }
@@ -635,7 +635,6 @@ mod tests {
         for want in ["Fichier", "Édition", "Git", "Outils"] {
             assert!(after.iter().any(|t| t == want), "{want}: {after:?}");
         }
-        assert!(version(&after), "{after:?}");
         // close the menus, then the preferences, at the right end
         frame(&mut app, vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
         app.pending.clear();

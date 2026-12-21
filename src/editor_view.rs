@@ -1480,7 +1480,7 @@ fn text_area(
                 Some(Severity::Error) => highlight::red(),
                 Some(_) => highlight::yellow(),
                 None if cursor_lines.contains(&l) => c.fg,
-                None => c.gutter_fg.gamma_multiply(0.75),
+                None => c.gutter_fg.gamma_multiply(0.55),
             };
             if opts.line_numbers {
                 let n = if opts.relative_numbers && l != caret_line { l.abs_diff(caret_line) } else { l + 1 };

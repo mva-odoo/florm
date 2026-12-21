@@ -647,9 +647,11 @@ impl App {
         let has_path = d.path.is_some();
         let bg = self.hl.colors.bg;
         let text = ui.visuals().text_color();
+        // the folders a step below the file's name
+        let folder = icons::mix(text, bg, 0.35);
         // as in Zed: the path in the font of the code (`src/app/panes.rs › App › f`), on the
         // editor's background (one with the tab shown), no line between it and the text
-        let mono = egui::FontId::monospace((self.settings.font_size - 0.5).max(9.0));
+        let mono = egui::FontId::monospace((self.settings.font_size - 2.0).max(9.0));
         egui::Panel::top(egui::Id::unique("crumbs").with(pane))
             .exact_size(TAB_STRIP_H)
             .show_separator_line(false)
@@ -686,7 +688,7 @@ impl App {
                         match dir {
                             // a folder: its files and folders in a menu
                             Some(dir) => {
-                                let r = ui.menu_button(RichText::new(dname).font(mono.clone()).color(text), |ui| {
+                                let r = ui.menu_button(RichText::new(dname).font(mono.clone()).color(folder), |ui| {
                                     ui.set_max_height(420.0);
                                     if ui.button(t!("Afficher dans l'arborescence", "Show in the tree")).clicked() {
                                         reveal = Some(dir.clone());
@@ -731,7 +733,7 @@ impl App {
                                 r.response.on_hover_text(dir.display().to_string());
                             }
                             None => {
-                                ui.label(RichText::new(dname).font(mono.clone()).color(text));
+                                ui.label(RichText::new(dname).font(mono.clone()).color(folder));
                             }
                         }
                         slash(ui);

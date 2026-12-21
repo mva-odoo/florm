@@ -130,8 +130,8 @@ l'éditeur.
   que s'il y en a. Chaque conversation de la liste est une carte : son titre entier (deux lignes au
   plus), son **projet** (sa pastille de couleur et sa branche), son état ou depuis quand elle est au
   repos, les **tokens** qu'elle a consommés, et une barre de son **contexte** avec son pourcentage
-  (orange au-delà de 70 %, rouge au-delà de 90 % ; le détail au survol). À droite, le
-  **numéro de version** de Florm (un clic cherche une mise à jour), puis les **Préférences** (clic droit : Langages, Extensions) ;
+  (orange au-delà de 70 %, rouge au-delà de 90 % ; le détail au survol). À droite, les
+  **Préférences** (clic droit : Langages, Extensions, et le numéro de version de Florm, qui cherche une mise à jour) ;
   quand une mise à jour existe, son icône (une flèche vers un plateau) est à leur gauche (**⟳** une
   fois installée : redémarrer). Au bout, les boutons de la fenêtre (réduire, agrandir, fermer) sous
   Windows et Linux, ronds à gauche sous macOS, aucun sous un gestionnaire de fenêtres en mosaïque

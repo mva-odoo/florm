@@ -108,17 +108,14 @@ impl App {
                                     ui.close();
                                 }
                             }
+                            // the version of Florm, here rather than always in sight
+                            ui.separator();
+                            let v = tf!("Florm {} · rechercher une mise à jour", "Florm {} · check for an update", crate::update::current());
+                            if ui.button(v).clicked() {
+                                act = Some(TitleAct::Cmd(Cmd::CheckUpdate));
+                                ui.close();
+                            }
                         });
-                        // the version of Florm, at the left of the preferences: a click looks for an update
-                        ui.add_space(4.0);
-                        let v = ui.add(egui::Label::new(RichText::new(crate::update::current()).size(12.0).color(tc.text_inactive)).selectable(false).sense(Sense::click()));
-                        if v.hovered() {
-                            ui.painter().rect_filled(v.rect.expand2(egui::vec2(4.0, 2.0)), 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
-                            ui.painter().text(v.rect.left_center(), egui::Align2::LEFT_CENTER, crate::update::current(), egui::FontId::proportional(12.0), ui.visuals().text_color());
-                        }
-                        if v.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("Rechercher une mise à jour", "Check for an update")).clicked() {
-                            act = Some(TitleAct::Cmd(Cmd::CheckUpdate));
-                        }
                         if self.upd.found.is_some() {
                             self.update_badge(ui);
                         }

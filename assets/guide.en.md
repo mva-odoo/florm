@@ -134,8 +134,8 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   each and, in red, what the sandbox blocked. It only shows when there are some. Each conversation of the list is a card:
   its whole title (two lines at most), its **project** (its colored dot and its branch), its state or
   since when it rests, the **tokens** it used, and a bar of its **context** with its percentage
-  (orange past 70 %, red past 90 %; the details on hover). On the right, Florm's **version number** (a click looks for an update),
-  then the **Preferences** (right click: Languages, Extensions); when there is an update, its icon (an
+  (orange past 70 %, red past 90 %; the details on hover). On the right, the
+  **Preferences** (right click: Languages, Extensions, and Florm's version number, which looks for an update); when there is an update, its icon (an
   arrow into a tray) is at their left (**⟳** once installed: restart). At its end, the window's
   buttons (minimize, maximize, close) on Windows and Linux, round ones on the left on macOS, none
   under a tiling window manager (Hyprland, Sway…). The title bar and the status bar, a shade darker,

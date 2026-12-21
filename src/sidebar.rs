@@ -59,7 +59,7 @@ pub struct Nav {
 const ROW_H: f32 = 25.0;
 /// The names of the tree, as large as Zed's (its interface at 16 px): at 13 they looked small and
 /// thin beside the code; the counts and badges beside them a step smaller.
-const TREE_FONT: f32 = 15.0;
+const TREE_FONT: f32 = 14.0;
 const TREE_SMALL: f32 = 12.5;
 /// The step of each level of the tree.
 const INDENT: f32 = 20.0;
@@ -723,7 +723,7 @@ fn node_ui(
     x += 22.0;
     // what git ignores (`target`, `node_modules`…): greyed, its content with it
     let ignored = node.path.ancestors().any(|a| git.status.get(a) == Some(&'!'));
-    let color = if ignored { v.weak_text_color() } else { git.status.get(&node.path).and_then(|c| git_color(*c)).unwrap_or_else(|| name_color(v)) };
+    let color = if ignored { v.weak_text_color() } else { git.status.get(&node.path).and_then(|c| git_color(*c)).unwrap_or_else(|| if selected { v.strong_text_color() } else { name_color(v) }) };
     // the name first; a git repository's branch at the right of the row, in the room left
     // (shortened with "…", or not shown when there is too little)
     let name = painter.layout_no_wrap(node.name.clone(), FontId::proportional(TREE_FONT), color);
@@ -1011,8 +1011,9 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
 
 /// The names of the tree: as in Zed, the text color softened a little toward the panel (pure,
 /// egui's text looks bold).
+/// The names of the tree a step below the code (the open file's in full).
 fn name_color(v: &egui::Visuals) -> Color32 {
-    mix(v.text_color(), v.panel_fill, 0.12)
+    mix(v.text_color(), v.panel_fill, 0.25)
 }
 
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
