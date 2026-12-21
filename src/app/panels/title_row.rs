@@ -116,6 +116,17 @@ impl App {
                                 ui.close();
                             }
                         });
+                        // the search, by the preferences: a tool, not a place as the views
+                        let on = shown_view == Some(View::Search);
+                        let (rect, r) = ui.allocate_exact_size(egui::vec2(30.0, 26.0), Sense::click());
+                        paint_back(ui, rect, on, r.hovered(), &tc);
+                        icons::paint_view(ui.painter(), rect.center(), icons::ViewIcon::Search, if on || r.hovered() { tc.text_active } else { tc.text_inactive });
+                        let k = self.keymap.label(Cmd::FindInFiles);
+                        let label = t!("Rechercher dans les fichiers", "Find in files");
+                        let tip = if k.is_empty() { label.to_string() } else { format!("{label} ({k})") };
+                        if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
+                            act = Some(if on { TitleAct::Files } else { TitleAct::Cmd(Cmd::FindInFiles) });
+                        }
                         if self.upd.found.is_some() {
                             self.update_badge(ui);
                         }
@@ -179,15 +190,6 @@ impl App {
                 ext: None,
             });
         }
-        v.push(ViewItem {
-            icon: icons::ViewIcon::Search,
-            view: Some(View::Search),
-            cmd: Cmd::FindInFiles,
-            tip: tip(t!("Rechercher dans les fichiers", "Find in files"), Cmd::FindInFiles),
-            count: None,
-            dot: None,
-            ext: None,
-        });
         for e in self.ext_view_entries(super::super::extensions::Place::Top) {
             let view = View::Ext(e.key);
             v.push(ViewItem { icon: icons::ViewIcon::Glyph(e.glyph), view: Some(view), cmd: Cmd::OpenSettings, tip: e.title.clone(), count: None, dot: None, ext: Some(e) });
