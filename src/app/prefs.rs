@@ -899,7 +899,7 @@ impl App {
                         if ui.add(chip).on_hover_text(t!("Cliquer pour changer", "Click to change")).clicked() {
                             key_action = Some(KeyAction::Capture(*cmd));
                         }
-                        if !keys.is_empty() && ui.button("×").on_hover_text(t!("Supprimer ce raccourci", "Remove this shortcut")).clicked() {
+                        if !keys.is_empty() && crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Supprimer ce raccourci", "Remove this shortcut")).clicked() {
                             key_action = Some(KeyAction::Unbind(*cmd));
                         }
                         if customized {

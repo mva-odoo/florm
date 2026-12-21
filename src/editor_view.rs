@@ -1740,7 +1740,7 @@ fn diff_peek(ui: &Ui, uid: u64, index: usize, count: usize, h: &crate::diff::Hun
                 if ui.small_button(t!("Tous", "All")).on_hover_text(t!("Afficher tous les changements dans l'éditeur (Ctrl+Alt+D)", "Show all the changes in the editor (Ctrl+Alt+D)")).clicked() {
                     action = Some(Peek::Inline);
                 }
-                if ui.small_button("×").on_hover_text(t!("Masquer (Échap, Ctrl+K Ctrl+D, ou clic sur la marque)", "Hide (Escape, Ctrl+K Ctrl+D, or click on the mark)")).clicked() {
+                if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Masquer (Échap, Ctrl+K Ctrl+D, ou clic sur la marque)", "Hide (Escape, Ctrl+K Ctrl+D, or click on the mark)")).clicked() {
                     action = Some(Peek::Close);
                 }
             });

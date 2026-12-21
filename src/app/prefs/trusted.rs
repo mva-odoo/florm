@@ -24,7 +24,7 @@ impl App {
                 }
                 for f in folders.iter().filter(|f| !f.trim().is_empty()) {
                     ui.horizontal(|ui| {
-                        if ui.small_button("×").on_hover_text(t!("Ne plus faire confiance à ce dossier", "No longer trust this folder")).clicked() {
+                        if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Ne plus faire confiance à ce dossier", "No longer trust this folder")).clicked() {
                             remove = Some(f.clone());
                         }
                         ui.label(RichText::new(f).monospace());

@@ -181,7 +181,7 @@ pub(super) fn note_card(ui: &mut egui::Ui, cache: &mut egui_commonmark::CommonMa
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("×").on_hover_text(t!("Écarter cette remarque", "Drop this remark")).clicked() {
+                    if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Écarter cette remarque", "Drop this remark")).clicked() {
                         *act = Some(NoteAct::Dismiss(k));
                     }
                     let talk = if n.thread.is_empty() { "💬".to_string() } else { format!("💬 {}", n.thread.len()) };
@@ -339,7 +339,7 @@ pub(super) fn review_bar(
                     pill(ui, &tf!("{kept} gardée(s)", "{kept} kept"), if kept > 0 { ok() } else { Color32::GRAY });
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("×").on_hover_text(t!("Fermer et oublier cette revue", "Close and forget this review")).clicked() {
+                    if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Fermer et oublier cette revue", "Close and forget this review")).clicked() {
                         *act = Some(NoteAct::Close);
                     }
                     if !r.loading && r.error.is_none() && !r.notes.is_empty() {

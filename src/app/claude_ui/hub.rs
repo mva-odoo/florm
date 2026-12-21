@@ -127,7 +127,7 @@ fn older_row(ui: &mut egui::Ui, s: &SavedMeta, project: &str, dark: bool, weak: 
         let x = egui::Rect::from_center_size(egui::pos2(rect.right() - 16.0, rect.top() + pad + line1 / 2.0), egui::vec2(18.0, 18.0));
         let xr = ui.interact(x, ui.make_persistent_id(("older_forget", s.key)), Sense::click());
         on_x = xr.hovered();
-        p.text(x.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(14.0), if on_x { err() } else { weak });
+        crate::icons::paint_glyph(&p, x.center(), crate::icons::Glyph::Close, 8.0, if on_x { err() } else { weak });
         if xr.on_hover_text(t!("L'oublier (elle sort de l'historique)", "Forget it (it leaves the history)")).clicked() {
             act = Some(ListAct::ForgetSaved(s.key));
         }
@@ -588,7 +588,7 @@ impl App {
                     let xr = egui::Rect::from_center_size(egui::pos2(rect.right() - 16.0, cy), egui::vec2(18.0, 18.0));
                     let xr = ui.interact(xr, ui.scope_id().with(("conv_close", r.id)), Sense::click());
                     on_close = xr.hovered();
-                    p.text(xr.rect.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(14.0), if xr.hovered() { err() } else { weak });
+                    crate::icons::paint_glyph(&p, xr.rect.center(), crate::icons::Glyph::Close, 8.0, if xr.hovered() { err() } else { weak });
                     if xr.on_hover_text(t!("Fermer cette conversation (son processus claude s'arrête ; elle reste dans l'historique)", "Close this conversation (its claude process stops; it stays in the history)")).clicked() {
                         act = Some(ListAct::Close(r.id));
                     }
@@ -948,6 +948,10 @@ mod list_tests {
             fn walk(s: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
                 match s {
                     egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()))),
+                    // the strokes of a drawn ×: a square of a few points
+                    egui::Shape::LineSegment { points, .. } if (points[1] - points[0]).abs().min_elem() > 4.0 => {
+                        out.push(("×".into(), egui::Rect::from_two_pos(points[0], points[1])))
+                    }
                     egui::Shape::Vec(v) => v.iter().for_each(|x| walk(x, out)),
                     _ => {}
                 }

@@ -2110,7 +2110,7 @@ fn tab_widget(
     if dirty && !hovered {
         p.circle_filled(close_rect.center(), 3.5, tc.accent);
     } else if hovered {
-        p.text(close_rect.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(15.0), text_color);
+        crate::icons::paint_glyph(&p, close_rect.center(), crate::icons::Glyph::Close, 8.0, text_color);
     }
     let closed = close.on_hover_text(t!("Fermer (Ctrl+W)", "Close (Ctrl+W)")).clicked();
     (resp, closed)

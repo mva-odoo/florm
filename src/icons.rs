@@ -719,3 +719,50 @@ pub fn paint_layout(p: &Painter, c: Pos2, kind: Layout, color: Color32) {
         }
     }
 }
+
+/// The small marks of buttons (close, previous / next), drawn in thin lines: a glyph of the font is thicker
+/// or thinner, higher or lower, depending on where it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Glyph {
+    Close,
+    Left,
+    Right,
+}
+
+/// `g` about `size` points wide around `center`.
+pub fn paint_glyph(p: &Painter, center: Pos2, g: Glyph, size: f32, color: Color32) {
+    let st = Stroke::new(1.3_f32, color);
+    let h = size / 2.0;
+    // a chevron: its two ends, its point, centered on `center`
+    let chevron = |pts: [Vec2; 3]| {
+        p.add(Shape::line(pts.iter().map(|d| center + *d).collect(), st));
+    };
+    let (w, q) = (h * 0.5, h);
+    match g {
+        Glyph::Close => {
+            let r = h * 0.8;
+            p.line_segment([center + Vec2::new(-r, -r), center + Vec2::new(r, r)], st);
+            p.line_segment([center + Vec2::new(-r, r), center + Vec2::new(r, -r)], st);
+        }
+        Glyph::Left => chevron([Vec2::new(w, -q), Vec2::new(-w, 0.0), Vec2::new(w, q)]),
+        Glyph::Right => chevron([Vec2::new(-w, -q), Vec2::new(w, 0.0), Vec2::new(-w, q)]),
+    }
+}
+
+/// A button of a glyph alone: no frame, a soft pill under the pointer, the same everywhere.
+pub fn icon_button(ui: &mut eframe::egui::Ui, g: Glyph, tip: &str) -> eframe::egui::Response {
+    let (rect, r) = ui.allocate_exact_size(Vec2::splat(18.0), eframe::egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let v = ui.visuals();
+        let color = if !ui.is_enabled() {
+            v.weak_text_color()
+        } else if r.hovered() {
+            ui.painter().rect_filled(rect, 4.0, v.widgets.hovered.weak_bg_fill);
+            v.strong_text_color()
+        } else {
+            v.text_color()
+        };
+        paint_glyph(ui.painter(), rect.center(), g, 8.0, color);
+    }
+    r.on_hover_text(tip)
+}

@@ -118,7 +118,7 @@ impl App {
                             ui.spacing_mut().item_spacing.x = 4.0;
                             ui.add_space(6.0);
                             let keys = self.keymap.label(Cmd::TogglePanel);
-                            if ui.small_button("×").on_hover_text(tf!("Fermer le panneau ({keys})", "Close the panel ({keys})")).clicked() {
+                            if crate::icons::icon_button(ui, crate::icons::Glyph::Close, &tf!("Fermer le panneau ({keys})", "Close the panel ({keys})")).clicked() {
                                 self.bottom = None;
                             }
                             if cur == BottomTab::Terminal && ui.small_button("+").on_hover_text(t!("Nouveau terminal", "New terminal")).clicked() {
@@ -274,7 +274,7 @@ fn term_tab(ui: &mut egui::Ui, title: &str, note: Option<&str>, shown: bool, clo
     if let Some(x) = x {
         if hovered {
             let xc = if x.hovered() { tc.text_active } else { tc.text_inactive };
-            p.text(x_rect.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(14.0), xc);
+            crate::icons::paint_glyph(&p, x_rect.center(), crate::icons::Glyph::Close, 8.0, xc);
         }
         close = x.clicked();
     }
@@ -322,7 +322,7 @@ mod tests {
         frame(&mut app, false, Vec::new());
         let names: Vec<String> = frame(&mut app, false, Vec::new()).into_iter().map(|(t, _)| t).collect();
         // its title line: its name, its actions
-        assert!(names.iter().any(|t| t == "Sortie") && names.iter().any(|t| t == "Effacer") && names.iter().any(|t| t == "×"), "{names:?}");
+        assert!(names.iter().any(|t| t == "Sortie") && names.iter().any(|t| t == "Effacer"), "{names:?}");
         for not in ["Terminal", "Débogueur", "Problèmes", "+"] {
             assert!(!names.iter().any(|t| t == not), "{not}: {names:?}");
         }

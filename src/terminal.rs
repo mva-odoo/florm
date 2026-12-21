@@ -1499,7 +1499,7 @@ fn search_bar(ui: &mut egui::Ui, s: &mut Session, rect: Rect, gid: Id) {
                 if ui.small_button("↓").on_hover_text(t!("Plus récent (Maj+Entrée)", "Newer (Shift+Enter)")).clicked() {
                     step = Some(false);
                 }
-                if ui.small_button("×").on_hover_text(t!("Fermer (Échap)", "Close (Esc)")).clicked() {
+                if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Fermer (Échap)", "Close (Esc)")).clicked() {
                     close = true;
                 }
             });

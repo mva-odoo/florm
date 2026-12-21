@@ -82,10 +82,10 @@ impl App {
                     ui.horizontal_centered(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         let page = (width * 0.75).max(120.0);
-                        if ui.small_button("‹").on_hover_text(t!("Onglets à gauche", "Tabs on the left")).clicked() {
+                        if crate::icons::icon_button(ui, crate::icons::Glyph::Left, t!("Onglets à gauche", "Tabs on the left")).clicked() {
                             goto = Some(offset - page);
                         }
-                        if ui.small_button("›").on_hover_text(t!("Onglets à droite", "Tabs on the right")).clicked() {
+                        if crate::icons::icon_button(ui, crate::icons::Glyph::Right, t!("Onglets à droite", "Tabs on the right")).clicked() {
                             goto = Some(offset + page);
                         }
                     });

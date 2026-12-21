@@ -708,7 +708,7 @@ fn find_bar(ui: &mut Ui, id: &str, lines: &[DiffLine], files: &[DiffFile], colla
         if ui.small_button("↓").on_hover_text(t!("Suivant (Entrée)", "Next (Enter)")).clicked() {
             go = Some(1);
         }
-        if ui.small_button("×").on_hover_text(t!("Fermer (Échap)", "Close (Escape)")).clicked() {
+        if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Fermer (Échap)", "Close (Escape)")).clicked() {
             close = true;
         }
     });

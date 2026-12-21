@@ -161,10 +161,10 @@ impl App {
                     }
                     let c = &conflicts[k];
                     ui.label(RichText::new(tf!("⚠ Conflit {}/{}", "⚠ Conflict {}/{}", k + 1, conflicts.len())).color(warn()).strong());
-                    if ui.small_button("◀").on_hover_text(t!("Conflit précédent", "Previous conflict")).clicked() {
+                    if crate::icons::icon_button(ui, crate::icons::Glyph::Left, t!("Conflit précédent", "Previous conflict")).clicked() {
                         act = Some(Act::Goto(conflicts[(k + conflicts.len() - 1) % conflicts.len()].start));
                     }
-                    if ui.small_button("▶").on_hover_text(t!("Conflit suivant", "Next conflict")).clicked() {
+                    if crate::icons::icon_button(ui, crate::icons::Glyph::Right, t!("Conflit suivant", "Next conflict")).clicked() {
                         act = Some(Act::Goto(conflicts[(k + 1) % conflicts.len()].start));
                     }
                     ui.add_space(8.0);

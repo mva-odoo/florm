@@ -104,7 +104,7 @@ impl App {
                         ui.label(RichText::new(t!("par défaut", "default")).small().color(accent));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if accounts.len() > 1 && ui.small_button("×").on_hover_text(t!("Retirer ce compte de Florm (son dossier et sa connexion restent)", "Remove this account from Florm (its folder and its login stay)")).clicked() {
+                        if accounts.len() > 1 && crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Retirer ce compte de Florm (son dossier et sa connexion restent)", "Remove this account from Florm (its folder and its login stay)")).clicked() {
                             act = Some(AccAct::Remove(k));
                         }
                         if a.name != default && ui.small_button(t!("Par défaut", "Default")).on_hover_text(t!("Pour les nouvelles conversations et les messages de commit…", "For new conversations and the commit messages…")).clicked() {
@@ -154,7 +154,7 @@ impl App {
                         }
                         let short = Path::new(f.trim()).file_name().map_or(f.to_string(), |n| n.to_string_lossy().into_owned());
                         ui.label(RichText::new(format!("📁 {short}")).small().color(accent)).on_hover_text(f.trim());
-                        if ui.small_button("×").on_hover_text(t!("Ce dossier n'utilise plus ce compte", "This folder no longer uses this account")).clicked() {
+                        if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Ce dossier n'utilise plus ce compte", "This folder no longer uses this account")).clicked() {
                             act = Some(AccAct::Unfolder(r));
                         }
                     }

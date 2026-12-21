@@ -663,7 +663,7 @@ impl App {
                 ui.horizontal(|ui| {
                     let icon = if *color == err() { "⚠" } else { "✔" };
                     ui.label(RichText::new(format!("{icon} {n}")).color(*color).strong());
-                    if ui.small_button("×").clicked() {
+                    if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Masquer", "Hide")).clicked() {
                         clear_notice = true;
                     }
                 });
@@ -986,7 +986,7 @@ impl App {
                     let at = egui::Rect::from_min_size(egui::pos2(r.right() - 26.0, r.top() + 2.0), egui::vec2(24.0, 24.0));
                     let x = ui.interact(at, ui.scope_id().with("close_detail"), Sense::click());
                     let color = if x.hovered() { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
-                    ui.painter().text(at.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(16.0), color);
+                    crate::icons::paint_glyph(ui.painter(), at.center(), crate::icons::Glyph::Close, 8.0, color);
                     if x.on_hover_text(t!("Fermer le détail (Échap)", "Close the details (Escape)")).clicked() {
                         close_detail = true;
                     }

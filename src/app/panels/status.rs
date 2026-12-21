@@ -342,10 +342,10 @@ impl App {
                         te.request_focus();
                     }
                 }
-                if ui.button("◀").on_hover_text(t!("Précédent", "Previous")).clicked() {
+                if crate::icons::icon_button(ui, crate::icons::Glyph::Left, t!("Précédent", "Previous")).clicked() {
                     action = Some(FindAction::Prev);
                 }
-                if ui.button("▶").on_hover_text(t!("Suivant", "Next")).clicked() {
+                if crate::icons::icon_button(ui, crate::icons::Glyph::Right, t!("Suivant", "Next")).clicked() {
                     action = Some(FindAction::Next);
                 }
                 if ui.button(t!("Tout", "All")).on_hover_text(t!("Sélectionner tous les résultats (multi-curseur)", "Select all the results (multi-cursor)")).clicked() {

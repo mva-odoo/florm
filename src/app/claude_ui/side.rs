@@ -48,11 +48,11 @@ impl App {
                     act = Some(FileAct::Undo(path.clone()));
                 }
                 ui.label(RichText::new("·").font(font.clone()).color(color));
-                if n > 1 && link(ui, "›").on_hover_text(t!("Le fichier suivant changé par Claude", "The next file changed by Claude")).clicked() {
+                if n > 1 && crate::icons::icon_button(ui, crate::icons::Glyph::Right, t!("Le fichier suivant changé par Claude", "The next file changed by Claude")).clicked() {
                     act = Some(FileAct::Open(files[(k + 1) % n].clone()));
                 }
                 ui.label(RichText::new(format!("{} / {n}", k + 1)).font(font.clone()).color(color));
-                if n > 1 && link(ui, "‹").on_hover_text(t!("Le fichier précédent changé par Claude", "The previous file changed by Claude")).clicked() {
+                if n > 1 && crate::icons::icon_button(ui, crate::icons::Glyph::Left, t!("Le fichier précédent changé par Claude", "The previous file changed by Claude")).clicked() {
                     act = Some(FileAct::Open(files[(k + n - 1) % n].clone()));
                 }
                 ui.label(RichText::new(t!("changé par Claude ·", "changed by Claude ·")).font(font.clone()).color(color));

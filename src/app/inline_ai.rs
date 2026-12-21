@@ -221,7 +221,7 @@ impl App {
                             ui.label(RichText::new(format!("⚠ {e}")).small().color(highlight::red()));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("×").on_hover_text(t!("Fermer (Échap)", "Close (Escape)")).clicked() {
+                            if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Fermer (Échap)", "Close (Escape)")).clicked() {
                                 close = true;
                             }
                             if waiting.is_none() && ui.add(filled_button(t!("Envoyer", "Send"), accent).small()).clicked() {

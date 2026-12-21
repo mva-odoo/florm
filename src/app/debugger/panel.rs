@@ -224,7 +224,7 @@ impl App {
             ui.label(RichText::new(t!("SURVEILLÉES", "WATCH")).small().strong().color(ui.visuals().weak_text_color()));
             for (k, (expr, value)) in d.watches.iter().enumerate() {
                 ui.horizontal(|ui| {
-                    if ui.small_button("×").on_hover_text(t!("Ne plus la surveiller", "Stop watching it")).clicked() {
+                    if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Ne plus la surveiller", "Stop watching it")).clicked() {
                         act = Some(Act::RemoveWatch(k));
                     }
                     ui.label(RichText::new(expr).monospace().color(accent));

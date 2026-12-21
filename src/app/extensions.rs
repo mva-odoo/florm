@@ -595,7 +595,7 @@ impl App {
         for c in &self.settings.extension_catalogs {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(c).monospace().small());
-                if ui.small_button("×").on_hover_text(t!("Retirer ce catalogue (ce qui est installé reste)", "Remove this catalogue (what is installed stays)")).clicked() {
+                if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Retirer ce catalogue (ce qui est installé reste)", "Remove this catalogue (what is installed stays)")).clicked() {
                     remove = Some(c.clone());
                 }
             });

@@ -245,7 +245,7 @@ impl App {
                     ui.menu_button(tf!("Remotes ({})", "Remotes ({})", remotes.len()), |ui| {
                         for (name, url) in &remotes {
                             ui.horizontal(|ui| {
-                                if ui.small_button("×").on_hover_text(t!("Retirer ce remote (rien n'est supprimé sur le serveur)", "Remove this remote (nothing is deleted on the server)")).clicked() {
+                                if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Retirer ce remote (rien n'est supprimé sur le serveur)", "Remove this remote (nothing is deleted on the server)")).clicked() {
                                     bar_act = Some(GitBarAct::RemoveRemote(name.clone()));
                                     ui.close();
                                 }
@@ -350,7 +350,7 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tf!("⚠ git {label} a échoué", "⚠ git {label} failed")).color(err()).strong());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("×").on_hover_text(t!("Masquer", "Hide")).clicked() {
+                            if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Masquer", "Hide")).clicked() {
                                 dismiss_error = true;
                             }
                             // a push refused because the branch was rewritten (rebase, amend)

@@ -90,7 +90,7 @@ fn list_impl(ui: &mut egui::Ui, id: Id, items: &[String], current: Option<usize>
                 let xr = egui::Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(18.0, 18.0));
                 let x = ui.interact(xr, state.with(("remove", i)), egui::Sense::click()).on_hover_text(t!("Retirer de la liste (le dossier reste)", "Take out of the list (the folder stays)"));
                 let color = if x.hovered() { crate::highlight::red() } else { ui.visuals().weak_text_color() };
-                ui.painter().text(xr.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(15.0), color);
+                crate::icons::paint_glyph(ui.painter(), xr.center(), crate::icons::Glyph::Close, 8.0, color);
                 on_x = x.hovered();
                 if x.clicked() {
                     removed = Some(i);

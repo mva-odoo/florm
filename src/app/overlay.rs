@@ -505,7 +505,7 @@ impl App {
                             }
                             if let Some(x) = x.as_ref().filter(|_| hot || row == ov.selected) {
                                 let c = if x.hovered() { err() } else { v.weak_text_color() };
-                                ui.painter().text(x.rect.center(), Align2::CENTER_CENTER, "×", egui::FontId::proportional(16.0), c);
+                                crate::icons::paint_glyph(ui.painter(), x.rect.center(), crate::icons::Glyph::Close, 8.0, c);
                             }
                             let text_color = if row == ov.selected { v.strong_text_color() } else { v.text_color() };
                             let detail_w = if detail.is_empty() {
