@@ -37,7 +37,7 @@ pub fn add_in_bar(ui: &mut Ui, edit: TextEdit) -> Response {
     let font_h = ui.text_style_height(&egui::TextStyle::Body);
     let pad = ((crate::view_bar::ITEM_H - font_h) / 2.0).floor().max(1.0) as i8;
     let behind = ui.painter().add(Shape::Noop);
-    let ir = egui::Frame::NONE.inner_margin(Margin { left: 8, right: 8, top: pad, bottom: pad }).show(ui, |ui| ui.add(edit.frame(egui::Frame::NONE).margin(Margin::ZERO)));
+    let ir = egui::Frame::NONE.inner_margin(Margin { left: 8, right: 8, top: pad, bottom: pad }).show(ui, |ui| ui.add(edit.frame(egui::Frame::NONE).margin(Margin::ZERO).align(egui::Align2::LEFT_CENTER)));
     paint(ui, behind, ir.inner, ir.response.rect)
 }
 

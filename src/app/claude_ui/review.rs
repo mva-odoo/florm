@@ -1,17 +1,21 @@
-//! The review at the right of Claude, for what is not committed in the repository of the
-//! conversation: what Claude says of it (`florm-review`), one card per change with its block of
-//! diff (a click on a line leaves a remark for Claude), its choices to confirm, what it did not
-//! check, the commit; and the journal of what it did for the last request.
+//! The review of what is not committed in the repository of the conversation, beside the files and
+//! beside Claude: one change after the other (the open one says why, the others are a line), each
+//! waiting until it is kept; then what Claude asks, the commands it hands over, the commit, a
+//! message to it. Beside Claude, the diff of the open change too (a click on a line leaves a
+//! remark) and the journal of what it did.
 
 use super::*;
 use crate::claude_term::{self, JournalKind};
 use crate::history::{DiffKind, DiffLine};
 use hub::ListAct;
+use side::{Block, Item};
 
 /// What a click in the review asks, done once the review is no longer borrowed.
 enum Act {
     Open(String, usize),
     Send(String),
+    /// Looked at: these blocks, and the change to go to next.
+    Keep(Vec<u64>),
     Undo(usize),
     /// Several blocks of a file (their « @@ » lines), or every change (None).
     UndoMany(Option<Vec<usize>>),
@@ -29,357 +33,130 @@ pub(in crate::app) struct Remark {
     text: String,
 }
 
-/// A block of the diff (its « @@ » line `at`, its lines up to `end`) and the file it is in.
-struct Block {
-    file: String,
-    at: usize,
-    end: usize,
-}
-
-fn blocks(lines: &[DiffLine], files: &[crate::history::DiffFile]) -> Vec<Block> {
-    let mut out = Vec::new();
-    for (k, f) in files.iter().enumerate() {
-        let end = files.get(k + 1).map_or(lines.len(), |n| n.start);
-        let hunks: Vec<usize> = (f.start..end).filter(|&i| lines[i].kind == DiffKind::Hunk).collect();
-        for (j, &at) in hunks.iter().enumerate() {
-            out.push(Block { file: f.path.clone(), at, end: hunks.get(j + 1).copied().unwrap_or(end) });
-        }
-    }
-    out
-}
-
 /// « +1:30 »: minutes and seconds since the request.
 fn since(s: i64) -> String {
     format!("+{}:{:02}", s / 60, s % 60)
 }
 
-impl App {
-    /// The review of conversation `uid`, whose changes are in `repo`: `files` with their lines
-    /// + / −, what Claude said of them in `review_file`, its file of messages `transcript`.
-    pub(in crate::app) fn claude_review_ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        uid: u64,
-        repo: PathBuf,
-        files: Vec<(String, u32, u32, bool)>,
-        review_file: Option<PathBuf>,
-        transcript: Option<PathBuf>,
-    ) -> Option<ListAct> {
-        let v = ui.visuals().clone();
-        let (weak, fg) = (v.weak_text_color(), v.text_color());
-        let accent = self.hl.colors.accent;
-        let card_bg = self.hl.colors.bg;
-        let edge = v.widgets.noninteractive.bg_stroke.color;
-        let (green, red, yellow) = (crate::highlight::green(), crate::highlight::red(), crate::highlight::yellow());
-        let (adds, dels) = files.iter().fold((0, 0), |(a, d), f| (a + f.1, d + f.2));
-        // the journal, read again when its file grew (only while it is shown)
-        if let Some(t) = &transcript {
-            let len = std::fs::metadata(t).map(|m| m.len()).unwrap_or(0);
-            if let Some(r) = self.claude_review.as_mut().filter(|r| r.repo == repo && r.tab == 1 && r.journal_len != len && !r.journal_loading) {
-                r.journal_loading = true;
-                let (t, repo) = (t.clone(), repo.clone());
-                self.jobs.spawn(move || JobResult::ClaudeJournal(repo, len, claude_term::journal(&t)));
-            }
+/// A button of the review; `main`: what is expected, in the color of what waits.
+fn btn(ui: &mut egui::Ui, text: &str, main: Option<Color32>) -> egui::Response {
+    let color = main.map_or(ui.visuals().text_color(), text_on);
+    let g = ui.painter().layout_no_wrap(text.to_string(), icons::semibold(13.0), color);
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(g.size().x + 24.0, 28.0), Sense::click());
+    let v = ui.visuals();
+    let line = icons::mix(v.panel_fill, v.text_color(), 0.28);
+    let fill = match main {
+        Some(c) => if r.hovered() { icons::mix(c, Color32::WHITE, 0.15) } else { c },
+        None if r.hovered() => v.widgets.hovered.weak_bg_fill,
+        None => Color32::TRANSPARENT,
+    };
+    ui.painter().rect(rect, 4.0, fill, egui::Stroke::new(1.0, main.unwrap_or(line)), egui::StrokeKind::Inside);
+    ui.painter().galley((rect.center() - g.size() / 2.0).round(), g, color);
+    r.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A part of the review, a line above it.
+fn part<T>(ui: &mut egui::Ui, fill: Color32, add: impl FnOnce(&mut egui::Ui) -> T) -> T {
+    let line = ui.visuals().widgets.noninteractive.bg_stroke;
+    let r = egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 6.0;
+        add(ui)
+    });
+    ui.painter().hline(r.response.rect.x_range(), r.response.rect.top() + 0.5, line);
+    r.inner
+}
+
+fn title(ui: &mut egui::Ui, text: &str) {
+    let c = ui.visuals().text_color();
+    ui.label(RichText::new(text).font(icons::semibold(13.0)).color(c));
+}
+
+/// Where the change is: « panes.rs, lignes 12 à 20 », and its first line (from 1).
+fn place(b: &Block, lines: &[DiffLine]) -> (String, usize) {
+    let name = b.file.rsplit('/').next().unwrap_or(&b.file);
+    match (b.lines.first(), b.lines.last()) {
+        (Some(a), Some(z)) if a != z => (tf!("{name}, lignes {} à {}", "{name}, lines {} to {}", a + 1, z + 1), a + 1),
+        (Some(a), _) => (tf!("{name}, ligne {}", "{name}, line {}", a + 1), a + 1),
+        _ => {
+            let l = lines.get(b.at + 1..b.end).into_iter().flatten().find_map(|l| l.new).unwrap_or(1);
+            (tf!("{name}, ligne {l}", "{name}, line {l}"), l)
         }
-        let r = self.claude_review.as_mut().filter(|r| r.repo == repo)?;
+    }
+}
+
+impl App {
+    /// The review; `files`: beside the files (the code is there), else beside the conversation.
+    pub(in crate::app) fn claude_review_ui(&mut self, ui: &mut egui::Ui, files: bool) -> Option<ListAct> {
+        ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
+        ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
+        let accent = self.hl.colors.accent;
+        let mut review = self.claude_review.take().filter(|r| r.live);
         let mut acts: Vec<Act> = Vec::new();
-        // its header, as high as the bar of the conversation: its two tabs, the lines + −
-        let size = egui::vec2(ui.available_width(), TAB_STRIP_H);
-        let header = ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_min_size(size);
-            ui.add_space(8.0);
-            for (k, label) in [t!("Proposition", "Proposal"), t!("Journal", "Journal")].into_iter().enumerate() {
-                let on = r.tab == k as u8;
-                let resp = ui.add(egui::Label::new(RichText::new(label).size(13.0).color(if on { fg } else { weak })).sense(Sense::click()));
-                if on {
-                    let b = resp.rect;
-                    ui.painter().hline(b.x_range().expand(4.0), ui.max_rect().bottom() - 1.5, egui::Stroke::new(2.0, accent));
+        if let Some(r) = review.as_mut() {
+            self.journal_refresh(r);
+            header(ui, r, files);
+        }
+        if files {
+            egui::Panel::bottom("review_reply").show_separator_line(false).frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(16, 12))).show(ui, |ui| {
+                let r = ui.max_rect().expand2(egui::vec2(16.0, 12.0));
+                ui.painter().hline(r.x_range(), r.top() + 0.5, ui.visuals().widgets.noninteractive.bg_stroke);
+                ui.label(RichText::new(t!("Répondre à Claude", "Answer Claude")).weak());
+                let mut draft = review.as_mut().map(|r| std::mem::take(&mut r.reply)).unwrap_or_default();
+                let te = crate::input::add(ui, egui::TextEdit::singleline(&mut draft).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 8)));
+                if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !draft.trim().is_empty() {
+                    acts.push(Act::Send(std::mem::take(&mut draft).trim().to_string()));
                 }
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    r.tab = k as u8;
+                if let Some(r) = review.as_mut() {
+                    r.reply = draft;
                 }
-                ui.add_space(10.0);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(8.0);
-                let (icon, tip) = if r.wide { ("⇲", t!("Réduire la revue", "Narrow the review")) } else { ("⇱", t!("Agrandir la revue", "Widen the review")) };
-                if ui.add(egui::Button::new(RichText::new(icon).size(14.0)).frame(false)).on_hover_text(tip).clicked() {
-                    r.wide = !r.wide;
-                }
-                ui.add_space(6.0);
-                ui.label(RichText::new(format!("−{dels}")).size(12.0).color(red));
-                ui.label(RichText::new(format!("+{adds}")).size(12.0).color(green));
             });
-        });
-        ui.painter().hline(ui.clip_rect().x_range(), header.response.rect.bottom(), egui::Stroke::new(1.0, edge));
-
-        let card = |fill: Color32, stroke: Color32| egui::Frame::NONE.fill(fill).stroke(egui::Stroke::new(1.0, stroke)).corner_radius(8.0).inner_margin(egui::Margin::same(12));
-        let section = |ui: &mut egui::Ui, text: &str| {
-            ui.label(RichText::new(text.to_uppercase()).size(11.5).color(weak));
-        };
-        let chip = |ui: &mut egui::Ui, text: String, color: Color32| {
-            // its size known before it is placed, so that the row goes to the line before it; never
-            // wider than the panel, cut with « … », the whole of it on hover (in a frame, a long one
-            // went past the panel, which grew at every image, under the conversation)
-            let room = (ui.max_rect().width() - 16.0).max(40.0);
-            let mut job = egui::text::LayoutJob::single_section(text.clone(), egui::TextFormat::simple(egui::FontId::proportional(12.0), color));
-            job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-            let galley = ui.fonts_mut(|f| f.layout_job(job));
-            let (rect, resp) = ui.allocate_exact_size(galley.size() + egui::vec2(16.0, 4.0), Sense::hover());
-            ui.painter().rect_filled(rect, 10.0, icons::mix(card_bg, color, 0.14));
-            ui.painter().galley(rect.min + egui::vec2(8.0, 2.0), galley, color);
-            resp.on_hover_text(&text);
-        };
-
-        egui::ScrollArea::vertical().id_salt(("claude_review", uid)).auto_shrink([false, false]).show(ui, |ui| {
-            egui::Frame::NONE.inner_margin(egui::Margin::same(14)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 10.0;
-                if r.tab == 1 {
-                    journal_ui(ui, r, &repo, weak, fg, red, yellow, green, accent);
+        }
+        egui::ScrollArea::vertical().id_salt(("claude_review", files)).auto_shrink([false, false]).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if let Some(r) = review.as_mut() {
+                if r.tab == 1 && !files {
+                    let v = ui.visuals();
+                    let (weak, fg) = (v.weak_text_color(), v.text_color());
+                    part(ui, Color32::TRANSPARENT, |ui| journal_ui(ui, r, weak, fg));
                     return;
                 }
-                let lines_files = match &r.lines {
+                match &r.lines {
                     None => {
-                        spinner(ui);
-                        return;
+                        part(ui, Color32::TRANSPARENT, spinner);
                     }
                     Some(Err(e)) => {
-                        ui.label(RichText::new(e).color(red));
-                        return;
+                        let e = e.clone();
+                        part(ui, Color32::TRANSPARENT, |ui| ui.label(RichText::new(e).color(err())));
                     }
-                    Some(Ok(d)) => d.clone(),
-                };
-                let (lines, dfiles) = &*lines_files;
-                let p = r.proposal.as_ref().map(|p| p.1.clone()).unwrap_or_default();
-                let described = r.proposal.is_some();
-
-                // what it does, in one sentence, and its figures
-                ui.label(RichText::new(if described { t!("Proposition · prête à relire", "Proposal · ready to review") } else { t!("Changements pas encore décrits par Claude", "Changes not described by Claude yet") }).size(12.0).color(weak));
-                if described && !p.summary.is_empty() {
-                    ui.label(RichText::new(&p.summary).size(15.5).strong().color(fg));
-                } else if !described {
-                    if ui.button(t!("Demander à Claude de les décrire", "Ask Claude to describe them")).clicked() {
-                        acts.push(Act::Send(t!("Décris tes changements avec florm-review.", "Describe your changes with florm-review.").into()));
+                    Some(Ok(d)) => {
+                        let d = d.clone();
+                        changes_ui(ui, r, &d.0, files, accent, &mut acts);
+                        questions_ui(ui, r, &mut acts);
                     }
                 }
-                ui.horizontal_wrapped(|ui| {
-                    let n = files.len();
-                    chip(ui, if n == 1 { tf!("1 fichier · +{adds} −{dels}", "1 file · +{adds} −{dels}") } else { tf!("{n} fichiers · +{adds} −{dels}", "{n} files · +{adds} −{dels}") }, weak);
-                    if !p.tests.is_empty() {
-                        chip(ui, tf!("Tests : {}", "Tests: {}", p.tests), green);
-                    }
-                    if !p.hypotheses.is_empty() {
-                        chip(ui, tf!("{} hypothèse(s)", "{} hypothesis(es)", p.hypotheses.len()), yellow);
-                    }
-                    if !p.unverified.is_empty() {
-                        chip(ui, tf!("{} point(s) non vérifié(s)", "{} point(s) not checked", p.unverified.len()), weak);
-                    }
-                });
-
-                // the changes, one card each: Claude's ones first, then the blocks it did not describe
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    section(ui, t!("Les changements", "The changes"));
-                    ui.label(RichText::new(t!("clic sur une ligne : ta remarque", "click on a line: your remark")).size(12.0).color(weak));
-                });
-                if !r.remarks.is_empty() {
-                    card(icons::mix(card_bg, accent, 0.10), icons::mix(card_bg, accent, 0.5)).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let n = r.remarks.len();
-                            ui.label(RichText::new(if n == 1 { t!("1 remarque sur les lignes", "1 remark on the lines").to_string() } else { tf!("{n} remarques sur les lignes", "{n} remarks on the lines") }).size(13.0));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.add(filled_button(t!("Envoyer à Claude", "Send to Claude"), accent)).clicked() {
-                                    let mut text = t!("Mes remarques sur tes changements :", "My remarks on your changes:").to_string();
-                                    for m in &r.remarks {
-                                        text.push_str(&format!("\n- {}:{} `{}` : {}", m.file, m.line, m.code.trim(), m.text));
-                                    }
-                                    acts.push(Act::Send(text));
-                                    r.remarks.clear();
-                                    r.sent = true;
-                                }
-                            });
-                        });
-                    });
-                } else if r.sent {
-                    ui.label(RichText::new(t!("✓ Remarques envoyées à Claude : il corrige, la revue se met à jour.", "✓ Remarks sent to Claude: it fixes, the review updates.")).size(12.5).color(green));
+            }
+            if !self.claude.cards.is_empty() {
+                part(ui, Color32::TRANSPARENT, |ui| self.claude_cards_ui(ui, !files));
+            }
+            if let Some(r) = review.as_mut().filter(|r| matches!(r.lines, Some(Ok(_)))) {
+                // beside the files: once everything is looked at
+                if !files || !r.items.iter().any(Item::waits) {
+                    commit_ui(ui, r, accent, &mut acts);
                 }
-                let all = blocks(lines, dfiles);
-                let mut cards: Vec<(Option<claude_term::Change>, Vec<&Block>)> = Vec::new();
-                let mut shown: HashSet<usize> = HashSet::new();
-                for c in &p.changes {
-                    if let Some(at) = side::hunk_of(lines, dfiles, &c.file, c.line) {
-                        if let Some(b) = all.iter().find(|b| b.at == at) {
-                            shown.insert(at);
-                            cards.push((Some(c.clone()), vec![b]));
-                        }
-                    }
-                }
-                // the blocks it did not describe: one card a file
-                for b in all.iter().filter(|b| !shown.contains(&b.at)) {
-                    match cards.iter_mut().find(|(c, bs)| c.is_none() && bs[0].file == b.file) {
-                        Some((_, bs)) => bs.push(b),
-                        None => cards.push((None, vec![b])),
-                    }
-                }
-                if r.open.is_none() {
-                    r.open = cards.first().map(|c| c.1[0].at);
-                }
-                for (c, bs) in cards {
-                    let b = bs[0];
-                    let open = r.open == Some(b.at);
-                    let border = if open { icons::mix(card_bg, accent, 0.55) } else { edge };
-                    let fr = egui::Frame::NONE.fill(card_bg).stroke(egui::Stroke::new(1.0, border)).corner_radius(8.0).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        // its title: a click folds or unfolds it
-                        let head = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 9)).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.spacing_mut().item_spacing.y = 3.0;
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(&b.file).monospace().size(12.0).color(weak));
-                                if let Some((label, color)) = c.as_ref().and_then(|c| match c.risk.as_str() {
-                                    "high" => Some((t!("risque élevé", "high risk"), red)),
-                                    "medium" => Some((t!("risque moyen", "medium risk"), yellow)),
-                                    "low" => Some((t!("risque faible", "low risk"), green)),
-                                    _ => None,
-                                }) {
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(RichText::new(label).size(12.0).color(color)));
-                                }
-                            });
-                            let title = match &c {
-                                Some(c) if !c.title.is_empty() => c.title.clone(),
-                                _ if bs.len() == 1 => t!("Non décrit · 1 bloc", "Not described · 1 block").to_string(),
-                                _ => tf!("Non décrit · {} blocs", "Not described · {} blocks", bs.len()),
-                            };
-                            ui.label(RichText::new(title).size(14.0).strong().color(if c.is_some() { fg } else { weak }));
-                        });
-                        let hr = ui.interact(head.response.rect, egui::Id::unique(("review_card", uid, b.at)), Sense::click());
-                        if hr.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                            r.open = if open { Some(usize::MAX) } else { Some(b.at) };
-                        }
-                        if !open {
-                            return;
-                        }
-                        ui.painter().hline(ui.min_rect().x_range(), ui.min_rect().bottom(), egui::Stroke::new(1.0, edge));
-                        for (k, b) in bs.iter().enumerate() {
-                            if k > 0 {
-                                ui.painter().hline(ui.min_rect().x_range(), ui.min_rect().bottom(), egui::Stroke::new(1.0, edge));
-                            }
-                            diff_block(ui, r, lines, b, uid, accent, weak, fg);
-                        }
-                        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            if let Some(c) = &c {
-                                if !c.why.is_empty() {
-                                    ui.label(RichText::new(tf!("Pourquoi : {}", "Why: {}", c.why)).size(13.0).color(fg));
-                                }
-                                if !c.check.is_empty() {
-                                    ui.label(RichText::new(tf!("Vérifié : {}", "Checked: {}", c.check)).size(12.5).color(weak));
-                                }
-                            }
-                            ui.add_space(4.0);
-                            ui.horizontal_wrapped(|ui| {
-                                let line = lines[b.at + 1..b.end].iter().find_map(|l| l.new).unwrap_or(1);
-                                if ui.button(t!("Ouvrir dans l'éditeur", "Open in the editor")).clicked() {
-                                    acts.push(Act::Open(b.file.clone(), line));
-                                }
-                                if ui.button(t!("Demander pourquoi", "Ask why")).clicked() {
-                                    let what = c.as_ref().map(|c| c.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| tf!("le bloc vers la ligne {line}", "the block around line {line}"));
-                                    acts.push(Act::Send(tf!("Pourquoi ce changement dans {} ({what}) ?", "Why this change in {} ({what})?", b.file)));
-                                }
-                                let undo = if bs.len() == 1 { t!("Annuler ce changement", "Undo this change") } else { t!("Annuler ces changements", "Undo these changes") };
-                                if ui.add(egui::Button::new(RichText::new(undo).color(red))).clicked() {
-                                    acts.push(if bs.len() == 1 { Act::Undo(b.at) } else { Act::UndoMany(Some(bs.iter().map(|b| b.at).collect())) });
-                                }
-                            });
-                        });
-                    });
-                    let _ = fr;
-                }
-
-                // the choices Claude made in its place: a click sends the answer
-                if !p.hypotheses.is_empty() {
-                    card(icons::mix(card_bg, yellow, 0.10), icons::mix(card_bg, yellow, 0.45)).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = 6.0;
-                        ui.label(RichText::new(t!("Hypothèses à confirmer", "Hypotheses to confirm")).size(14.0).strong().color(yellow));
-                        for (k, h) in p.hypotheses.iter().enumerate() {
-                            ui.label(RichText::new(&h.q).size(13.0).color(fg));
-                            match r.answered.get(&k) {
-                                Some(a) => {
-                                    ui.label(RichText::new(tf!("✓ Envoyé à Claude : « {a} »", "✓ Sent to Claude: “{a}”")).size(12.5).color(green));
-                                }
-                                None => {
-                                    ui.horizontal_wrapped(|ui| {
-                                        let answers: Vec<String> = if h.answers.is_empty() { vec![t!("Oui", "Yes").into(), t!("Non", "No").into()] } else { h.answers.clone() };
-                                        for (j, label) in answers.iter().enumerate() {
-                                            let b = if j == 0 { filled_button(label.as_str(), yellow) } else { egui::Button::new(label.as_str()) };
-                                            if ui.add(b).clicked() {
-                                                r.answered.insert(k, label.clone());
-                                                acts.push(Act::Send(tf!("« {} » : {label}.", "“{}”: {label}.", h.q)));
-                                            }
-                                        }
-                                    });
-                                }
-                            }
-                        }
-                    });
-                }
-                if !p.unverified.is_empty() {
-                    card(card_bg, edge).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        ui.label(RichText::new(t!("Ce que Claude n'a pas vérifié", "What Claude did not check")).size(14.0).strong().color(fg));
-                        for u in &p.unverified {
-                            ui.label(RichText::new(format!("• {u}")).size(13.0).color(fg));
-                        }
-                    });
-                }
-
-                // the commit: the files kept (all at first), the message, Commit
-                card(card_bg, edge).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    ui.label(RichText::new("Commit").size(14.0).strong().color(fg));
-                    for (path, a, d, _) in &files {
-                        let mut on = !r.excluded.contains(path);
-                        ui.horizontal(|ui| {
-                            if ui.checkbox(&mut on, RichText::new(path).monospace().size(12.0)).changed() {
-                                if on {
-                                    r.excluded.remove(path);
-                                } else {
-                                    r.excluded.insert(path.clone());
-                                }
-                            }
-                            ui.label(RichText::new(format!("+{a}")).size(12.0).color(green));
-                            ui.label(RichText::new(format!("−{d}")).size(12.0).color(red));
-                        });
-                    }
-                    crate::input::add(ui, egui::TextEdit::multiline(&mut r.msg).desired_rows(2).desired_width(f32::INFINITY).hint_text(t!("Message de commit", "Commit message")));
-                    ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new(RichText::new(t!("Tout annuler", "Undo all")).color(red))).on_hover_text(t!("Annuler tous ces changements (après confirmation)", "Undo all these changes (after a confirmation)")).clicked() {
-                            acts.push(Act::UndoMany(None));
-                        }
-                        let label = if r.suggesting { t!("✨ Claude écrit…", "✨ Claude writes…") } else { t!("✨ Proposer", "✨ Suggest") };
-                        if ui.add_enabled(!r.suggesting, egui::Button::new(label)).on_hover_text(t!("Claude propose un message d'après ces changements", "Claude suggests a message from these changes")).clicked() {
-                            acts.push(Act::Suggest);
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let kept: Vec<String> = files.iter().map(|f| f.0.clone()).filter(|p| !r.excluded.contains(p)).collect();
-                            let ok = !r.msg.trim().is_empty() && !kept.is_empty();
-                            if ui.add_enabled(ok, filled_button("Commit", accent)).clicked() {
-                                let only = (kept.len() < files.len()).then_some(kept);
-                                acts.push(Act::Commit(r.msg.trim().to_string(), only));
-                                r.msg.clear();
-                            }
-                        });
-                    });
-                });
-            });
+            }
         });
-
+        let (repo, files_changed) = match &review {
+            Some(r) => (r.repo.clone(), r.files.clone()),
+            None => (PathBuf::new(), Vec::new()),
+        };
+        let had = review.is_some();
+        if had {
+            self.claude_review = review;
+        }
+        let uid = self.claude.tab.unwrap_or(hub::LISTED);
+        let review_file = self.claude.term_file.as_deref().map(claude_term::review_of);
         let mut out = None;
         for a in acts {
             match a {
@@ -387,8 +164,18 @@ impl App {
                 Act::Send(text) => {
                     self.claude_term_send(text);
                 }
+                Act::Keep(keys) => {
+                    self.review_keep(&keys);
+                    let next = self.claude_review.as_ref().and_then(|r| r.items.iter().find(|i| i.waits()).map(|i| (i.key(), i.blocks[0].file.clone(), i.blocks[0].lines.first().map_or(1, |l| l + 1))));
+                    if let Some(r) = self.claude_review.as_mut() {
+                        r.open = next.as_ref().map(|n| n.0);
+                    }
+                    if let Some((_, file, line)) = next.filter(|_| files) {
+                        out = Some(ListAct::OpenFileAt(repo.join(file), line));
+                    }
+                }
                 Act::Undo(at) => {
-                    if let Some(l) = self.claude_review_action(&repo, uid, crate::history::DiffClick::Hunk(at, crate::history::DiffAct::Discard)) {
+                    if let Some(l) = self.claude_review_action(&repo, crate::history::DiffClick::Hunk(at, crate::history::DiffAct::Discard)) {
                         out = Some(l);
                     }
                 }
@@ -404,15 +191,15 @@ impl App {
                             (DiffOp::Seq(ops), tf!("Annuler ces {} blocs ?\n\n{lose}", "Undo these {} blocks?\n\n{lose}", at.len()))
                         }
                         None => {
-                            let tracked: Vec<String> = files.iter().filter(|f| !f.3).map(|f| f.0.clone()).collect();
+                            let tracked: Vec<String> = files_changed.iter().filter(|f| !f.3).map(|f| f.0.clone()).collect();
                             let mut ops = Vec::new();
                             if !tracked.is_empty() {
                                 let mut a: Vec<String> = ["restore", "--source=HEAD", "--staged", "--worktree", "--"].map(String::from).to_vec();
                                 a.extend(tracked);
                                 ops.push(DiffOp::Git(a));
                             }
-                            ops.extend(files.iter().filter(|f| f.3).map(|f| DiffOp::Delete(repo.join(&f.0))));
-                            (DiffOp::Seq(ops), tf!("Annuler tous les changements ({} fichiers), nouveaux fichiers supprimés ?\n\n{lose}", "Undo all the changes ({} files), new files deleted?\n\n{lose}", files.len()))
+                            ops.extend(files_changed.iter().filter(|f| f.3).map(|f| DiffOp::Delete(repo.join(&f.0))));
+                            (DiffOp::Seq(ops), tf!("Annuler tous les changements ({} fichiers), nouveaux fichiers supprimés ?\n\n{lose}", "Undo all the changes ({} files), new files deleted?\n\n{lose}", files_changed.len()))
                         }
                     };
                     self.confirm = Some(Confirm::DiffOp { msg, label: "undo".into(), op, repo: Some(repo.clone()) });
@@ -442,6 +229,17 @@ impl App {
         out
     }
 
+    /// The journal, read again when its file grew (only while it is shown).
+    fn journal_refresh(&self, r: &mut Review) {
+        let t = PathBuf::from(&self.claude.term_state.transcript);
+        let len = std::fs::metadata(&t).map(|m| m.len()).unwrap_or(0);
+        if r.tab == 1 && len > 0 && r.journal_len != len && !r.journal_loading {
+            r.journal_loading = true;
+            let repo = r.repo.clone();
+            self.jobs.spawn(move || JobResult::ClaudeJournal(repo, len, claude_term::journal(&t)));
+        }
+    }
+
     pub(in crate::app) fn claude_journal_read(&mut self, repo: PathBuf, len: u64, entries: Vec<claude_term::JournalEntry>) {
         if let Some(r) = self.claude_review.as_mut().filter(|r| r.repo == repo) {
             r.journal = entries;
@@ -451,9 +249,317 @@ impl App {
     }
 }
 
+/// « Revue », how much of it was looked at; beside Claude, its journal and ⇱.
+fn header(ui: &mut egui::Ui, r: &mut Review, files: bool) {
+    let (fg, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
+    let size = egui::vec2(ui.available_width(), 48.0);
+    ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_min_size(size);
+        ui.add_space(16.0);
+        let tab = |ui: &mut egui::Ui, text: &str, size: f32, on: bool| ui.add(egui::Label::new(RichText::new(text).font(icons::semibold(size)).color(if on { fg } else { weak })).selectable(false).sense(Sense::click()));
+        let on = files || r.tab == 0;
+        if tab(ui, t!("Revue", "Review"), 19.0, on).clicked() {
+            r.tab = 0;
+        }
+        if !files {
+            ui.add_space(8.0);
+            if tab(ui, t!("Journal", "Journal"), 13.0, !on).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("Ce que Claude a lu, cherché, écrit et lancé pour ta dernière demande", "What Claude read, searched, wrote and ran for your last request")).clicked() {
+                r.tab = 1;
+            }
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(16.0);
+            if !files {
+                let (kind, tip) = if r.wide { (icons::Layout::Restore, t!("Réduire la revue", "Narrow the review")) } else { (icons::Layout::Maximize, t!("Agrandir la revue", "Widen the review")) };
+                if icons::layout_button(ui, kind, tip).clicked() {
+                    r.wide = !r.wide;
+                }
+            }
+            let (n, done) = (r.items.len(), r.items.iter().filter(|i| !i.waits()).count());
+            if n > 0 {
+                ui.label(RichText::new(if done > 1 { tf!("{done} sur {n} relus", "{done} of {n} reviewed") } else { tf!("{done} sur {n} relu", "{done} of {n} reviewed") }).color(weak));
+            }
+        });
+    });
+}
+
+/// The changes: those waiting first, the open one with its reasons.
+fn changes_ui(ui: &mut egui::Ui, r: &mut Review, lines: &[DiffLine], files: bool, accent: Color32, acts: &mut Vec<Act>) {
+    let v = ui.visuals().clone();
+    let (fg, weak) = (v.text_color(), v.weak_text_color());
+    let (mut adds, mut dels) = (0, 0);
+    r.files.iter().for_each(|f| (adds, dels) = (adds + f.1, dels + f.2));
+    if !files {
+        // what it does, in one sentence, and its figures
+        part(ui, Color32::TRANSPARENT, |ui| {
+            match r.proposal.as_ref().map(|p| &p.1) {
+                Some(p) => {
+                    if !p.summary.is_empty() {
+                        ui.label(RichText::new(&p.summary).size(15.0).color(fg));
+                    }
+                    if !p.tests.is_empty() {
+                        ui.label(RichText::new(tf!("Tests : {}", "Tests: {}", p.tests)).color(weak));
+                    }
+                }
+                None => {
+                    ui.label(RichText::new(t!("Claude n'a pas encore décrit ces changements.", "Claude did not describe these changes yet.")).color(weak));
+                    if btn(ui, t!("Lui demander de les décrire", "Ask it to describe them"), None).clicked() {
+                        acts.push(Act::Send(t!("Décris tes changements avec florm-review.", "Describe your changes with florm-review.").into()));
+                    }
+                }
+            }
+            let n = r.files.len();
+            ui.label(RichText::new(tf!("{n} fichier(s), {adds} ligne(s) ajoutée(s), {dels} retirée(s)", "{n} file(s), {adds} line(s) added, {dels} removed")).color(weak));
+        });
+    }
+    if !r.remarks.is_empty() {
+        part(ui, icons::mix(v.panel_fill, accent, 0.09), |ui| {
+            ui.horizontal(|ui| {
+                let n = r.remarks.len();
+                ui.label(if n == 1 { t!("1 remarque sur les lignes", "1 remark on the lines").to_string() } else { tf!("{n} remarques sur les lignes", "{n} remarks on the lines") });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if btn(ui, t!("Envoyer à Claude", "Send to Claude"), Some(accent)).clicked() {
+                        let mut text = t!("Mes remarques sur tes changements :", "My remarks on your changes:").to_string();
+                        for m in &r.remarks {
+                            text.push_str(&format!("\n- {}:{} `{}` : {}", m.file, m.line, m.code.trim(), m.text));
+                        }
+                        acts.push(Act::Send(text));
+                        r.remarks.clear();
+                        r.sent = true;
+                    }
+                });
+            });
+        });
+    } else if r.sent {
+        part(ui, Color32::TRANSPARENT, |ui| ui.label(RichText::new(t!("Remarques envoyées à Claude : il corrige, la revue se met à jour.", "Remarks sent to Claude: it fixes, the review updates.")).color(ok())));
+    }
+    let items = std::mem::take(&mut r.items);
+    if r.open.is_none() {
+        r.open = items.iter().find(|i| i.waits()).map(|i| i.key());
+    }
+    for item in items.iter().filter(|i| i.waits()).chain(items.iter().filter(|i| !i.waits())) {
+        item_ui(ui, r, item, lines, files, accent, acts);
+    }
+    r.items = items;
+}
+
+fn item_ui(ui: &mut egui::Ui, r: &mut Review, item: &Item, lines: &[DiffLine], files: bool, accent: Color32, acts: &mut Vec<Act>) {
+    let v = ui.visuals().clone();
+    let (fg, weak) = (v.text_color(), v.weak_text_color());
+    let (key, waits, b) = (item.key(), item.waits(), &item.blocks[0]);
+    let open = r.open == Some(key);
+    let (mut at, line) = place(b, lines);
+    let n = item.blocks.len();
+    if n > 1 {
+        at = tf!("{}, {n} endroits", "{}, {n} places", b.file.rsplit('/').next().unwrap_or(&b.file));
+    }
+    let name = match &item.change {
+        Some(c) if !c.title.is_empty() => c.title.clone(),
+        _ => tf!("Changement dans {}", "Change in {}", b.file.rsplit('/').next().unwrap_or(&b.file)),
+    };
+    let fill = if open && waits { icons::mix(v.panel_fill, accent, 0.09) } else { Color32::TRANSPARENT };
+    let pad = if open { 14 } else { 11 };
+    let fr = egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(16, pad)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing = egui::vec2(8.0, 0.0);
+        let font = icons::semibold(if open { 15.0 } else { 13.0 });
+        let head = ui.horizontal_top(|ui| {
+            let (m, _) = ui.allocate_exact_size(egui::vec2(14.0, if open { 20.0 } else { 17.0 }), Sense::hover());
+            if waits {
+                icons::paint_mark(ui.painter(), m.center(), accent);
+            } else {
+                icons::paint_line(ui.painter(), m.center(), "check", 14.0, ok());
+            }
+            ui.add(egui::Label::new(RichText::new(&name).font(font).color(if waits || open { fg } else { weak })).selectable(false).wrap());
+        });
+        let body = |ui: &mut egui::Ui, space: f32, text: RichText| {
+            ui.add_space(space);
+            ui.horizontal_top(|ui| {
+                ui.add_space(22.0);
+                ui.add(egui::Label::new(text).wrap()).on_hover_text(&b.file);
+            });
+        };
+        let mut risk = String::new();
+        if let Some(c) = item.change.as_ref() {
+            risk = match c.risk.as_str() {
+                "high" => t!(", risque élevé", ", high risk").into(),
+                "medium" => t!(", risque moyen", ", medium risk").into(),
+                _ => String::new(),
+            };
+        }
+        if !open {
+            body(ui, 3.0, RichText::new(format!("{at}{risk}")).color(weak));
+            return head.response.rect;
+        }
+        if let Some(c) = &item.change {
+            if !c.why.is_empty() {
+                body(ui, 6.0, RichText::new(&c.why).line_height(Some(19.0)).color(fg));
+            }
+            if !c.check.is_empty() {
+                body(ui, 6.0, RichText::new(tf!("Vérifié : {}", "Checked: {}", c.check)).line_height(Some(19.0)).color(weak));
+            }
+        }
+        body(ui, 6.0, RichText::new(format!("{at}{risk}")).color(weak));
+        // the code is beside: its diff only on demand, for the lines taken away
+        let removed = lines[b.at..b.end].iter().any(|l| l.kind == DiffKind::Removed) || n > 1;
+        if files && removed {
+            ui.horizontal(|ui| {
+                ui.add_space(22.0);
+                let text = if r.diff_open { t!("Masquer le diff", "Hide the diff") } else { t!("Voir le diff", "Show the diff") };
+                if ui.link(RichText::new(text).color(weak).underline()).clicked() {
+                    r.diff_open = !r.diff_open;
+                }
+            });
+        }
+        if !files || (r.diff_open && removed) {
+            ui.add_space(8.0);
+            egui::Frame::NONE.fill(v.extreme_bg_color).corner_radius(4.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                for b in &item.blocks {
+                    diff_block(ui, r, lines, b, accent, weak, fg);
+                }
+            });
+        }
+        ui.add_space(12.0);
+        let what = item.change.as_ref().map(|c| c.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| tf!("le bloc vers la ligne {line}", "the block around line {line}"));
+        let note = format!("item:{key}");
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+            ui.add_space(22.0);
+            if waits && btn(ui, t!("Garder", "Keep"), Some(accent)).on_hover_text(t!("C'est relu : plus signalé, nulle part", "Reviewed: no longer marked, anywhere")).clicked() {
+                acts.push(Act::Keep(item.blocks.iter().map(|b| b.key).collect()));
+            }
+            if btn(ui, t!("Annuler", "Undo"), None).on_hover_text(t!("Remettre le code d'avant (demande d'abord)", "Put back the code before it (asks first)")).clicked() {
+                acts.push(if n == 1 { Act::Undo(b.at) } else { Act::UndoMany(Some(item.blocks.iter().map(|b| b.at).collect())) });
+            }
+            if btn(ui, t!("Commenter", "Comment"), None).on_hover_text(t!("Dire à Claude ce qui ne va pas, ou lui demander pourquoi", "Tell Claude what is wrong, or ask it why")).clicked() {
+                r.note_at = if r.note_at.as_ref() == Some(&note) { None } else { Some(note.clone()) };
+                r.draft.clear();
+            }
+        });
+        if r.note_at.as_ref() == Some(&note) {
+            ui.add_space(8.0);
+            let te = crate::input::add(ui, egui::TextEdit::singleline(&mut r.draft).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 7)).hint_text(t!("Entrée : envoyer à Claude", "Enter: send to Claude")));
+            if !te.has_focus() && !te.lost_focus() {
+                te.request_focus();
+            }
+            if te.lost_focus() {
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !r.draft.trim().is_empty() {
+                    acts.push(Act::Send(tf!("Sur {}:{line} ({what}) : {}", "About {}:{line} ({what}): {}", b.file, r.draft.trim())));
+                }
+                r.note_at = None;
+            }
+        }
+        head.response.rect
+    });
+    let rect = fr.response.rect;
+    ui.painter().hline(rect.x_range(), rect.top() + 0.5, v.widgets.noninteractive.bg_stroke);
+    // folded, the whole row opens it; open, its title folds it
+    let hit = if open { fr.inner } else { rect };
+    let hr = ui.interact(hit, egui::Id::unique(("review_item", key, files)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    if hr.hovered() && !open {
+        ui.painter().rect_filled(rect, 0.0, fg.gamma_multiply(0.04));
+    }
+    if hr.clicked() {
+        r.open = if open && !files { Some(0) } else { Some(key) };
+        r.diff_open = false;
+        if files {
+            acts.push(Act::Open(b.file.clone(), line));
+        }
+    }
+}
+
+/// The choices Claude made in the user's place (a click answers), and what it did not check.
+fn questions_ui(ui: &mut egui::Ui, r: &mut Review, acts: &mut Vec<Act>) {
+    let Some(p) = r.proposal.as_ref().map(|p| p.1.clone()) else { return };
+    let (fg, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
+    if !p.hypotheses.is_empty() {
+        part(ui, Color32::TRANSPARENT, |ui| {
+            title(ui, t!("Claude te demande", "Claude asks you"));
+            for (k, h) in p.hypotheses.iter().enumerate() {
+                ui.label(RichText::new(&h.q).line_height(Some(19.0)).color(fg));
+                if let Some(a) = r.answered.get(&k) {
+                    ui.label(RichText::new(tf!("✔ Envoyé à Claude : {a}", "✔ Sent to Claude: {a}")).color(ok()));
+                    continue;
+                }
+                ui.add_space(2.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                    let answers: Vec<String> = if h.answers.is_empty() { vec![t!("Oui", "Yes").into(), t!("Non", "No").into()] } else { h.answers.clone() };
+                    for label in answers {
+                        if btn(ui, &label, None).clicked() {
+                            r.answered.insert(k, label.clone());
+                            acts.push(Act::Send(tf!("« {} » : {label}.", "“{}”: {label}.", h.q)));
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+            }
+        });
+    }
+    if !p.unverified.is_empty() {
+        part(ui, Color32::TRANSPARENT, |ui| {
+            title(ui, t!("Pas vérifié par Claude", "Not checked by Claude"));
+            for u in &p.unverified {
+                ui.label(RichText::new(u).line_height(Some(19.0)).color(weak));
+            }
+        });
+    }
+}
+
+/// The commit: the files kept (all at first), the message.
+fn commit_ui(ui: &mut egui::Ui, r: &mut Review, accent: Color32, acts: &mut Vec<Act>) {
+    part(ui, Color32::TRANSPARENT, |ui| {
+        title(ui, "Commit");
+        let files = r.files.clone();
+        for (path, a, d, _) in &files {
+            let mut on = !r.excluded.contains(path);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(format!("−{d}")).color(err()));
+                    ui.label(RichText::new(format!("+{a}")).color(ok()));
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        if ui.checkbox(&mut on, "").changed() {
+                            if on {
+                                r.excluded.remove(path);
+                            } else {
+                                r.excluded.insert(path.clone());
+                            }
+                        }
+                        ui.add(egui::Label::new(path.rsplit('/').next().unwrap_or(path)).truncate()).on_hover_text(path);
+                    });
+                });
+            });
+        }
+        crate::input::add(ui, egui::TextEdit::multiline(&mut r.msg).desired_rows(2).desired_width(f32::INFINITY).hint_text(t!("Message de commit", "Commit message")));
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+            let kept: Vec<String> = files.iter().map(|f| f.0.clone()).filter(|p| !r.excluded.contains(p)).collect();
+            let ready = !r.msg.trim().is_empty() && !kept.is_empty();
+            ui.add_enabled_ui(ready, |ui| {
+                if btn(ui, "Commit", ready.then_some(accent)).clicked() {
+                    let only = (kept.len() < files.len()).then_some(kept);
+                    acts.push(Act::Commit(r.msg.trim().to_string(), only));
+                    r.msg.clear();
+                }
+            });
+            let label = if r.suggesting { t!("Claude écrit…", "Claude writes…") } else { t!("Proposer", "Suggest") };
+            ui.add_enabled_ui(!r.suggesting, |ui| {
+                if btn(ui, label, None).on_hover_text(t!("Claude propose un message d'après ces changements", "Claude suggests a message from these changes")).clicked() {
+                    acts.push(Act::Suggest);
+                }
+            });
+            if btn(ui, t!("Tout annuler", "Undo all"), None).on_hover_text(t!("Annuler tous ces changements (après confirmation)", "Undo all these changes (after a confirmation)")).clicked() {
+                acts.push(Act::UndoMany(None));
+            }
+        });
+    });
+}
+
 /// The lines of block `b`, each a click away from a remark (shown under it, or its field).
 #[allow(clippy::too_many_arguments)]
-fn diff_block(ui: &mut egui::Ui, r: &mut Review, lines: &[DiffLine], b: &Block, uid: u64, accent: Color32, weak: Color32, fg: Color32) {
+fn diff_block(ui: &mut egui::Ui, r: &mut Review, lines: &[DiffLine], b: &Block, accent: Color32, weak: Color32, fg: Color32) {
     let font = egui::FontId::monospace(12.0);
     let row_h = 19.0;
     let light = !ui.visuals().dark_mode;
@@ -468,7 +574,7 @@ fn diff_block(ui: &mut egui::Ui, r: &mut Review, lines: &[DiffLine], b: &Block, 
         let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), Sense::click());
         let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         if let Some(bg) = bg {
-            p.rect_filled(rect, 0.0, bg);
+            p.rect_filled(egui::Rect::from_min_max(rect.min.round(), rect.max.round()), 0.0, bg);
         }
         if resp.hovered() {
             p.rect_filled(rect, 0.0, accent.gamma_multiply(0.08));
@@ -502,7 +608,7 @@ fn diff_block(ui: &mut egui::Ui, r: &mut Review, lines: &[DiffLine], b: &Block, 
             let (mut save, mut cancel) = (false, false);
             egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 8, top: 4, bottom: 6 }).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let te = crate::input::add(ui, egui::TextEdit::singleline(&mut r.draft).id(egui::Id::unique(("review_note", uid))).desired_width((ui.available_width() - 150.0).max(80.0)).hint_text(t!("Ta remarque sur cette ligne…", "Your remark on this line…")));
+                    let te = crate::input::add(ui, egui::TextEdit::singleline(&mut r.draft).id(egui::Id::unique("review_note")).desired_width((ui.available_width() - 150.0).max(80.0)).hint_text(t!("Ta remarque sur cette ligne…", "Your remark on this line…")));
                     if !te.has_focus() && !te.lost_focus() {
                         te.request_focus();
                     }
@@ -533,9 +639,8 @@ fn diff_block(ui: &mut egui::Ui, r: &mut Review, lines: &[DiffLine], b: &Block, 
 }
 
 /// What Claude did for the last request, one row a tool, the oldest first.
-#[allow(clippy::too_many_arguments)]
-fn journal_ui(ui: &mut egui::Ui, r: &Review, repo: &Path, weak: Color32, fg: Color32, red: Color32, yellow: Color32, green: Color32, accent: Color32) {
-    ui.label(RichText::new(t!("Ce que Claude a lu, cherché, écrit et lancé pour ta dernière demande, lu par Florm dans son fichier de messages.", "What Claude read, searched, wrote and ran for your last request, read by Florm in its file of messages.")).size(12.5).color(weak));
+fn journal_ui(ui: &mut egui::Ui, r: &Review, weak: Color32, fg: Color32) {
+    let (repo, red, yellow, green, blue) = (&r.repo, err(), warn(), ok(), crate::highlight::blue());
     if r.journal.is_empty() {
         ui.label(RichText::new(if r.journal_loading { t!("Lecture…", "Reading…") } else { t!("Rien pour l'instant.", "Nothing yet.") }).color(weak));
         return;
@@ -544,8 +649,8 @@ fn journal_ui(ui: &mut egui::Ui, r: &Review, repo: &Path, weak: Color32, fg: Col
     ui.spacing_mut().item_spacing.y = 2.0;
     for e in &r.journal {
         let (label, color) = if e.blocked { (t!("Bloqué", "Blocked"), red) } else { match e.kind {
-            JournalKind::Read => (t!("Lu", "Read"), accent),
-            JournalKind::Search => (t!("Cherché", "Searched"), accent),
+            JournalKind::Read => (t!("Lu", "Read"), blue),
+            JournalKind::Search => (t!("Cherché", "Searched"), blue),
             JournalKind::Write => (t!("Écrit", "Wrote"), green),
             JournalKind::Run => (t!("Lancé", "Ran"), yellow),
             JournalKind::Agent => (t!("Agent", "Agent"), yellow),

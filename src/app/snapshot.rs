@@ -231,6 +231,25 @@ fn snapshot() {
         app.claude.cards.push(super::claude_ui::Card::new(cmd, root.display().to_string()));
         frame(&mut app, 5);
     }
+    // the search column (`FLORM_SNAPSHOT_SEARCH=leave_tab`), its second result shown
+    if let Ok(t) = std::env::var("FLORM_SNAPSHOT_SEARCH") {
+        app.search.q.pattern = t;
+        app.open_search();
+        app.start_search();
+        for _ in 0..50 {
+            frame(&mut app, 2);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        app.step_result(true);
+        app.step_result(true);
+        frame(&mut app, 5);
+    }
+    // pull requests (`FLORM_SNAPSHOT_PULLS=…/list.json`, from `gh pr list --json`)
+    if let Ok(p) = std::env::var("FLORM_SNAPSHOT_PULLS") {
+        frame(&mut app, 30);
+        app.pr.fake(&std::fs::read_to_string(p).unwrap());
+        frame(&mut app, 5);
+    }
     // a commit of the Git view selected (`FLORM_SNAPSHOT_COMMIT=0`: the last one)
     if let Some(i) = std::env::var("FLORM_SNAPSHOT_COMMIT").ok().and_then(|v| v.parse().ok()) {
         frame(&mut app, 30);

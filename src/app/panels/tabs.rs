@@ -3,13 +3,21 @@
 use super::*;
 
 impl App {
-    /// Tab strip drawn above the editor area only (not above the sidebar).
-    /// Tab strip: every tab (`pane == None`, with the history / split / settings tabs) or those of one panel.
-    /// Returns the rectangle of the tab shown, where the editor's card leaves its top border open.
-    pub(in crate::app) fn tabs_strip(&mut self, ui: &mut egui::Ui, pane: Option<u8>) -> Option<egui::Rect> {
-        // on the bars' color: the tab shown, on the editor's white, stands out of it
+    /// The strip of tabs above an editor: those of one panel, or every tab (`pane == None`).
+    pub(in crate::app) fn tabs_strip(&mut self, ui: &mut egui::Ui, pane: Option<u8>) {
+        let fill = self.hl.surfaces().bar;
+        egui::Panel::top(egui::Id::unique("tabs").with(pane)).exact_size(TAB_STRIP_H).show_separator_line(false).frame(egui::Frame::NONE.fill(fill)).show(ui, |ui| {
+            let bar = ui.max_rect();
+            ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, self.hl.edge()));
+            self.tabs_in(ui, pane, false);
+        });
+    }
+
+    /// The tabs in the room of `ui`; `drag`: its empty part moves the window.
+    pub(in crate::app) fn tabs_in(&mut self, ui: &mut egui::Ui, pane: Option<u8>, drag: bool) {
         let mut tc = self.hl.tab_colors();
         tc.bar = self.hl.surfaces().bar;
+        tc.border = self.hl.edge();
         let (mut activate, mut close) = (None, None);
         let (mut drag_start, mut menu_act) = (None, None);
         // a new text tab (a double click on the empty part of the strip)
@@ -20,28 +28,17 @@ impl App {
             counts[(d.pane as usize).min(1)] += 1;
         }
         let mut scrolled = None;
-        let mut claude_act = None;
         let mut merge = false;
-        let mut shown_rect = None;
         let mut strip = (egui::Rect::NOTHING, Vec::new());
         let panel_id = egui::Id::unique("tabs").with(pane);
-        // on the window's background, above the editor's card (its border runs under the tabs)
-        egui::Panel::top(panel_id).exact_size(TAB_STRIP_H).show_separator_line(false).frame(egui::Frame::NONE.fill(tc.bar)).show(ui, |ui| {
+        let review = self.review_files();
+        {
             let bar = ui.max_rect();
             strip.0 = bar;
-            // as in Zed: a line under the strip but not under the active tab, which opens onto
-            // the path and the text (the other tabs draw it again over their fill)
-            ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, tc.border));
             // its empty part, under everything put on the strip after it (⇲, ‹ ›, the tabs: it took
             // their clicks when made after them)
-            let empty = ui.interact(bar, panel_id.with("empty"), egui::Sense::click());
+            let empty = ui.interact(bar, panel_id.with("empty"), if drag { egui::Sense::hover() } else { egui::Sense::click() });
             let mut scroll = bar;
-            // a file Claude changed: said at the right, ‹ › to the others, ↺ to undo
-            if pane.is_none_or(|p| p == 0) {
-                if let Some(a) = self.claude_file_bar(ui, &mut scroll, &tc) {
-                    claude_act = Some(a);
-                }
-            }
             // the second panel: ⇲ at the right merges the panels again (else only in the menu of a tab)
             if pane == Some(1) {
                 let r = egui::Rect::from_min_max(egui::pos2(scroll.max.x - 32.0, bar.min.y), egui::pos2(scroll.max.x, bar.max.y));
@@ -101,9 +98,9 @@ impl App {
             }
             let out = area
                 .show(ui, |ui| {
+                    // as high as the bar
+                    ui.spacing_mut().interact_size.y = bar.height();
                     ui.horizontal(|ui| {
-                        // a small gap between the tabs; the first one starts after the card's rounded corner
-                        // side by side, as in Zed
                         ui.spacing_mut().item_spacing.x = 0.0;
                         for (i, d) in self.docs.iter().enumerate() {
                             if pane.is_some_and(|p| p != d.pane) || self.is_icon_view(d.view) {
@@ -122,15 +119,12 @@ impl App {
                             let errors = d.diagnostics.iter().filter(|g| g.severity == Severity::Error).count();
                             // two open files of the same name: their folder after the title
                             let hint = d.path.as_deref().filter(|p| same_name(&self.docs, p)).and_then(|p| p.parent()?.file_name()).map(|f| format!("…/{}", f.to_string_lossy()));
-                            let (body, closed) = tab_widget(ui, &title, icon, d.is_dirty(), active, tint, flash, hint.as_deref(), errors, &tc);
+                            let (body, closed) = tab_widget(ui, &title, icon, d.is_dirty(), active, tint, flash, hint.as_deref(), errors, d.path.as_ref().is_some_and(|p| review.contains(p)), &tc);
                             if tint.is_some() && !error {
                                 let tip = if self.claude_tab_tint(d.uid) == Some(ok()) { t!("Claude a fini", "Claude is done") } else { t!("Claude travaille…", "Claude is working…") };
                                 let _ = body.clone().on_hover_text(tip);
                             }
                             strip.1.push((body.rect, i));
-                            if active {
-                                shown_rect = Some(body.rect);
-                            }
                             if body.drag_started() {
                                 drag_start = Some(i);
                             }
@@ -165,7 +159,7 @@ impl App {
                 ui.ctx().request_repaint();
             }
             });
-        });
+        }
         self.panes.drop_zones.strips.push((pane.unwrap_or(0), strip.0, strip.1));
         if scrolled.is_some() {
             self.panes.tab_scrolled = scrolled;
@@ -178,9 +172,6 @@ impl App {
         }
         if let Some(i) = close {
             self.close_tab(i, false);
-        }
-        if let Some(a) = claude_act {
-            self.claude_file_act(a);
         }
         if new_text {
             self.pending.push(Cmd::NewFile);
@@ -232,7 +223,6 @@ impl App {
             }
             None => {}
         }
-        shown_rect
     }
 }
 

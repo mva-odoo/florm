@@ -107,9 +107,8 @@ impl App {
             document::View::Text => {
                 let tests = self.test_marks(i);
                 let (debug, exec_line) = self.debug_marks(i);
+                let review = self.review_marks(i);
                 let matches: &[(usize, usize)] = if focused && self.find.open { &self.find.matches } else { &[] };
-                // a file Claude changed: its changes in green and red in the text, as in a diff
-                let by_claude = self.docs.get(i).and_then(|d| d.path.as_deref()).is_some_and(|p| self.claude_changed_files().iter().any(|c| c == p));
                 // Python: the ruler at the line length of the project's linter, when it sets one
                 // (the linter warns past it; a ruler elsewhere would say otherwise)
                 let project_ruler: Option<[usize; 1]> = self.docs.get(i).and_then(|d| d.path.as_deref()).filter(|p| lint::lang_of(p) == Some("python")).and_then(|p| {
@@ -125,7 +124,8 @@ impl App {
                     line_height: s.line_height,
                     minimap: s.show_minimap,
                     wrap: lang.word_wrap,
-                    inline_diff: s.inline_diff || by_claude,
+                    inline_diff: s.inline_diff,
+                    review: &review,
                     sticky: s.sticky_scroll,
                     rulers: project_ruler.as_ref().map_or(&lang.rulers[..], |r| &r[..]),
                     notes: doc.path.as_ref().and_then(|p| self.pr.notes.get(p)).map_or(&[], |v| &v[..]),
@@ -182,20 +182,13 @@ impl App {
                 let mut act = None;
                 // as the tree of the files: on the panels' surface, a line at its edge
                 let fill = self.hl.surfaces().surface;
+                let edge = self.hl.edge();
                 // Ctrl+B hides it, as the tree
                 if self.show_sidebar {
-                egui::Panel::left(egui::Id::unique("claude_list").with(uid))
-                    .resizable(true)
-                    .default_size(260.0)
-                    .size_range(180.0..=480.0)
-                    .show_separator_line(false)
-                    .frame(egui::Frame::NONE.fill(fill))
-                    .show(ui, |ui| {
-                        act = self.claude_list_ui(ui, uid);
-                    });
+                    side_column(ui, 180.0..=700.0, fill, edge, |ui| act = self.claude_list_ui(ui, uid));
                 }
                 // the files changed in its repository, at the right (none changed, or not in a Git repository: no panel)
-                let changes = self.claude_repo_status(uid).is_some_and(|(_, st)| !st.entries.is_empty());
+                let changes = self.review().is_some();
                 // with the commands Claude hands over (nothing runs before a click)
                 let cards = !self.claude.cards.is_empty();
                 if changes || cards {
@@ -203,24 +196,15 @@ impl App {
                     let full = ui.available_width();
                     let wide = self.claude_review.as_ref().is_some_and(|r| r.wide);
                     let panel = egui::Panel::right(egui::Id::unique("claude_changes").with(uid).with(wide));
-                    let panel = if wide { panel.exact_size(full * 0.62) } else { panel.resizable(true).default_size((full * 0.32).max(420.0)) };
+                    let panel = if wide { panel.exact_size(full * 0.62) } else { panel.resizable(true).default_size((full * 0.3).max(400.0)) };
                     panel
                         .size_range(220.0..=1000.0)
                         .show_separator_line(false)
                         .frame(egui::Frame::NONE.fill(fill))
                         .show(ui, |ui| {
-                            let frame = egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 2 });
-                            if cards && changes {
-                                egui::Panel::bottom(egui::Id::unique("claude_cards").with(uid))
-                                    .frame(frame)
-                                    .resizable(false)
-                                    .show(ui, |ui| self.claude_cards_ui(ui));
-                            } else if cards {
-                                frame.show(ui, |ui| self.claude_cards_ui(ui));
-                            }
-                            if let Some(a) = changes.then(|| self.claude_changes_ui(ui, uid)).flatten() {
-                                act = Some(a);
-                            }
+                            let r = ui.max_rect();
+                            ui.painter().vline(r.left() + 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
+                            act = act.take().or(self.claude_review_ui(ui, false));
                         });
                 }
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.claude_show(ui, uid));
@@ -235,11 +219,7 @@ impl App {
                 None
             }
             document::View::Git => {
-                crate::view_bar::header(egui::Id::unique("git_bar").with(self.docs[i].uid), ui).show(ui, |ui| {
-                    crate::view_bar::style(ui);
-                    self.git_bar(ui);
-                });
-                crate::app::work_panel(ui).show(ui, |ui| self.history_ui(ui));
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(self.hl.colors.bg)).show(ui, |ui| self.history_ui(ui));
                 None
             }
             document::View::Settings => {
@@ -261,15 +241,6 @@ impl App {
                     ("guide", include_str!("../../assets/guide.md"))
                 };
                 self.guide_view(ui, key, text);
-                None
-            }
-            document::View::Search => {
-                // on the editor's background, as in Zed
-                let bg = ui.visuals().extreme_bg_color;
-                let m = egui::Margin { left: 12, right: 12, top: 10, bottom: 4 };
-                egui::CentralPanel::default()
-                    .frame(egui::Frame::NONE.fill(bg).inner_margin(m))
-                    .show(ui, |ui| self.search_ui(ui));
                 None
             }
             document::View::Terminal(id) => {
@@ -298,9 +269,12 @@ impl App {
         self.activate_tab(self.docs.len() - 1);
     }
 
-    /// The "find in files" panel in an editor tab (instead of the bottom panel).
-    pub(super) fn open_search_tab(&mut self) {
-        self.open_view_tab(document::View::Search, t!("Recherche", "Search").into());
+    /// The search in the files, in the place of the tree: what is chosen shows in the editor beside it.
+    pub(super) fn open_search(&mut self) {
+        self.show_files();
+        self.zen = false;
+        self.show_sidebar = true;
+        self.search_side = true;
         self.search.focus = true;
     }
 
@@ -597,7 +571,7 @@ impl App {
         }
     }
 
-    /// "dossier › fichier › Classe › méthode" above the editor; a click goes to the symbol.
+    /// "dossier / fichier / méthode" of the file shown, in the status bar; a click goes to the symbol.
     pub(super) fn breadcrumbs_ui(&mut self, ui: &mut egui::Ui, i: usize, pane: u8) {
         if !self.settings.breadcrumbs {
             return;
@@ -645,21 +619,16 @@ impl App {
         let (mut goto, mut list, mut preview, mut open, mut reveal) = (None, false, false, None, None);
         let mut copy = None;
         let has_path = d.path.is_some();
-        let bg = self.hl.colors.bg;
-        let text = ui.visuals().text_color();
-        // the folders a step below the file's name
-        let folder = icons::mix(text, bg, 0.35);
-        // as in Zed: the path in the font of the code (`src/app/panes.rs › App › f`), on the
-        // editor's background (one with the tab shown), no line between it and the text
-        let mono = egui::FontId::monospace((self.settings.font_size - 2.0).max(9.0));
+        let text = ui.visuals().weak_text_color();
+        let font = egui::FontId::proportional(13.0);
         egui::Panel::top(egui::Id::unique("crumbs").with(pane))
-            .exact_size(TAB_STRIP_H)
+            .exact_size(30.0)
             .show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(bg).inner_margin(egui::Margin { left: 16, right: 10, top: 0, bottom: 0 }))
+            .frame(egui::Frame::NONE.fill(self.hl.colors.bg).inner_margin(egui::Margin { left: 14, right: 10, top: 0, bottom: 0 }))
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.spacing_mut().button_padding = egui::vec2(3.0, 1.0);
+                    ui.spacing_mut().button_padding = egui::vec2(2.0, 1.0);
                     // as in Zed: plain text, no frame around each folder; a soft background
                     // under the pointer (and while its menu is open)
                     {
@@ -677,18 +646,14 @@ impl App {
                             v.bg_fill = soft;
                         }
                     }
-                    let weak = ui.visuals().weak_text_color();
-                    let sep = |ui: &mut egui::Ui| {
-                        ui.label(RichText::new(" › ").font(mono.clone()).color(weak));
-                    };
                     let slash = |ui: &mut egui::Ui| {
-                        ui.label(RichText::new("/").font(mono.clone()).color(weak));
+                        ui.label(RichText::new(" / ").font(font.clone()).color(text));
                     };
                     for (dname, dir) in &dirs {
                         match dir {
                             // a folder: its files and folders in a menu
                             Some(dir) => {
-                                let r = ui.menu_button(RichText::new(dname).font(mono.clone()).color(folder), |ui| {
+                                let r = ui.menu_button(RichText::new(dname).font(font.clone()).color(text), |ui| {
                                     ui.set_max_height(420.0);
                                     if ui.button(t!("Afficher dans l'arborescence", "Show in the tree")).clicked() {
                                         reveal = Some(dir.clone());
@@ -733,71 +698,59 @@ impl App {
                                 r.response.on_hover_text(dir.display().to_string());
                             }
                             None => {
-                                ui.label(RichText::new(dname).font(mono.clone()).color(folder));
+                                ui.label(RichText::new(dname).font(font.clone()).color(text));
                             }
                         }
                         slash(ui);
                     }
-                    // as far from its `/` as the folders (they have the padding of a button)
-                    if !dirs.is_empty() {
-                        ui.add_space(3.0);
-                    }
-                    let r = ui.add(egui::Label::new(RichText::new(&file).font(mono.clone()).color(text)).sense(Sense::click())).on_hover_text(t!("Symboles du fichier (Ctrl+R)", "Symbols of the file (Ctrl+R)"));
+                    let r = ui.add(egui::Label::new(RichText::new(&file).font(font.clone()).color(text)).sense(Sense::click())).on_hover_text(t!("Symboles du fichier (Ctrl+R)", "Symbols of the file (Ctrl+R)"));
                     if r.clicked() {
                         list = true;
                     }
                     for (name, _, l) in &chain {
-                        sep(ui);
-                        let text = RichText::new(name).font(mono.clone()).color(text);
+                        slash(ui);
+                        let text = RichText::new(name).font(font.clone()).color(text);
                         if ui.add(egui::Label::new(text).sense(Sense::click())).on_hover_text(tf!("Aller à la ligne {}", "Go to line {}", l + 1)).clicked() {
                             goto = Some(*l);
                         }
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // copy the path of the file; the other references in its menu (right click)
-                        if has_path {
-                            let (rect, r) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), Sense::click());
-                            let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!(
-                                "Copier le chemin du fichier (clic droit : file:ligne, lien GitHub)",
-                                "Copy the path of the file (right click: file:line, GitHub link)"
-                            ));
-                            let color = if r.hovered() { text } else { ui.visuals().weak_text_color() };
-                            if r.hovered() {
-                                ui.painter().rect_filled(rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
-                            }
-                            // two overlapping sheets, in thin lines
-                            let st = egui::Stroke::new(1.2_f32, color);
-                            let c = rect.center();
-                            let back = egui::Rect::from_min_size(c + egui::vec2(-5.0, -6.0), egui::vec2(8.0, 9.0));
-                            let front = back.translate(egui::vec2(3.0, 3.0));
-                            ui.painter().rect_stroke(back, 1.5, st, egui::StrokeKind::Inside);
-                            ui.painter().rect_filled(front, 1.5, bg);
-                            ui.painter().rect_stroke(front, 1.5, st, egui::StrokeKind::Inside);
-                            if r.clicked() {
-                                copy = Some(Cmd::CopyFilePath);
-                            }
-                            r.context_menu(|ui| {
-                                for (label, cmd) in [
-                                    (t!("Copier le chemin du fichier", "Copy the path of the file"), Cmd::CopyFilePath),
-                                    (t!("Copier la référence fichier:ligne", "Copy the file:line reference"), Cmd::CopyFileRef),
-                                    (t!("Copier le lien GitHub de la ligne", "Copy the GitHub link of the line"), Cmd::CopyGithubLink),
-                                ] {
-                                    if ui.button(label).clicked() {
-                                        copy = Some(cmd);
-                                        ui.close();
-                                    }
+                    // copy the path of the file; the other references in its menu (right click)
+                    if has_path {
+                        ui.add_space(4.0);
+                        let (rect, r) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), Sense::click());
+                        let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!(
+                            "Copier le chemin du fichier (clic droit : file:ligne, lien GitHub)",
+                            "Copy the path of the file (right click: file:line, GitHub link)"
+                        ));
+                        if r.hovered() {
+                            ui.painter().rect_filled(rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
+                        }
+                        icons::paint_line(ui.painter(), rect.center(), "copy", 14.0, text);
+                        if r.clicked() {
+                            copy = Some(Cmd::CopyFilePath);
+                        }
+                        r.context_menu(|ui| {
+                            for (label, cmd) in [
+                                (t!("Copier le chemin du fichier", "Copy the path of the file"), Cmd::CopyFilePath),
+                                (t!("Copier la référence fichier:ligne", "Copy the file:line reference"), Cmd::CopyFileRef),
+                                (t!("Copier le lien GitHub de la ligne", "Copy the GitHub link of the line"), Cmd::CopyGithubLink),
+                            ] {
+                                if ui.button(label).clicked() {
+                                    copy = Some(cmd);
+                                    ui.close();
                                 }
-                            });
-                        }
-                        if let Some(dir) = &untrusted {
-                            (trust, later) = Self::trust_inline(ui, dir);
-                        }
-                        if is_md {
-                            if ui.small_button(t!("Aperçu", "Preview")).on_hover_text(t!("Aperçu Markdown à côté (Ctrl+K V)", "Markdown preview to the side (Ctrl+K V)")).clicked() {
-                                preview = true;
                             }
+                        });
+                    }
+                    if is_md {
+                        ui.add_space(4.0);
+                        if ui.small_button(t!("Aperçu", "Preview")).on_hover_text(t!("Aperçu Markdown à côté (Ctrl+K V)", "Markdown preview to the side (Ctrl+K V)")).clicked() {
+                            preview = true;
                         }
-                    });
+                    }
+                    if let Some(dir) = &untrusted {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| (trust, later) = Self::trust_inline(ui, dir));
+                    }
                 });
             });
         if let Some(dir) = untrusted {
@@ -857,7 +810,8 @@ impl App {
             painter.rect_stroke(r.shrink(4.0), 8.0, egui::Stroke::new(2.0_f32, accent), egui::StrokeKind::Middle);
             painter.text(r.center(), Align2::CENTER_CENTER, text, egui::FontId::proportional(16.0), accent);
         };
-        if let Some((pane, _, tabs)) = zones.strips.iter().find(|(_, r, _)| r.contains(p)) {
+        if let Some((pane, bar, tabs)) = zones.strips.iter().find(|(_, r, _)| r.contains(p)) {
+            let r_h = bar.height();
             let k = tabs.iter().filter(|(r, _)| r.center().x < p.x).count();
             let before = tabs.get(k).map(|(_, g)| *g);
             let x = match tabs.get(k) {
@@ -865,7 +819,7 @@ impl App {
                 None => tabs.last().map_or(p.x, |(r, _)| r.right() + 1.0),
             };
             let top = tabs.first().map_or(p.y - 10.0, |(r, _)| r.top() + 6.0);
-            painter.rect_filled(egui::Rect::from_min_max(egui::pos2(x - 1.5, top), egui::pos2(x + 1.5, top + TAB_STRIP_H - 8.0)), 1.5, accent);
+            painter.rect_filled(egui::Rect::from_min_max(egui::pos2(x - 1.5, top), egui::pos2(x + 1.5, top + r_h - 8.0)), 1.5, accent);
             // insertion index in the whole list: before a tab, or after the last one of the panel
             let to = before.unwrap_or_else(|| tabs.last().map_or(self.docs.len(), |(_, g)| g + 1));
             target = Some(TabDrop::Strip(*pane, to));

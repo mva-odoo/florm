@@ -290,6 +290,8 @@ pub fn definitions(editor: &str, ui: &str) -> FontDefinitions {
     if let Some(d) = load(ui_names) {
         defs.font_data.insert("user_ui".into(), d);
         defs.families.entry(FontFamily::Proportional).or_default().insert(0, "user_ui".into());
+        // no semibold of the chosen font: its titles as its text, not in another font
+        defs.families.entry(crate::icons::semibold(13.0).family).or_default().insert(0, "user_ui".into());
     }
     if let Some(d) = nerd_font_file().and_then(|p| loaded(&p, 0)) {
         defs.font_data.insert("nerd_symbols".into(), d);

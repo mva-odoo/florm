@@ -301,9 +301,9 @@ impl Default for Settings {
             text_softness: 0.0,
             editor_font: String::new(),
             ui_font: String::new(),
-            show_minimap: true,
+            show_minimap: false,
             spell_check: true,
-            rainbow_brackets: true,
+            rainbow_brackets: false,
             show_whitespace: false,
             word_wrap: false,
             sticky_scroll: true,
@@ -427,8 +427,7 @@ font_size = 15.0
 line_height = "comfortable"
 tab_size = 4
 translate_tabs_to_spaces = true
-# Thèmes intégrés : Florm, Florm Light, Florm Minimal (Light), et « Florm » + Monokai, One Dark, Dracula, GitHub Light,
-# Catppuccin Mocha et Latte, Tokyo Night, Gruvbox Dark et Light, Nord, Solarized Dark et Light, GitHub Dark, One Light, Rosé Pine, Ayu Dark, Night Owl, Everforest Dark, Kanagawa.
+# Thèmes intégrés : Florm, Florm Encre (clair), Florm Papier (clair, fond jauni), Florm Sous-bois, Florm Nuit (l'ancien Florm).
 # Tout fichier .tmTheme déposé dans le dossier "themes" de la config est aussi chargé.
 theme = "Florm"
 # couleur d'accentuation de l'interface, ex. #4F8CFF ; vide = celle du thème
@@ -439,12 +438,12 @@ text_softness = 0.0
 # polices installées sur le système ; vide = IBM Plex (Mono pour le code, Sans pour l'interface), intégrée à Florm
 editor_font = ""
 ui_font = ""
-show_minimap = true
+show_minimap = false
 # orthographe (français et anglais) du Markdown, des commentaires et des messages de commit ;
 # les dictionnaires sont téléchargés la première fois
 spell_check = true
 # crochets colorés selon leur niveau d'imbrication
-rainbow_brackets = true
+rainbow_brackets = false
 # espaces et tabulations visibles dans l'éditeur (· et →)
 show_whitespace = false
 # retour à la ligne automatique des lignes trop longues pour l'éditeur (Alt+Z)

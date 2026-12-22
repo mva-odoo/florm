@@ -1,5 +1,5 @@
-//! What the views (Recherche, Git, GitHub, Claude, Terminal) share, so that
-//! they behave the same: their title, the buttons at the right of their header always in the
+//! What the views (Git, GitHub, Claude, Terminal) share, so that
+//! they behave the same: their bar in the title bar, the buttons at the right of their header always in the
 //! same order (⟳ read again, ⇱ / ⇲ editor tab or bottom panel for those that can be in both,
 //! ⋯ the other actions and options), and the notice in the bottom panel when the view is in an
 //! editor tab.
@@ -17,15 +17,6 @@ pub enum BarAct {
 /// The size of the text of the interface in the bars of the views (12: what is secondary, 14: the
 /// rows of the lists at the left).
 pub const UI_TEXT: f32 = 13.0;
-
-/// The bar under the title bar, the same in every view (the tabs of the files, Claude, Git, the
-/// pull requests, the search): as high as the tab strip, on the panels' surface, a line under it.
-pub fn header(id: impl std::hash::Hash + std::fmt::Debug, ui: &egui::Ui) -> egui::Panel {
-    egui::Panel::top(egui::Id::unique(id))
-        .exact_size(crate::app::TAB_STRIP_H)
-        .resizable(false)
-        .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 12, right: 10, top: 4, bottom: 4 }))
-}
 
 /// The height of what a bar holds (buttons, menus, its field): all the same, centered in it.
 pub const ITEM_H: f32 = 24.0;
@@ -50,11 +41,6 @@ pub fn style(ui: &mut egui::Ui) {
     for v in [&mut w.hovered, &mut w.active, &mut w.open] {
         v.weak_bg_fill = soft;
     }
-}
-
-/// The title of a view, at the left of its bar.
-pub fn title(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).size(UI_TEXT).color(ui.visuals().strong_text_color()));
 }
 
 /// « › » between two parts of a bar.

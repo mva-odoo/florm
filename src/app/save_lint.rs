@@ -200,6 +200,7 @@ impl App {
     }
 
     fn after_save(&mut self, idx: usize, path: &Path) {
+        self.review_saved(path);
         self.ext_event("save", idx);
         // its symbols read off the UI thread (the text is shared, not copied)
         if let (Some(_), Some(d)) = (self.index.symbols.as_ref(), self.docs.get(idx)) {

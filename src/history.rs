@@ -187,11 +187,11 @@ pub fn compare(repo: &Path, a: &str, b: &str) -> Result<Details, String> {
 }
 
 const LANE_COLORS: [Color32; 8] = [
-    Color32::from_rgb(0x61, 0xaf, 0xef),
-    Color32::from_rgb(0x98, 0xc3, 0x79),
-    Color32::from_rgb(0xe5, 0xc0, 0x7b),
-    Color32::from_rgb(0xc6, 0x78, 0xdd),
-    Color32::from_rgb(0xe0, 0x6c, 0x75),
+    Color32::from_rgb(0x8a, 0x87, 0x7d),
+    Color32::from_rgb(0x7f, 0xa8, 0xc4),
+    Color32::from_rgb(0x8f, 0xb0, 0x7a),
+    Color32::from_rgb(0xb0, 0x9d, 0xd2),
+    Color32::from_rgb(0xd0, 0x80, 0x74),
     Color32::from_rgb(0x56, 0xb6, 0xc2),
     Color32::from_rgb(0xd1, 0x9a, 0x66),
     Color32::from_rgb(0xab, 0xb2, 0xbf),
@@ -227,32 +227,6 @@ pub fn paint_row(ui: &Ui, rect: Rect, row: &Row, with_lines: bool) {
     p.circle(Pos2::new(x(row.col), mid), 4.0, lane_color(row.col), Stroke::new(1.5_f32, ui.visuals().panel_fill));
 }
 
-/// Small rounded badges for branch / tag names; returns the x after them.
-pub fn paint_refs(ui: &Ui, mut x: f32, y: f32, refs: &[String], font: &FontId) -> f32 {
-    let p = ui.painter();
-    for r in refs {
-        let (text, color) = if let Some(b) = r.strip_prefix("HEAD -> ") {
-            (b.to_string(), Color32::from_rgb(0x2f, 0x80, 0x4a))
-        } else if let Some(t) = r.strip_prefix("tag: ") {
-            (t.to_string(), Color32::from_rgb(0x8a, 0x6d, 0x1f))
-        } else if r.contains('/') {
-            (r.clone(), Color32::from_rgb(0x6b, 0x3b, 0x44))
-        } else {
-            (r.clone(), Color32::from_rgb(0x2b, 0x5b, 0x8a))
-        };
-        // light and bordered, as in the git clients: the color tells the kind without shouting
-        let dark = ui.visuals().dark_mode;
-        let ink = if dark { crate::icons::mix(color, Color32::WHITE, 0.45) } else { color };
-        let galley = p.layout_no_wrap(text, font.clone(), ink);
-        let r = Rect::from_min_size(Pos2::new(x, y - galley.size().y / 2.0 - 2.0), galley.size() + egui::vec2(12.0, 4.0));
-        p.rect(r, 4.0, color.gamma_multiply(if dark { 0.25 } else { 0.10 }), egui::Stroke::new(1.0_f32, color.gamma_multiply(0.45)), egui::StrokeKind::Middle);
-        p.galley(Pos2::new(x + 6.0, y - galley.size().y / 2.0), galley, ink);
-        x = r.right() + 4.0;
-    }
-    x
-}
-
-/// One clickable list row: graph, refs, subject, author/date/hash on the right.
 /// `text` on one line, ended with "…" when it is wider than `max_w`.
 pub fn elided(ui: &Ui, text: &str, font: FontId, color: egui::Color32, max_w: f32) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat::simple(font, color));
@@ -260,70 +234,143 @@ pub fn elided(ui: &Ui, text: &str, font: FontId, color: egui::Color32, max_w: f3
     ui.fonts_mut(|f| f.layout_job(job))
 }
 
-/// Height of a row of the commit list.
-pub const ROW_H: f32 = 28.0;
+/// Height of a row of the commit list, and of the day above the commits of that day.
+pub const ROW_H: f32 = 27.0;
+pub const DAY_H: f32 = 35.0;
 
-/// The names of the columns above the commit list, where `row_ui` puts them.
-pub fn header_ui(ui: &mut Ui, graph_w: f32) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), Sense::hover());
-    let v = ui.visuals();
-    let (font, color) = (FontId::proportional(12.0), v.weak_text_color());
-    let p = ui.painter();
-    let cy = rect.center().y;
-    p.text(Pos2::new(rect.left() + 4.0, cy), Align2::LEFT_CENTER, t!("graphe", "graph"), font.clone(), color);
-    p.text(Pos2::new(rect.left() + graph_w.max(46.0) + 8.0, cy), Align2::LEFT_CENTER, t!("description", "description"), font.clone(), color);
-    let mut right = rect.right() - 8.0;
-    p.text(Pos2::new(right, cy), Align2::RIGHT_CENTER, t!("commit", "commit"), font.clone(), color);
-    right -= 64.0;
-    if rect.width() > graph_w + 520.0 {
-        p.text(Pos2::new(right, cy), Align2::RIGHT_CENTER, t!("date", "date"), font.clone(), color);
-        right -= 112.0;
-        p.text(Pos2::new(right, cy), Align2::RIGHT_CENTER, t!("auteur", "author"), font, color);
+/// « mercredi 16 décembre » for a date `2026-12-16 13:33` (the year when it is not `now`'s).
+pub fn day_name(date: &str, now: &str) -> String {
+    let n = |r: std::ops::Range<usize>| date.get(r).and_then(|t| t.parse::<i64>().ok());
+    let (Some(y), Some(m), Some(d)) = (n(0..4), n(5..7), n(8..10)) else { return date.to_string() };
+    if !(1..=12).contains(&m) {
+        return date.to_string();
     }
-    p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0_f32, v.weak_text_color().gamma_multiply(0.35)));
+    // Sakamoto's day of the week
+    let yy = if m < 3 { y - 1 } else { y };
+    let w = (yy + yy / 4 - yy / 100 + yy / 400 + [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4][m as usize - 1] + d).rem_euclid(7) as usize;
+    let day = [t!("dimanche", "Sunday"), t!("lundi", "Monday"), t!("mardi", "Tuesday"), t!("mercredi", "Wednesday"), t!("jeudi", "Thursday"), t!("vendredi", "Friday"), t!("samedi", "Saturday")][w];
+    let month = [
+        t!("janvier", "January"), t!("février", "February"), t!("mars", "March"), t!("avril", "April"), t!("mai", "May"), t!("juin", "June"),
+        t!("juillet", "July"), t!("août", "August"), t!("septembre", "September"), t!("octobre", "October"), t!("novembre", "November"), t!("décembre", "December"),
+    ][m as usize - 1];
+    let year = if now.starts_with(&date[..4]) { String::new() } else { format!(" {y}") };
+    tf!("{day} {d} {month}{year}", "{day}, {month} {d}{year}")
 }
 
-pub fn row_ui(ui: &mut Ui, c: &Commit, row: &Row, graph_w: f32, selected: bool, with_lines: bool) -> egui::Response {
-    // a table: rows with room, a thin line under each (from the description on: the graph runs on)
-    let h = ROW_H;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), Sense::click());
-    if selected {
-        ui.painter().rect_filled(rect, 0.0, ui.visuals().selection.bg_fill);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(rect, 0.0, ui.visuals().widgets.hovered.weak_bg_fill);
+/// What a subject says: its kind (`[FIX]`, `feat:`), its zone, the rest.
+pub fn subject_parts(subject: &str) -> (Option<&str>, Option<&str>, &str) {
+    const KINDS: [&str; 11] = ["feat", "fix", "refactor", "perf", "docs", "test", "tests", "chore", "ci", "build", "style"];
+    let (kind, rest) = match subject.strip_prefix('[').and_then(|s| s.split_once(']')) {
+        Some((k, r)) if !k.is_empty() && k.len() <= 10 => (Some(k), r.trim_start()),
+        _ => match subject.split_once(':') {
+            Some((head, r)) if r.starts_with(' ') => {
+                let (k, scope) = head.trim_end_matches('!').split_once('(').map_or((head.trim_end_matches('!'), None), |(k, s)| (k, s.strip_suffix(')')));
+                if !KINDS.contains(&k) {
+                    (None, subject)
+                } else if scope.is_some() {
+                    return (Some(k), scope, r.trim_start());
+                } else {
+                    (Some(k), r.trim_start())
+                }
+            }
+            _ => (None, subject),
+        },
+    };
+    match rest.split_once(':') {
+        Some((z, m)) if m.starts_with(' ') && z.trim_end().chars().count() <= 32 => (kind, Some(z.trim_end()), m.trim_start()),
+        _ => (kind, None, rest),
     }
-    paint_row(ui, Rect::from_min_size(rect.min, egui::vec2(graph_w, h)), row, with_lines);
-    let line = Stroke::new(1.0_f32, ui.visuals().weak_text_color().gamma_multiply(0.18));
-    ui.painter().line_segment([Pos2::new(rect.left() + graph_w, rect.bottom() - 0.5), Pos2::new(rect.right(), rect.bottom() - 0.5)], line);
-    let font = FontId::proportional(13.5);
-    let small = FontId::proportional(12.0);
-    let weak = ui.visuals().weak_text_color();
-    // on the right, in aligned columns: the author (shortened), the date, the short hash; fewer
-    // of them when the view is narrow
-    let mono = FontId::monospace(11.0);
-    let cy = rect.center().y;
-    let (hash_w, date_w, author_w) = (64.0, 112.0, 130.0);
-    let wide = rect.width() > graph_w + 520.0;
-    let mut right = rect.right() - 8.0;
-    let hash = &c.hash[..c.hash.len().min(7)];
-    ui.painter().text(Pos2::new(right, cy), Align2::RIGHT_CENTER, hash, mono, weak);
-    right -= hash_w;
-    if wide {
-        ui.painter().text(Pos2::new(right, cy), Align2::RIGHT_CENTER, &c.date, small.clone(), weak);
-        right -= date_w;
-        let a = elided(ui, &c.author, small.clone(), weak, author_w - 12.0);
-        ui.painter().galley(Pos2::new(right - a.size().x, cy - a.size().y / 2.0), a, weak);
-        right -= author_w;
+}
+
+/// The word and the color of a kind of commit.
+pub fn kind_word(kind: &str, weak: Color32) -> (String, Color32) {
+    match kind.to_lowercase().as_str() {
+        "add" | "feat" => (t!("Ajout", "Added").into(), crate::highlight::green()),
+        "imp" | "perf" => (t!("Mieux", "Better").into(), crate::highlight::blue()),
+        "fix" => (t!("Correction", "Fixed").into(), crate::highlight::yellow()),
+        k => (k.to_uppercase(), weak),
     }
-    let x = paint_refs(ui, rect.left() + graph_w + 6.0, cy, &c.refs, &small);
-    let subject = elided(ui, &c.subject, font, ui.visuals().text_color(), right - x - 12.0);
-    ui.painter().galley(Pos2::new(x + 2.0, cy - subject.size().y / 2.0), subject, ui.visuals().text_color());
-    resp
+}
+
+/// `text` with a capital at its start.
+pub fn capital(text: &str) -> String {
+    let mut c = text.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// A day above its commits; `lanes`: those of the graph that go on through it.
+pub fn day_ui(ui: &mut Ui, text: &str, graph_w: f32, lanes: &[usize]) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), DAY_H), Sense::hover());
+    for &l in lanes.iter().filter(|_| graph_w > 0.0) {
+        let x = rect.left() + GRAPH_X + LANE_W * l.min(MAX_DRAWN_LANES) as f32 + LANE_W / 2.0;
+        ui.painter().vline(x, rect.y_range(), Stroke::new(2.0_f32, lane_color(l)));
+    }
+    ui.painter().text(Pos2::new(rect.left() + 16.0 + graph_w, rect.bottom() - 14.0), Align2::LEFT_CENTER, capital(text), crate::icons::semibold(13.0), ui.visuals().weak_text_color());
+}
+
+/// Where the graph starts in a row.
+const GRAPH_X: f32 = 10.0;
+
+/// A commit of the list: the graph (when there are branches), the hour, its kind, its zone and
+/// its message, its branches and tags at the right. `kinds`: a column for the kinds.
+#[allow(clippy::too_many_arguments)]
+pub fn row_ui(ui: &mut Ui, c: &Commit, row: &Row, graph_w: f32, kinds: bool, selected: bool, with_lines: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), Sense::click());
+    let v = ui.visuals().clone();
+    if selected || resp.hovered() {
+        ui.painter().rect_filled(rect, 0.0, if selected { v.widgets.hovered.weak_bg_fill } else { v.widgets.hovered.weak_bg_fill.gamma_multiply(0.5) });
+    }
+    if graph_w > 0.0 {
+        paint_row(ui, Rect::from_min_size(rect.min + egui::vec2(GRAPH_X, 0.0), egui::vec2(graph_w, ROW_H)), row, with_lines);
+    }
+    let (font, fg, weak, cy) = (FontId::proportional(13.0), v.text_color(), v.weak_text_color(), rect.center().y);
+    let put = |ui: &Ui, x: f32, g: std::sync::Arc<egui::Galley>| {
+        let w = g.size().x;
+        ui.painter().galley(Pos2::new(x, (cy - g.size().y / 2.0).round()), g, fg);
+        w
+    };
+    let mut x = rect.left() + 16.0 + graph_w;
+    put(ui, x, elided(ui, c.date.get(11..).unwrap_or(""), font.clone(), weak, 38.0));
+    x += 50.0;
+    let (kind, zone, text) = subject_parts(&c.subject);
+    if kinds {
+        if let Some((word, color)) = kind.map(|k| kind_word(k, weak)) {
+            put(ui, x, elided(ui, &word, font.clone(), color, 72.0));
+        }
+        x += 80.0;
+    }
+    let mut right = rect.right() - 16.0;
+    if !c.refs.is_empty() {
+        let names: Vec<&str> = c.refs.iter().map(|r| r.strip_prefix("HEAD -> ").or_else(|| r.strip_prefix("tag: ")).unwrap_or(r)).collect();
+        let g = elided(ui, &names.join(", "), font.clone(), weak, (rect.width() * 0.3).max(60.0));
+        right -= g.size().x;
+        put(ui, right, g);
+        right -= 12.0;
+    }
+    if let Some(z) = zone {
+        x += put(ui, x, elided(ui, z, crate::icons::semibold(13.0), fg, right - x)) + 8.0;
+    }
+    if right > x + 10.0 {
+        put(ui, x, elided(ui, text, font, fg, right - x));
+    }
+    resp.on_hover_text(format!("{}\n{} · {} · {}", c.subject, &c.hash[..c.hash.len().min(8)], c.author, c.date))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_commit_says_its_kind_and_its_day() {
+        assert_eq!(subject_parts("[FIX] Diffs : le bouton ne cache plus rien"), (Some("FIX"), Some("Diffs"), "le bouton ne cache plus rien"));
+        assert_eq!(subject_parts("feat(api)!: new route"), (Some("feat"), Some("api"), "new route"));
+        assert_eq!(subject_parts("fix: a crash"), (Some("fix"), None, "a crash"));
+        assert_eq!(subject_parts("Merge branch 'x'"), (None, None, "Merge branch 'x'"));
+        let day = day_name("2026-12-16 13:33", "2026-12-22 10:00");
+        assert!(day.contains("mercredi") || day.contains("Wednesday"), "{day}");
+        assert!(day_name("2024-02-29 10:00", "2026-12-22 10:00").ends_with("2024"));
+        assert_eq!(day_name("", ""), "");
+    }
 
     #[test]
     fn the_common_indentation_is_taken_off() {
@@ -1164,9 +1211,9 @@ pub fn line_colors(kind: DiffKind, light: bool, weak: Color32, fg: Color32) -> (
     match kind {
         DiffKind::Added if light => (Some(Color32::from_rgba_unmultiplied(0x2e, 0xa0, 0x43, 34)), crate::highlight::green()),
         DiffKind::Removed if light => (Some(Color32::from_rgba_unmultiplied(0xd0, 0x3a, 0x4c, 34)), crate::highlight::red()),
-        DiffKind::Added => (Some(Color32::from_rgba_unmultiplied(0x5e, 0xe6, 0xc4, 28)), Color32::from_rgb(0x9f, 0xf0, 0xd8)),
-        DiffKind::Removed => (Some(Color32::from_rgba_unmultiplied(0xff, 0x6b, 0x81, 30)), Color32::from_rgb(0xff, 0xb0, 0xbc)),
-        DiffKind::Hunk => (Some(Color32::from_rgba_unmultiplied(0x5b, 0x8c, 0xf8, 22)), crate::highlight::blue()),
+        DiffKind::Added => (Some(Color32::from_rgba_unmultiplied(0xa9, 0xc7, 0x95, 30)), Color32::from_rgb(0xc9, 0xdf, 0xba)),
+        DiffKind::Removed => (Some(Color32::from_rgba_unmultiplied(0xe5, 0x8f, 0x82, 30)), Color32::from_rgb(0xf0, 0xb8, 0xae)),
+        DiffKind::Hunk => (Some(Color32::from_rgba_unmultiplied(0x9c, 0xc3, 0xdd, 16)), crate::highlight::blue()),
         DiffKind::Meta => (None, weak),
         DiffKind::Context => (None, fg),
     }

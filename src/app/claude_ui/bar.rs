@@ -116,63 +116,53 @@ fn context_menu(ui: &mut egui::Ui, c: &mut ClaudeUi, a: &mut Acts) {
     menu.response.on_hover_text(t!("Donner à Claude un fichier, la sélection, le diff, un commit, les problèmes, une image…", "Give Claude a file, the selection, the diff, a commit, the problems, an image…"));
 }
 
-/// The bar above the conversation.
+/// The bar of the conversation, in the title bar: its folder, the context, the account, the sandbox.
 pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
     let BarData { dirs, dir_name, accounts, account_name, sandbox } = d;
     let mut a = Acts::default();
-    // the bar of every view: its folder, the context, the account, the sandbox
-    crate::view_bar::header(egui::Id::unique("claude_bar").with(c.id), ui)
-        .show(ui, |ui| {
-            crate::view_bar::style(ui);
-            ui.horizontal_centered(|ui| {
-                // its folder is set once something was said: then a plain label (a disabled list
-                // was faded until hard to read), the dot in the color of its project
-                let color = hub::project_color(dir_name, ui.visuals().dark_mode);
-                if c.is_empty() {
-                    let mut labels: Vec<String> = dirs.iter().map(|(_, l)| l.clone()).collect();
-                    labels.push(t!("📁 Un autre dossier…", "📁 Another folder…").to_string());
-                    let current = dirs.iter().position(|(d, _)| c.dir.as_ref() == Some(d));
-                    let text = RichText::new(format!("● {dir_name}")).size(crate::view_bar::UI_TEXT).color(ui.visuals().strong_text_color());
-                    let r = ui.scope(|ui| match crate::view_bar::flat(ui, |ui| crate::pick::combo(ui, ("claude_dir", c.id), text, &labels, current)) {
-                        Some(k) if k < dirs.len() => a.dir = Some(dirs[k].0.clone()),
-                        Some(_) => a.pick_dir = true,
-                        None => {}
-                    });
-                    r.response.on_hover_text(t!("Le dossier où Claude travaille : un dépôt du projet, un projet récent ou n'importe quel dossier", "The folder Claude works in: a repository of the project, a recent project or any folder"));
-                } else {
-                    let mut job = egui::text::LayoutJob::default();
-                    let font = egui::FontId::proportional(crate::view_bar::UI_TEXT);
-                    job.append("● ", 0.0, egui::TextFormat::simple(font.clone(), color));
-                    job.append(dir_name, 0.0, egui::TextFormat::simple(font, ui.visuals().strong_text_color()));
-                    ui.label(job).on_hover_text(t!("Le dossier où Claude travaille. Pour en changer : « Nouvelle conversation »", "The folder Claude works in. To change it: “New conversation”"));
-                }
-                context_menu(ui, c, &mut a);
-                // the account it runs with (its session follows it); always there, to find how to add one
-                ui.menu_button(tf!("Compte : {account_name} ▾", "Account: {account_name} ▾"), |ui| {
-                    ui.set_min_width(200.0);
-                    for x in accounts {
-                        if ui.selectable_label(x.name == account_name, &x.name).clicked() && x.name != account_name {
-                            a.account = Some(x.name.clone());
-                            ui.close();
-                        }
-                    }
-                    ui.separator();
-                    let label = if accounts.len() > 1 { t!("Gérer les comptes…", "Manage the accounts…") } else { t!("+ Ajouter un compte…", "+ Add an account…") };
-                    if ui.button(label).on_hover_text(t!("Préférences → Claude → Comptes Claude : un autre abonnement (pro, perso…), sa connexion, ses dossiers", "Preferences → Claude → Claude accounts: another subscription (work, personal…), its login, its folders")).clicked() {
-                        a.manage_accounts = true;
-                        ui.close();
-                    }
-                })
-                .response
-                .on_hover_text(t!("Le compte Claude de cette conversation (son abonnement et ses quotas) ; changé, Claude redémarre avec lui, la conversation continue", "The Claude account of this conversation (its subscription and quotas); changed, Claude starts again with it, the conversation goes on"));
-                // the sandbox, at a glance: a green shield, or « sans bac à sable » in orange
-                if sandbox_chip(ui, sandbox).clicked() {
-                    a.manage_accounts = true;
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    crate::view_bar::controls(ui, None, None, None);
-                });
-            });
+    // its folder is set once something was said: then a plain label (a disabled list
+    // was faded until hard to read), the dot in the color of its project
+    let color = hub::project_color(dir_name, ui.visuals().dark_mode);
+    if c.is_empty() {
+        let mut labels: Vec<String> = dirs.iter().map(|(_, l)| l.clone()).collect();
+        labels.push(t!("📁 Un autre dossier…", "📁 Another folder…").to_string());
+        let current = dirs.iter().position(|(d, _)| c.dir.as_ref() == Some(d));
+        let text = RichText::new(format!("● {dir_name}")).size(crate::view_bar::UI_TEXT).color(ui.visuals().strong_text_color());
+        let r = ui.scope(|ui| match crate::view_bar::flat(ui, |ui| crate::pick::combo(ui, ("claude_dir", c.id), text, &labels, current)) {
+            Some(k) if k < dirs.len() => a.dir = Some(dirs[k].0.clone()),
+            Some(_) => a.pick_dir = true,
+            None => {}
         });
+        r.response.on_hover_text(t!("Le dossier où Claude travaille : un dépôt du projet, un projet récent ou n'importe quel dossier", "The folder Claude works in: a repository of the project, a recent project or any folder"));
+    } else {
+        let mut job = egui::text::LayoutJob::default();
+        let font = egui::FontId::proportional(crate::view_bar::UI_TEXT);
+        job.append("● ", 0.0, egui::TextFormat::simple(font.clone(), color));
+        job.append(dir_name, 0.0, egui::TextFormat::simple(font, ui.visuals().strong_text_color()));
+        ui.label(job).on_hover_text(t!("Le dossier où Claude travaille. Pour en changer : « Nouvelle conversation »", "The folder Claude works in. To change it: “New conversation”"));
+    }
+    context_menu(ui, c, &mut a);
+    // the account it runs with (its session follows it); always there, to find how to add one
+    ui.menu_button(tf!("Compte : {account_name} ▾", "Account: {account_name} ▾"), |ui| {
+        ui.set_min_width(200.0);
+        for x in accounts {
+            if ui.selectable_label(x.name == account_name, &x.name).clicked() && x.name != account_name {
+                a.account = Some(x.name.clone());
+                ui.close();
+            }
+        }
+        ui.separator();
+        let label = if accounts.len() > 1 { t!("Gérer les comptes…", "Manage the accounts…") } else { t!("+ Ajouter un compte…", "+ Add an account…") };
+        if ui.button(label).on_hover_text(t!("Préférences → Claude → Comptes Claude : un autre abonnement (pro, perso…), sa connexion, ses dossiers", "Preferences → Claude → Claude accounts: another subscription (work, personal…), its login, its folders")).clicked() {
+            a.manage_accounts = true;
+            ui.close();
+        }
+    })
+    .response
+    .on_hover_text(t!("Le compte Claude de cette conversation (son abonnement et ses quotas) ; changé, Claude redémarre avec lui, la conversation continue", "The Claude account of this conversation (its subscription and quotas); changed, Claude starts again with it, the conversation goes on"));
+    // the sandbox, at a glance: a green shield, or « sans bac à sable » in orange
+    if sandbox_chip(ui, sandbox).clicked() {
+        a.manage_accounts = true;
+    }
     a
 }

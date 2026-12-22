@@ -136,19 +136,19 @@ fn warm_lines(ss: &SyntaxSet, syn: &syntect::parsing::SyntaxReference, rope: &Ro
 
 /// Status colors (errors, warnings, additions), darker on light themes to stay readable.
 pub fn red() -> Color32 {
-    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0xcf, 0x22, 0x2e) } else { Color32::from_rgb(0xe0, 0x6c, 0x75) }
+    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0xcf, 0x22, 0x2e) } else { Color32::from_rgb(0xe5, 0x8f, 0x82) }
 }
 
 pub fn yellow() -> Color32 {
-    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x9a, 0x67, 0x00) } else { Color32::from_rgb(0xe5, 0xc0, 0x7b) }
+    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x9a, 0x67, 0x00) } else { Color32::from_rgb(0xe0, 0xbd, 0x93) }
 }
 
 pub fn green() -> Color32 {
-    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x1a, 0x7f, 0x37) } else { Color32::from_rgb(0x98, 0xc3, 0x79) }
+    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x1a, 0x7f, 0x37) } else { Color32::from_rgb(0xa9, 0xc7, 0x95) }
 }
 
 pub fn blue() -> Color32 {
-    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x09, 0x69, 0xda) } else { Color32::from_rgb(0x7a, 0xa2, 0xff) }
+    if LIGHT_UI.load(Ordering::Relaxed) { Color32::from_rgb(0x09, 0x69, 0xda) } else { Color32::from_rgb(0x9c, 0xc3, 0xdd) }
 }
 
 fn col(c: Option<Color>, d: Color32) -> Color32 {
@@ -159,33 +159,14 @@ impl Highlighting {
     pub fn new(theme_name: &str, extra_themes: &Path) -> Self {
         // syntect's syntaxes and Florm's Markdown, linked when Florm is built (build.rs)
         let ss: SyntaxSet = syntect::dumps::from_binary(include_bytes!(concat!(env!("OUT_DIR"), "/syntaxes.packdump")));
-        // only the themes of Florm: its own ones, and others after the usual ones of VS Code and Zed
+        // only the themes of Florm
         let mut ts = ThemeSet::new();
         for (name, src) in [
             ("Florm", include_str!("../assets/Florm.tmTheme")),
-            ("Florm Light", include_str!("../assets/Florm Light.tmTheme")),
-            ("Florm Minimal", include_str!("../assets/Florm Minimal.tmTheme")),
-            ("Florm Minimal Light", include_str!("../assets/Florm Minimal Light.tmTheme")),
-            ("Florm Monokai", include_str!("../assets/Florm Monokai.tmTheme")),
-            ("Florm One Dark", include_str!("../assets/Florm One Dark.tmTheme")),
-            ("Florm Dracula", include_str!("../assets/Florm Dracula.tmTheme")),
-            ("Florm GitHub Light", include_str!("../assets/Florm GitHub Light.tmTheme")),
-            // the most installed themes of VS Code and Zed, with their own palettes
-            ("Florm Catppuccin Mocha", include_str!("../assets/Florm Catppuccin Mocha.tmTheme")),
-            ("Florm Catppuccin Latte", include_str!("../assets/Florm Catppuccin Latte.tmTheme")),
-            ("Florm Tokyo Night", include_str!("../assets/Florm Tokyo Night.tmTheme")),
-            ("Florm Gruvbox Dark", include_str!("../assets/Florm Gruvbox Dark.tmTheme")),
-            ("Florm Gruvbox Light", include_str!("../assets/Florm Gruvbox Light.tmTheme")),
-            ("Florm Nord", include_str!("../assets/Florm Nord.tmTheme")),
-            ("Florm Solarized Dark", include_str!("../assets/Florm Solarized Dark.tmTheme")),
-            ("Florm Solarized Light", include_str!("../assets/Florm Solarized Light.tmTheme")),
-            ("Florm GitHub Dark", include_str!("../assets/Florm GitHub Dark.tmTheme")),
-            ("Florm One Light", include_str!("../assets/Florm One Light.tmTheme")),
-            ("Florm Rosé Pine", include_str!("../assets/Florm Rosé Pine.tmTheme")),
-            ("Florm Ayu Dark", include_str!("../assets/Florm Ayu Dark.tmTheme")),
-            ("Florm Night Owl", include_str!("../assets/Florm Night Owl.tmTheme")),
-            ("Florm Everforest Dark", include_str!("../assets/Florm Everforest Dark.tmTheme")),
-            ("Florm Kanagawa", include_str!("../assets/Florm Kanagawa.tmTheme")),
+            ("Florm Encre", include_str!("../assets/Florm Encre.tmTheme")),
+            ("Florm Sous-bois", include_str!("../assets/Florm Sous-bois.tmTheme")),
+            ("Florm Papier", include_str!("../assets/Florm Papier.tmTheme")),
+            ("Florm Nuit", include_str!("../assets/Florm Nuit.tmTheme")),
         ] {
             if let Ok(t) = ThemeSet::load_from_reader(&mut std::io::Cursor::new(src)) {
                 ts.themes.insert(name.into(), t);
@@ -428,12 +409,13 @@ impl Highlighting {
             // as Zed's One Light: the editor stays white, the tree and the panels a grey apart
             // (the work area stands out), the bars a step darker; the selection a faint tint of
             // the accent
-            surface: step(5, 13),
-            bar: step(12, 20),
-            border: step(24, 32),
-            border_variant: step(12, 22),
-            hover: step(12, 24),
-            selected: mix(c.bg, c.accent, if light { 0.11 } else { 0.24 }),
+            surface: step(7, 12),
+            bar: step(7, 12),
+            border: step(28, 35),
+            border_variant: step(20, 25),
+            hover: step(20, 25),
+            // neutral: the accent is kept for what waits for a look
+            selected: step(20, 25),
             focused: mix(c.accent, c.bg, if light { 0.15 } else { 0.35 }),
         }
     }
@@ -442,7 +424,7 @@ impl Highlighting {
     /// beyond the other borders, so that each part stands apart at a glance.
     pub fn edge(&self) -> Color32 {
         let c = self.colors.bg;
-        let d: i16 = if self.is_light() { -25 } else { 30 };
+        let d: i16 = if self.is_light() { -35 } else { 28 };
         let f = |x: u8| (x as i16 + d).clamp(0, 255) as u8;
         Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
     }
@@ -500,19 +482,17 @@ impl Highlighting {
         // Zed's surfaces: the panels, menus and windows a step from the editor, fields on the
         // editor's background, lines in its border color
         let s = self.surfaces();
-        let _ = shade;
         v.panel_fill = s.surface;
         v.window_fill = s.surface;
         v.extreme_bg_color = s.editor;
         v.faint_bg_color = s.hover;
         v.code_bg_color = s.border_variant;
         v.hyperlink_color = c.accent;
-        // the selection: the accent, faint (Zed's 0x3d over the background)
-        v.selection.bg_fill = mix(c.bg, c.accent, if light { 0.16 } else { 0.3 });
+        v.selection.bg_fill = shade(if light { 34 } else { 38 });
         v.selection.stroke = Stroke::new(1.0_f32, s.focused);
         v.window_stroke = Stroke::new(1.0_f32, s.border);
         v.window_corner_radius = CornerRadius::same(8);
-        v.menu_corner_radius = CornerRadius::same(6);
+        v.menu_corner_radius = CornerRadius::same(4);
         let shadow = Color32::from_black_alpha(if light { 22 } else { 80 });
         v.window_shadow = egui::epaint::Shadow { offset: [0, 6], blur: 20, spread: 0, color: shadow };
         v.popup_shadow = egui::epaint::Shadow { offset: [0, 3], blur: 10, spread: 0, color: shadow };
@@ -528,6 +508,7 @@ impl Highlighting {
         } else {
             mix(c.fg, Color32::WHITE, 0.3)
         };
+        v.weak_text_color = Some(mix(text, s.surface, if light { 0.27 } else { 0.35 }));
         v.widgets.noninteractive.bg_fill = v.panel_fill;
         v.widgets.noninteractive.weak_bg_fill = v.panel_fill;
         v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, s.border); // separators: Zed's lines
@@ -551,9 +532,6 @@ impl Highlighting {
         v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, s.border);
         v.widgets.inactive.weak_bg_fill = s.editor;
         v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, s.border);
-        v.widgets.inactive.corner_radius = CornerRadius::same(6);
-        v.widgets.hovered.corner_radius = CornerRadius::same(6);
-        v.widgets.active.corner_radius = CornerRadius::same(6);
         if !light {
             v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, mix(text, c.bg, (0.12 - self.soft(light).max(0.0) / 2.0).max(0.0)));
         }
@@ -1029,12 +1007,10 @@ impl HlCache {
 
 /// The theme of Florm taking the place of one that is no longer built in (or was removed).
 fn replacement(old: &str) -> &'static str {
-    match old {
-        "Light+ (VS Code)" | "InspiredGitHub" => "Florm GitHub Light",
-        _ if old.to_lowercase().contains("solarized") && old.to_lowercase().contains("light") => "Florm Solarized Light",
-        _ if old.to_lowercase().contains("solarized") => "Florm Solarized Dark",
-        _ if old.to_lowercase().contains("light") => "Florm Light",
-        _ if old.to_lowercase().contains("monokai") => "Florm Monokai",
+    let old = old.to_lowercase();
+    match () {
+        _ if old.contains("light") && (old.contains("solarized") || old.contains("gruvbox")) => "Florm Papier",
+        _ if old.contains("light") || old.contains("latte") || old == "inspiredgithub" => "Florm Encre",
         _ => "Florm",
     }
 }
@@ -1045,7 +1021,7 @@ mod tests {
 
     #[test]
     fn accent_and_softer_text() {
-        let mut hl = Highlighting::new("Florm GitHub Light", Path::new("/nonexistent"));
+        let mut hl = Highlighting::new("Florm Encre", Path::new("/nonexistent"));
         let (fg, accent) = (hl.colors.fg, hl.colors.accent);
         let red = parse_hex("#E5534B").unwrap();
         assert_eq!(to_hex(red), "#E5534B");
@@ -1070,29 +1046,22 @@ mod tests {
 
     #[test]
     fn florm_themes_only() {
-        let hl = Highlighting::new("Florm Monokai", Path::new("/nonexistent"));
-        let mut names = hl.theme_names();
-        names.sort();
-        assert_eq!(names.len(), 23);
-        assert!(names.contains(&"Florm Catppuccin Mocha".to_string()) && names.contains(&"Florm Tokyo Night".to_string()));
-        assert!(!hl.is_light());
-        // the sober ones: the light one light
-        let mut min = Highlighting::new("Florm Minimal Light", Path::new("/nonexistent"));
-        assert!(min.is_light() && min.set_theme("Florm Minimal") && !min.is_light());
-        // the old built-in themes give way to the closest one
-        assert_eq!(Highlighting::new("Light+ (VS Code)", Path::new("/nonexistent")).theme_name, "Florm GitHub Light");
-        assert_eq!(Highlighting::new("Solarized (light)", Path::new("/nonexistent")).theme_name, "Florm Solarized Light");
-        assert_eq!(Highlighting::new("Solarized (dark)", Path::new("/nonexistent")).theme_name, "Florm Solarized Dark");
-        assert_eq!(Highlighting::new("base16-ocean.dark", Path::new("/nonexistent")).theme_name, "Florm");
+        let named = |n: &str| Highlighting::new(n, Path::new("/nonexistent"));
+        assert_eq!(named("Florm").theme_names(), ["Florm", "Florm Encre", "Florm Nuit", "Florm Papier", "Florm Sous-bois"]);
+        assert!(named("Florm Papier").is_light() && named("Florm Encre").is_light() && !named("Florm Sous-bois").is_light());
+        // the themes no longer built in give way to the closest one
+        for (old, new) in [("Florm One Light", "Florm Encre"), ("Light+ (VS Code)", "Florm Encre"), ("Florm Catppuccin Latte", "Florm Encre"), ("Florm Solarized Light", "Florm Papier"), ("Florm Gruvbox Light", "Florm Papier"), ("Florm One Dark", "Florm"), ("base16-ocean.dark", "Florm")] {
+            assert_eq!(named(old).theme_name, new, "{old}");
+        }
     }
 
     #[test]
-    fn github_light() {
-        let hl = Highlighting::new("Florm GitHub Light", Path::new("/nonexistent"));
-        assert_eq!(hl.theme_name, "Florm GitHub Light");
+    fn light_theme() {
+        let hl = Highlighting::new("Florm Encre", Path::new("/nonexistent"));
+        assert_eq!(hl.theme_name, "Florm Encre");
         assert!(hl.is_light());
-        assert_eq!(hl.colors.accent, Color32::from_rgb(0x09, 0x69, 0xda));
-        // colors of a Python line, like in VS Code
+        assert_eq!(hl.colors.accent, Color32::from_rgb(0x1f, 0x3f, 0xe0));
+        // colors of a Python line, in the colors of the theme
         let rope = Rope::from_str("def f(x):  # note\n    return 'a'\n");
         let mut cache = HlCache { regex_only: true, ..Default::default() };
         assert!(cache.ensure(&hl, "Python", &rope, 1, Duration::MAX));
@@ -1103,23 +1072,23 @@ mod tests {
         };
         // the theme's colors, a step toward the background on a light theme (code_color)
         let rgb = |h: u32| hl.code_color(Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8));
-        assert_eq!(color_of(0, "def"), rgb(0xcf222e));
-        assert_eq!(color_of(0, "f("), rgb(0x8250df));
-        assert_eq!(color_of(0, "note"), rgb(0x6e7781));
-        assert_eq!(color_of(1, "return"), rgb(0xcf222e));
-        assert_eq!(color_of(1, "a'"), rgb(0x0a3069));
+        assert_eq!(color_of(0, "def"), rgb(0x7a2f79));
+        assert_eq!(color_of(0, "f("), rgb(0x1c5d80));
+        assert_eq!(color_of(0, "note"), rgb(0x63666c));
+        assert_eq!(color_of(1, "return"), rgb(0x7a2f79));
+        assert_eq!(color_of(1, "a'"), rgb(0x2c6a3a));
         // a line alone (search results) gets the same colors
         let spans = hl.line_spans("Python", "return 'a'");
         let at = |i: usize| spans.iter().find(|(_, r)| r.contains(&i)).map(|(c, _)| *c).unwrap();
-        assert_eq!(at(0), rgb(0xcf222e));
-        assert_eq!(at(8), rgb(0x0a3069));
+        assert_eq!(at(0), rgb(0x7a2f79));
+        assert_eq!(at(8), rgb(0x2c6a3a));
         assert_eq!(spans.last().unwrap().1.end, "return 'a'".len());
         // a block of an answer of Claude: its language as in Markdown, lines parsed together
         let code = "x = \"\"\"un\ndeux\"\"\"\nreturn x";
         let spans = hl.code_spans("py", code).unwrap();
         let at = |i: usize| spans.iter().find(|(_, r)| r.contains(&i)).map(|(c, _)| *c).unwrap();
-        assert_eq!(at(code.find("deux").unwrap()), rgb(0x0a3069));
-        assert_eq!(at(code.find("return").unwrap()), rgb(0xcf222e));
+        assert_eq!(at(code.find("deux").unwrap()), rgb(0x2c6a3a));
+        assert_eq!(at(code.find("return").unwrap()), rgb(0x7a2f79));
         assert_eq!(spans.last().unwrap().1.end, code.len());
         assert!(hl.code_spans("sh", "ls -la").is_some() && hl.code_spans("rust", "fn f() {}").is_some());
         assert!(hl.code_spans("", "x").is_none() && hl.code_spans("text", "x").is_none() && hl.code_spans("nope", "x").is_none());

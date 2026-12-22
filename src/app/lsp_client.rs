@@ -553,7 +553,7 @@ impl App {
         self.search.q.pattern = word;
         self.search.q.whole = true;
         self.search.q.regex = false;
-        self.open_search_tab();
+        self.open_search();
         self.start_search();
     }
 

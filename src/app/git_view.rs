@@ -760,7 +760,19 @@ impl App {
         let has_detail = selected_commit.is_some() || h.wip_sel.is_some() || h.compare.is_some() || h.rebase.is_some();
 
         // ------------------------------------------------ commit list, with the working tree on top
+        let now = git::this_year();
+        // the view opens on its last commit
+        if !h.opened && h.graph.as_ref().is_some_and(|g| !g.commits.is_empty()) {
+            h.opened = true;
+            if !has_detail {
+                select = Some(0);
+            }
+        }
         let mut list = |ui: &mut egui::Ui| {
+            let wip_on = n_staged + n_changed > 0 || !commit_msg.is_empty() || focus_commit || *amend;
+            let q = h.filter.trim().to_string();
+            let top = egui::Margin::symmetric(16, if wip_on || q.chars().count() >= 2 { 10 } else { 0 });
+            egui::Frame::NONE.inner_margin(top).show(ui, |ui| {
             if n_staged + n_changed > 0 || !commit_msg.is_empty() || focus_commit || *amend {
                 let was = *amend;
                 (do_commit, suggest_msg, open_rules) = commit_box(ui, commit_msg, amend, pushed, focus_commit, n_staged, n_changed, n_new, suggesting, accent);
@@ -868,13 +880,8 @@ impl App {
                     }
                     ui.add_space(4.0);
                 }
-                if !st.entries.is_empty() {
-                    ui.separator();
-                }
             }
-            let idx = h.filtered();
             // the filter also looks in the changes of the commits, on demand (git log -S: slower)
-            let q = h.filter.trim().to_string();
             if q.chars().count() >= 2 && h.graph.is_some() {
                 ui.horizontal(|ui| {
                     let found = h.content.as_ref().filter(|(t, _)| *t == h.filter).map(|(_, s)| s.len());
@@ -887,8 +894,9 @@ impl App {
                         content_ask = Some(h.filter.clone());
                     }
                 });
-                ui.add_space(4.0);
             }
+            });
+            let idx = h.filtered();
             let Some(g) = &h.graph else {
                 match &h.error {
                     Some(e) => ui.label(RichText::new(e).color(err())),
@@ -910,32 +918,56 @@ impl App {
             if let Some(k) = moved {
                 select = Some(idx[k]);
             }
-            let graph_w = g.lanes.clamp(1, 24) as f32 * history::LANE_W + 6.0;
-            let row_h = history::ROW_H;
+            // the graph once there are branches; the commits under their day
+            let graph_w = if g.lanes > 1 { g.lanes.min(24) as f32 * history::LANE_W + 6.0 } else { 0.0 };
+            let kinds = idx.iter().take(200).any(|&i| history::subject_parts(&g.commits[i].subject).0.is_some());
+            let day = |i: usize| g.commits[i].date.get(..10).unwrap_or("");
+            let mut tops: Vec<f32> = Vec::with_capacity(idx.len() + 1);
+            let mut y = 0.0;
+            for (k, &i) in idx.iter().enumerate() {
+                if k == 0 || day(i) != day(idx[k - 1]) {
+                    y += history::DAY_H;
+                }
+                tops.push(y);
+                y += history::ROW_H;
+            }
+            let total = y + 8.0;
             ui.spacing_mut().item_spacing.y = 0.0;
             let mut area = egui::ScrollArea::vertical().id_salt("history_list").auto_shrink([false, false]);
             // a commit chosen from elsewhere ("voir dans le graphe"): in the middle of the list
             if std::mem::take(&mut h.scroll_to_sel) {
                 if let Some(k) = pos {
-                    area = area.vertical_scroll_offset((k as f32 * row_h - ui.available_height() / 2.0).max(0.0));
+                    area = area.vertical_scroll_offset((tops[k] - ui.available_height() / 2.0).max(0.0));
                 }
             }
             if let Some(k) = moved {
                 let id = ui.make_persistent_id("history_list");
                 let top = egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |st| st.clamped_offset().y);
-                let (y, view_h) = (k as f32 * row_h, ui.available_height());
-                if y < top {
-                    area = area.vertical_scroll_offset(y);
-                } else if y + row_h > top + view_h {
-                    area = area.vertical_scroll_offset(y + row_h - view_h);
+                let (y, view_h) = (tops[k], ui.available_height());
+                if y - history::DAY_H < top {
+                    area = area.vertical_scroll_offset((y - history::DAY_H).max(0.0));
+                } else if y + history::ROW_H > top + view_h {
+                    area = area.vertical_scroll_offset(y + history::ROW_H - view_h);
                 }
             }
-            history::header_ui(ui, graph_w);
-            area.show_rows(ui, row_h, idx.len(), |ui, range| {
-                for k in range {
+            area.show_viewport(ui, |ui, view| {
+                ui.set_height(total);
+                let first = tops.partition_point(|&t| t + history::ROW_H < view.min.y);
+                let last = tops.partition_point(|&t| t - history::DAY_H < view.max.y);
+                if first >= last {
+                    return;
+                }
+                let head = |k: usize| k == 0 || day(idx[k]) != day(idx[k - 1]);
+                ui.add_space(tops[first] - if head(first) { history::DAY_H } else { 0.0 });
+                for k in first..last {
                     let i = idx[k];
                     let c = &g.commits[i];
-                    let r = history::row_ui(ui, c, &g.rows[i], graph_w, h.selected == Some(i) && h.wip_sel.is_none() && h.compare.is_none(), h.filter.is_empty());
+                    if head(k) {
+                        // the lanes of the commit above go on to this one
+                        let lanes: Vec<usize> = if k == 0 || !h.filter.is_empty() { Vec::new() } else { g.rows[i - 1].pass.iter().chain(&g.rows[i - 1].out).copied().collect() };
+                        history::day_ui(ui, &history::day_name(&c.date, &now), graph_w, &lanes);
+                    }
+                    let r = history::row_ui(ui, c, &g.rows[i], graph_w, kinds, h.selected == Some(i) && h.wip_sel.is_none() && h.compare.is_none(), h.filter.is_empty());
                     if r.clicked() || r.secondary_clicked() {
                         select = Some(i);
                     }
@@ -956,31 +988,31 @@ impl App {
             maximize::restore(ui.ctx(), view);
         }
         if !has_detail || maxed == Some("list") {
-            crate::app::work_panel(ui).show(ui, |ui| {
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(ui.visuals().extreme_bg_color)).show(ui, |ui| {
                 list(ui);
                 if has_detail {
                     maximize::corner(ui, view, "list");
                 }
             });
         } else {
-            // the commits above, the commit chosen below
+            // the commits at the left, the commit chosen at the right
             if maxed != Some("detail") {
-                let avail = ui.available_height();
-                egui::Panel::top("history_list_panel")
-                    .frame(crate::app::work_side(ui))
+                let avail = ui.available_width();
+                egui::Panel::left("history_list_left")
+                    .frame(egui::Frame::NONE.fill(ui.visuals().extreme_bg_color))
                     .resizable(true)
-                    .default_size((avail * 0.36).max(140.0))
-                    .size_range(100.0..=(avail - 160.0).max(120.0))
+                    .default_size((avail * 0.52).max(320.0))
+                    .size_range(300.0..=(avail - 340.0).max(320.0))
                     .show(ui, |ui| {
                         list(ui);
                         maximize::corner(ui, view, "list");
                     });
             }
 
-            // ------------------------------------------------ below: what is selected, then its changes (like a pull request)
-            crate::app::work_panel(ui).show(ui, |ui| {
-                ui.add_space(4.0);
-                let r = ui.max_rect();
+            // ------------------------------------------------ what is selected, then its changes (like a pull request)
+            let detail = egui::Frame::NONE.fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 24, right: 24, top: 20, bottom: 0 });
+            egui::CentralPanel::default().frame(detail).show(ui, |ui| {
+                let r = ui.max_rect().expand2(egui::vec2(16.0, 12.0));
                 if h.rebase.is_none() {
                     // drawn over the corner, not in the layout: the title stays on the first line
                     let at = egui::Rect::from_min_size(egui::pos2(r.right() - 26.0, r.top() + 2.0), egui::vec2(24.0, 24.0));
@@ -994,7 +1026,7 @@ impl App {
                 let at = egui::Rect::from_min_size(egui::pos2(r.right() - if h.rebase.is_none() { 50.0 } else { 24.0 }, r.top() + 4.0), egui::vec2(20.0, 20.0));
                 maximize::button_at(ui, at, view, "detail");
                 if let Some(rb) = h.rebase.as_mut() {
-                    ui.label(RichText::new(t!("Rebase interactif", "Interactive rebase")).size(16.0).strong());
+                    ui.label(RichText::new(t!("Rebase interactif", "Interactive rebase")).font(icons::semibold(19.0)));
                     ui.label(
                         RichText::new(t!(
                             "Du plus ancien (en haut) au plus récent. Change l'ordre avec ↑ ↓ et choisis quoi faire de chaque commit. \
@@ -1072,7 +1104,7 @@ impl App {
                 // --- header of what is selected
                 let (mut chips, mut file_buttons): (Vec<(char, String, Option<(Option<u32>, Option<u32>)>)>, Vec<history::DiffButton>) = (Vec::new(), Vec::new());
                 if let Some((_, _, title)) = &h.compare {
-                    ui.label(RichText::new(title).size(16.0).strong());
+                    ui.label(RichText::new(title).font(icons::semibold(19.0)));
                     if let Some(d) = &h.details {
                         if !d.message.is_empty() {
                             ui.label(RichText::new(&d.message).weak().small());
@@ -1083,7 +1115,7 @@ impl App {
                 } else if let Some(staged) = h.wip_sel {
                     let (title, color) = if staged { (t!("Modifications indexées", "Staged changes"), ok()) } else { (t!("Modifications non indexées", "Unstaged changes"), warn()) };
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(title).size(16.0).strong().color(color));
+                        ui.label(RichText::new(title).font(icons::semibold(19.0)).color(color));
                         ui.label(
                             RichText::new(if staged {
                                 t!("elles iront dans le prochain commit", "they will go in the next commit")
@@ -1140,64 +1172,65 @@ impl App {
                         }
                         Some(d) => {
                             let (subject, body) = d.message.split_once('\n').unwrap_or((&d.message, ""));
-                            ui.horizontal(|ui| {
-                                // the buttons first, at the right: the title cut before them
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.add_space(52.0); // the × closing the detail, the button taking all the room
-                                    ui.menu_button("Actions ▾", |ui| {
-                                        let local = h.graph.as_ref().map_or(&[][..], |g| &g.local[..]);
-                                        commit_menu(ui, c, &MenuCtx { local, current: &current, bisecting }, None, &mut menu_act);
+                            ui.horizontal_top(|ui| {
+                                // the buttons first, at the right: the title takes the rest
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                                    ui.add_space(40.0); // the × closing the detail, the button taking all the room
+                                    ui.scope(|ui| {
+                                        crate::view_bar::style(ui);
+                                        ui.menu_button("⋯", |ui| {
+                                            if ui.button(t!("Diff dans un onglet", "Diff in a tab")).on_hover_text(t!("Tout le diff du commit dans un onglet de l'éditeur (double-clic sur le commit)", "The whole diff of the commit in an editor tab (double-click on the commit)")).clicked() {
+                                                diff_to_tab = true;
+                                                ui.close();
+                                            }
+                                            ui.separator();
+                                            let local = h.graph.as_ref().map_or(&[][..], |g| &g.local[..]);
+                                            commit_menu(ui, c, &MenuCtx { local, current: &current, bisecting }, None, &mut menu_act);
+                                        })
+                                        .response
+                                        .on_hover_text("Actions");
                                     });
-                                    if ui.button(t!("Diff dans un onglet", "Diff in a tab")).on_hover_text(t!("Tout le diff du commit dans un onglet de l'éditeur (double-clic sur le commit)", "The whole diff of the commit in an editor tab (double-click on the commit)")).clicked() {
-                                        diff_to_tab = true;
-                                    }
-                                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                        ui.add(egui::Label::new(RichText::new(subject).size(16.0).strong()).truncate());
+                                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                        let (_, zone, text) = history::subject_parts(subject);
+                                        ui.add(egui::Label::new(RichText::new(history::capital(text)).font(icons::semibold(19.0))).wrap()).on_hover_text(subject);
+                                        if let Some(z) = zone {
+                                            ui.label(RichText::new(z).size(13.0).weak());
+                                        }
                                     });
                                 });
                             });
-                            // hash, author, date, then the branches and pull requests of the commit:
-                            // one line
-                            ui.add_space(2.0);
+                            // hash, author, day, then the branches and pull requests of the commit
+                            ui.add_space(4.0);
                             ui.horizontal_wrapped(|ui| {
-                                ui.spacing_mut().item_spacing.x = 6.0;
-                                let key = |ui: &mut egui::Ui, k: &str| {
-                                    ui.label(RichText::new(k).small().weak());
-                                };
-                                key(ui, "Hash");
-                                ui.label(RichText::new(&c.hash[..c.hash.len().min(12)]).monospace().small()).on_hover_text(&c.hash);
-                                super::md::copy_button(ui, &c.hash, t!("Copier", "Copy"));
-                                ui.add_space(10.0);
-                                key(ui, t!("Auteur", "Author"));
-                                ui.label(RichText::new(d.author.split(" <").next().unwrap_or(&d.author)).small());
-                                ui.add_space(10.0);
-                                key(ui, "Date");
-                                ui.label(RichText::new(&d.date).small());
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                let weak = |t: String| RichText::new(t).size(13.0).weak();
+                                let hash = ui.add(egui::Label::new(weak(c.hash[..c.hash.len().min(7)].to_string())).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+                                if hash.on_hover_text(tf!("{}\nClic : copier", "{}\nClick: copy", c.hash)).clicked() {
+                                    menu_act = Some(HistAct::Copy(c.hash.clone()));
+                                }
+                                let author = d.author.split(" <").next().unwrap_or(&d.author);
+                                let (day, hour) = (history::day_name(&c.date, &now), c.date.get(11..).unwrap_or(""));
+                                ui.label(weak(tf!(", par {author}, {day} à {hour}", ", by {author}, {day} at {hour}"))).on_hover_text(&d.date);
                                 if !c.refs.is_empty() {
-                                    ui.add_space(10.0);
-                                    // as wide as the chips: the pull requests follow on the same line
-                                    let font = egui::FontId::proportional(11.0);
-                                    let w: f32 = c.refs.iter().map(|r| ui.fonts_mut(|f| f.layout_no_wrap(r.strip_prefix("HEAD -> ").or_else(|| r.strip_prefix("tag: ")).unwrap_or(r).to_string(), font.clone(), Color32::WHITE).size().x) + 16.0).sum();
-                                    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 20.0), Sense::hover());
-                                    history::paint_refs(ui, rect.left(), rect.center().y, &c.refs, &font);
+                                    let names: Vec<&str> = c.refs.iter().map(|r| r.strip_prefix("HEAD -> ").or_else(|| r.strip_prefix("tag: ")).unwrap_or(r)).collect();
+                                    ui.label(weak(format!(" · {}", names.join(", "))));
                                 }
                                 for pr in &commit_links {
+                                    ui.add_space(8.0);
                                     let (state, color) = super::pulls::state_badge(&pr.state, false);
                                     let tip = if pr.title.is_empty() { tf!("Pull request {state} — clic : l'ouvrir", "Pull request {state} — click: open it") } else { tf!("{}\n{state} — clic : l'ouvrir", "{}\n{state} — click: open it", pr.title) };
-                                    if ui.add(egui::Button::new(RichText::new(format!("⇄ PR #{}", pr.number)).small().color(color)).small()).on_hover_text(tip).clicked() {
+                                    if ui.link(RichText::new(format!("PR #{}", pr.number)).size(13.0).color(color)).on_hover_text(tip).clicked() {
                                         open_pr = Some(pr.number);
                                     }
                                 }
                             });
                             let body = body.trim();
                             if !body.is_empty() {
-                                egui::CollapsingHeader::new(RichText::new(t!("Message complet", "Full message")).small().weak())
-                                    .default_open(body.lines().count() <= 6)
-                                    .show(ui, |ui| {
-                                        egui::ScrollArea::vertical().id_salt("commit_msg").max_height(120.0).auto_shrink([false, true]).show(ui, |ui| {
-                                            ui.add(egui::Label::new(RichText::new(history::reflow(body)).weak()).wrap());
-                                        });
-                                    });
+                                ui.add_space(12.0);
+                                let most = (ui.available_height() * 0.35).max(60.0);
+                                egui::ScrollArea::vertical().id_salt("commit_msg").max_height(most).auto_shrink([false, true]).show(ui, |ui| {
+                                    ui.add(egui::Label::new(RichText::new(history::reflow(body)).size(15.0).line_height(Some(23.0))).wrap());
+                                });
                             }
                             chips = d.files.clone();
                         }
@@ -1211,56 +1244,44 @@ impl App {
                         ),
                     ];
                 }
-                ui.add_space(2.0);
-                ui.separator();
-                // --- files on the left (click: go to its diff), every diff one under the other on the right
-                let (adds, dels) = chips.iter().fold((0u32, 0u32), |(a, r), (_, _, s)| match s {
-                    Some((x, y)) => (a + x.unwrap_or(0), r + y.unwrap_or(0)),
-                    _ => (a, r),
-                });
-                egui::Panel::left("history_files")
-                    .resizable(true)
-                    .default_size(300.0)
-                    .size_range(180.0..=600.0)
-                    .frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 6, top: 2, bottom: 0 }))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(tf!("{} FICHIER(S)", "{} FILE(S)", chips.len())).small().strong().color(accent));
-                            ui.label(RichText::new(format!("+{adds}")).small().monospace().color(ok()));
-                            ui.label(RichText::new(format!("−{dels}")).small().monospace().color(err()));
-                            if h.diff_loading {
-                                spinner(ui);
+                // --- the files (a click: go to its diff), then every diff one under the other
+                ui.add_space(16.0);
+                let lines = |s: &Option<(Option<u32>, Option<u32>)>| s.map_or((0, 0), |(a, d)| (a.unwrap_or(0), d.unwrap_or(0)));
+                let (adds, dels) = chips.iter().map(|c| lines(&c.2)).fold((0, 0), |(a, r), (x, y)| (a + x, r + y));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(tf!("{} fichier(s), {adds} ligne(s) ajoutée(s), {dels} retirée(s)", "{} file(s), {adds} line(s) added, {dels} removed", chips.len())).font(icons::semibold(13.0)));
+                    if h.diff_loading {
+                        spinner(ui);
+                    }
+                    if let Some(d) = h.diff.as_ref().filter(|d| d.files.len() > 1) {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let folded = h.collapsed.len() >= d.files.len();
+                            if ui.link(RichText::new(if folded { t!("Tout déplier", "Unfold all") } else { t!("Tout replier", "Fold all") }).size(13.0).weak()).clicked() {
+                                h.collapsed = if folded { Default::default() } else { d.files.iter().map(|f| f.start).collect() };
                             }
-                        });
-                        ui.add_space(2.0);
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        egui::ScrollArea::vertical().id_salt("diff_files").auto_shrink([false, false]).show_rows(ui, 24.0, chips.len(), |ui, range| {
-                            for (letter, path, stats) in &chips[range] {
-                                if file_row(ui, *letter, path, *stats).clicked() {
-                                    if let Some(k) = h.diff.as_ref().and_then(|d| d.files.iter().position(|f| f.path == *path)) {
-                                        if let Some(start) = h.diff.as_ref().map(|d| d.files[k].start) {
-                                            h.collapsed.remove(&start);
-                                        }
-                                        h.jump = Some(history::FileJump::To(k));
-                                    }
-                                }
-                            }
-                        });
-                    });
-                egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 6, ..Default::default() })).show(ui, |ui| {
-                    if let Some(d) = h.diff.as_ref().filter(|d| !d.files.is_empty()) {
-                        // in a row: alone, the right-to-left layout would take the whole height
-                        ui.horizontal(|ui| {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button(t!("Tout déplier", "Unfold all")).clicked() {
-                                    h.collapsed.clear();
-                                }
-                                if ui.small_button(t!("Tout replier", "Fold all")).clicked() {
-                                    h.collapsed = d.files.iter().map(|f| f.start).collect();
-                                }
-                            });
                         });
                     }
+                });
+                ui.add_space(4.0);
+                let most = chips.iter().map(|c| lines(&c.2)).map(|(a, d)| a + d).max().unwrap_or(1).max(15);
+                let room = (ui.available_height() * 0.4).max(FILE_H * 2.0);
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    egui::ScrollArea::vertical().id_salt("diff_files").max_height(room).auto_shrink([false, true]).show_rows(ui, FILE_H, chips.len(), |ui, range| {
+                        for (letter, path, stats) in &chips[range] {
+                            if detail_file(ui, *letter, path, lines(stats), most).clicked() {
+                                if let Some(k) = h.diff.as_ref().and_then(|d| d.files.iter().position(|f| f.path == *path)) {
+                                    if let Some(start) = h.diff.as_ref().map(|d| d.files[k].start) {
+                                        h.collapsed.remove(&start);
+                                    }
+                                    h.jump = Some(history::FileJump::To(k));
+                                }
+                            }
+                        }
+                    });
+                });
+                ui.add_space(12.0);
+                egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
                     // the AI review of the changes not committed: its state, then its remarks under their lines
                     let wip_view = matches!(source, DiffSource::Worktree | DiffSource::Index);
                     let ai_rows = if wip_view { ai.rows(h.diff.as_ref()) } else { Vec::new() };
@@ -1589,6 +1610,39 @@ fn commit_box(ui: &mut egui::Ui, msg: &mut String, amend: &mut bool, pushed: boo
         });
     });
     (go, suggest, rules)
+}
+
+/// Height of a file of the commit chosen.
+const FILE_H: f32 = 32.0;
+
+/// A file of the commit chosen: its name, a bar as long as what changed in it (`most`: the file
+/// that changed the most) and its number of lines.
+fn detail_file(ui: &mut egui::Ui, letter: char, path: &str, (add, del): (u32, u32), most: u32) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), FILE_H), Sense::click());
+    let v = ui.visuals();
+    let (fg, weak) = (v.text_color(), v.weak_text_color());
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(rect, 0.0, v.widgets.hovered.weak_bg_fill);
+    }
+    p.hline(rect.x_range(), rect.top() + 0.5, v.widgets.noninteractive.bg_stroke);
+    let (cy, n, font) = (rect.center().y, add + del, egui::FontId::proportional(13.0));
+    let color = match letter {
+        'D' => err(),
+        'A' | '?' | 'U' => ok(),
+        _ => weak,
+    };
+    icons::paint_line(p, egui::pos2(rect.left() + 7.0, cy), "file", 14.0, color);
+    p.text(egui::pos2(rect.right(), cy), Align2::RIGHT_CENTER, n, font.clone(), weak);
+    let mut right = rect.right() - 34.0;
+    if rect.width() > 380.0 {
+        right -= 150.0;
+        let w = (n as f32 / most as f32 * 150.0).max(if n > 0 { 2.0 } else { 0.0 }).round();
+        p.rect_filled(egui::Rect::from_min_size(egui::pos2(right, cy - 3.0), egui::vec2(w, 6.0)), 0.0, weak);
+    }
+    let g = history::elided(ui, path, font, fg, right - rect.left() - 34.0);
+    ui.painter().galley(egui::pos2(rect.left() + 24.0, (cy - g.size().y / 2.0).round()), g, fg);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("{path}\n+{add} −{del}"))
 }
 
 /// A changed file in the list next to the diff: status letter, name, folder, lines added / removed.

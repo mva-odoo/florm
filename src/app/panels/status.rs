@@ -108,113 +108,50 @@ impl App {
         egui::Panel::bottom("status")
             .exact_size(26.0)
             .show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(s.bar).inner_margin(egui::Margin::symmetric(8, 0)))
+            .frame(egui::Frame::NONE.fill(s.bar).inner_margin(egui::Margin::symmetric(12, 0)))
             .show(ui, |ui| {
-            ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(12.0));
-            ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(12.5));
-            // Zed's muted text: readable, a step below the text of the editor
-            let muted = crate::icons::mix(ui.visuals().text_color(), s.bar, 0.22);
+            let edge = ui.max_rect().expand2(egui::vec2(12.0, 0.0));
+            ui.painter().hline(edge.x_range(), edge.top() + 0.5, egui::Stroke::new(1.0_f32, self.hl.edge()));
+            ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
+            ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
+            let muted = ui.visuals().weak_text_color();
             ui.visuals_mut().override_text_color = Some(muted);
-            ui.horizontal_centered(|ui| {
+            // the right first: what is at the left takes the rest
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 16.0;
                 let text_doc = self.docs.get(self.active).filter(|d| d.view == crate::document::View::Text).is_some();
-                // what changed (a click: the Git view); no branch: a folder holds several repositories
-                let mut go_git = false;
-                if let Some(st) = self.git.status.clone() {
-                    let n = st.entries.len();
-                    if n > 0 {
-                        let (mut add, mut del) = (0u32, 0u32);
-                        for (a, d) in st.staged_stats.values().chain(st.unstaged_stats.values()) {
-                            add += a.unwrap_or(0);
-                            del += d.unwrap_or(0);
-                        }
-                        let mut job = egui::text::LayoutJob::default();
-                        let font = egui::FontId::proportional(12.5);
-                        let fmt = |c: Color32| egui::TextFormat { font_id: font.clone(), color: c, ..Default::default() };
-                        job.append(&if n == 1 { t!("1 fichier changé", "1 changed file").to_string() } else { tf!("{n} fichiers changés", "{n} changed files") }, 0.0, fmt(muted));
-                        if add > 0 {
-                            job.append(&format!("+{add}"), 6.0, fmt(highlight::green()));
-                        }
-                        if del > 0 {
-                            job.append(&format!("−{del}"), 4.0, fmt(highlight::red()));
-                        }
-                        if ui.add(egui::Button::new(job).frame(false)).on_hover_text(t!("Clic : les voir dans la vue Git", "Click: see them in the Git view")).clicked() {
-                            go_git = true;
-                        }
-                    }
-                }
-                if go_git {
-                    self.pending.push(Cmd::ShowGit);
-                }
-                // Claude: finished and not seen yet, waiting for you, working
-                let weak = muted;
-                let (busy, waiting, done) = self.claude_states();
-                if let Some((id, lit)) = done {
-                    let col = if lit { ok() } else { weak };
-                    if state_chip(ui, icons::ViewIcon::Claude, Mark::Done, t!("Claude a fini", "Claude has finished"), col).on_hover_text(t!("Claude a fini de répondre · clic : voir la réponse", "Claude has finished answering · click: see the answer")).clicked() {
-                        self.claude_go_to(id);
-                    }
-                }
-                if !waiting.is_empty() {
-                    let n = waiting.len();
-                    let text = if n > 1 { tf!("{n} conversations attendent ta réponse", "{n} conversations wait for your answer") } else { t!("Claude attend ta réponse", "Claude waits for your answer").to_string() };
-                    // what it waits for, as Claude Code says it (a permission, a question)
-                    let what = self.claude_waiting_for().unwrap_or_else(|| t!("Claude attend ta réponse à ses questions", "Claude waits for your answer to its questions").to_string());
-                    let tip = tf!("{what} · clic : y aller (Ctrl+Alt+W : la suivante)", "{what} · click: go there (Ctrl+Alt+W: the next one)");
-                    if state_chip(ui, icons::ViewIcon::Claude, Mark::Waiting, &text, warn()).on_hover_text(tip).clicked() {
-                        self.claude_next_waiting();
-                    }
-                }
-                if busy > 0 {
-                    let text = if busy > 1 { tf!("{busy} conversations au travail", "{busy} conversations working") } else { t!("Claude au travail", "Claude working").to_string() };
-                    if state_chip(ui, icons::ViewIcon::Claude, Mark::Working, &text, self.hl.colors.accent).on_hover_text(t!("Claude répond", "Claude is answering")).clicked() {
-                        self.open_claude();
-                    }
-                }
-                // the diagnostic of the line, then the message of the moment (a click: the last ones)
-                if let Some(d) = self.docs.get(self.active).filter(|_| text_doc) {
-                    let l = d.line_col(d.primary_sel().head).0;
-                    if let Some(g) = d.diagnostics.iter().find(|g| g.line == l) {
-                        let col = if g.severity == Severity::Error { err() } else { warn() };
-                        ui.add(egui::Label::new(RichText::new(&g.message).color(col)).truncate());
-                    }
-                }
-                if let Some(m) = self.status.as_ref().filter(|m| m.shown()) {
-                    let text = if m.error { RichText::new(format!("⚠ {}", m.text)).color(err()) } else { RichText::new(&m.text).weak() };
-                    let r = ui.add(egui::Label::new(text).truncate().sense(Sense::click())).on_hover_text(t!("Derniers messages", "Last messages"));
-                    if r.clicked() {
-                        egui::Popup::toggle_id(ui.ctx(), messages_popup_id());
-                    }
-                    // the message disappears by itself: a repaint when its time is over
-                    let left = Duration::from_secs(if m.error { 15 } else { 6 }).saturating_sub(m.at.elapsed());
-                    ctx.request_repaint_after(left);
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // at the right end, the views of the bottom panel as tabs of their icon:
-                    // Terminal, Débogueur, Problèmes, Sortie (a click shows it, again hides it)
-                    self.bottom_tabs(ui);
-                    ui.add_space(8.0);
-                    // the file: its position, indentation, syntax (from the right); a click on the
-                    // syntax picks another one, on the indentation switches spaces / tabs
+                {
+                    // the file: its position, its language (a click: another one, the indentation)
                     let mut pending = Vec::new();
                     if let Some(d) = self.docs.get(self.active).filter(|_| text_doc) {
                         let p = d.primary_sel();
                         let (l, c) = d.line_col(p.head);
                         let pos = if d.sels.len() > 1 {
-                            tf!("{} sélections · {}:{}", "{} selections · {}:{}", d.sels.len(), l + 1, c + 1)
+                            tf!("{} sélections · ligne {}, col. {}", "{} selections · line {}, col. {}", d.sels.len(), l + 1, c + 1)
                         } else if !p.is_empty() {
-                            tf!("{} caractères · {}:{}", "{} characters · {}:{}", p.end() - p.start(), l + 1, c + 1)
+                            tf!("{} caractères · ligne {}, col. {}", "{} characters · line {}, col. {}", p.end() - p.start(), l + 1, c + 1)
                         } else {
-                            format!("{}:{}", l + 1, c + 1)
+                            tf!("Ligne {}, col. {}", "Line {}, col. {}", l + 1, c + 1)
                         };
-                        ui.label(pos).on_hover_text(t!("Ligne : colonne (Ctrl+G : aller à une ligne)", "Line: column (Ctrl+G: go to a line)"));
-                        let flat = |ui: &mut egui::Ui, text: String, tip: &str| ui.add(egui::Button::new(text).frame(false)).on_hover_text(tip);
-                        let ind = if d.use_spaces { tf!("Espaces : {}", "Spaces: {}", d.tab_size) } else { tf!("Tabulations : {}", "Tabs: {}", d.tab_size) };
-                        if flat(ui, ind, t!("Indentation · clic : passer aux espaces / aux tabulations", "Indentation · click: switch to spaces / tabs")).clicked() {
-                            toggle_spaces = true;
+                        if ui.add(egui::Button::new(pos).frame(false)).on_hover_text(t!("Aller à une ligne (Ctrl+G)", "Go to a line (Ctrl+G)")).clicked() {
+                            pending.push(Cmd::GotoLine);
                         }
-                        if flat(ui, d.syntax.clone(), t!("Syntaxe du fichier · clic : en choisir une autre", "Syntax of the file · click: choose another one")).clicked() {
-                            pending.push(Cmd::SetSyntax);
-                        }
+                        let ind = if d.use_spaces { tf!("Indentation : {} espaces", "Indentation: {} spaces", d.tab_size) } else { tf!("Indentation : tabulations de {}", "Indentation: tabs of {}", d.tab_size) };
+                        ui.scope(|ui| {
+                            crate::view_bar::flat(ui, |ui| ui.menu_button(&d.syntax, |ui| {
+                                ui.visuals_mut().override_text_color = None;
+                                if ui.button(t!("Choisir un autre langage…", "Choose another language…")).clicked() {
+                                    pending.push(Cmd::SetSyntax);
+                                    ui.close();
+                                }
+                                if ui.button(if d.use_spaces { t!("Indenter avec des tabulations", "Indent with tabs") } else { t!("Indenter avec des espaces", "Indent with spaces") }).clicked() {
+                                    toggle_spaces = true;
+                                    ui.close();
+                                }
+                            }))
+                            .response
+                            .on_hover_text(ind);
+                        });
                         // LF is the usual: only CRLF is said
                         if d.crlf {
                             ui.label("CRLF").on_hover_text(t!("Fins de ligne Windows : le fichier est enregistré ainsi", "Windows line endings: the file is saved so"));
@@ -250,7 +187,57 @@ impl App {
                             }
                         }
                     }
+                    self.bottom_tabs(ui, &mut pending);
                     self.pending.extend(pending);
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                if let Some(st) = self.git.status.as_ref().filter(|_| self.showing(document::View::Git)) {
+                    let repo = self.repo.as_deref().map(|r| self.repo_label(r)).unwrap_or_default();
+                    ui.label(format!("{repo} / {}", st.branch));
+                }
+                // Claude: finished and not seen yet, waiting for you, working
+                let weak = muted;
+                let (busy, waiting, done) = self.claude_states();
+                if let Some((id, lit)) = done {
+                    let col = if lit { ok() } else { weak };
+                    if state_chip(ui, icons::ViewIcon::Claude, Some(Mark::Done), t!("Claude a fini", "Claude has finished"), col).on_hover_text(t!("Claude a fini de répondre · clic : voir la réponse", "Claude has finished answering · click: see the answer")).clicked() {
+                        self.claude_go_to(id);
+                    }
+                }
+                if !waiting.is_empty() {
+                    let n = waiting.len();
+                    let text = if n > 1 { tf!("{n} conversations attendent ta réponse", "{n} conversations wait for your answer") } else { t!("Claude attend ta réponse", "Claude waits for your answer").to_string() };
+                    // what it waits for, as Claude Code says it (a permission, a question)
+                    let what = self.claude_waiting_for().unwrap_or_else(|| t!("Claude attend ta réponse à ses questions", "Claude waits for your answer to its questions").to_string());
+                    let tip = tf!("{what} · clic : y aller (Ctrl+Alt+W : la suivante)", "{what} · click: go there (Ctrl+Alt+W: the next one)");
+                    if state_chip(ui, icons::ViewIcon::Claude, Some(Mark::Waiting), &text, warn()).on_hover_text(tip).clicked() {
+                        self.claude_next_waiting();
+                    }
+                }
+                if busy > 0 {
+                    let text = if busy > 1 { tf!("{busy} conversations au travail", "{busy} conversations working") } else { t!("Claude au travail", "Claude working").to_string() };
+                    if state_chip(ui, icons::ViewIcon::Claude, Some(Mark::Working), &text, self.hl.colors.accent).on_hover_text(t!("Claude répond", "Claude is answering")).clicked() {
+                        self.open_claude();
+                    }
+                }
+                // the diagnostic of the line, then the message of the moment (a click: the last ones)
+                if let Some(d) = self.docs.get(self.active).filter(|_| text_doc) {
+                    let l = d.line_col(d.primary_sel().head).0;
+                    if let Some(g) = d.diagnostics.iter().find(|g| g.line == l) {
+                        let col = if g.severity == Severity::Error { err() } else { warn() };
+                        ui.add(egui::Label::new(RichText::new(&g.message).color(col)).truncate());
+                    }
+                }
+                if let Some(m) = self.status.as_ref().filter(|m| m.shown()) {
+                    let text = if m.error { RichText::new(format!("⚠ {}", m.text)).color(err()) } else { RichText::new(&m.text).weak() };
+                    let r = ui.add(egui::Label::new(text).truncate().sense(Sense::click())).on_hover_text(t!("Derniers messages", "Last messages"));
+                    if r.clicked() {
+                        egui::Popup::toggle_id(ui.ctx(), messages_popup_id());
+                    }
+                    // the message disappears by itself: a repaint when its time is over
+                    let left = Duration::from_secs(if m.error { 15 } else { 6 }).saturating_sub(m.at.elapsed());
+                    ctx.request_repaint_after(left);
+                }
                 });
             });
         });
@@ -410,76 +397,54 @@ impl App {
 }
 
 impl App {
-    /// The views of the bottom panel as tabs of their icon, at the right end of the status bar
-    /// (laid out right to left): Terminal, Débogueur, Problèmes (their number), Sortie.
-    fn bottom_tabs(&mut self, ui: &mut egui::Ui) {
-        let tc = self.hl.tab_colors();
-        let (accent, muted) = (self.hl.colors.accent, tc.text_inactive);
+    /// At the right of the status bar (laid out right to left): the terminal, the debugger while it
+    /// runs, the problems, the last messages when one is an error, the branch.
+    fn bottom_tabs(&mut self, ui: &mut egui::Ui, pending: &mut Vec<Cmd>) {
+        let (fg, muted) = (self.hl.colors.fg, ui.visuals().weak_text_color());
         let errs: usize = self.docs.iter().flat_map(|d| d.diagnostics.iter()).filter(|g| g.severity == Severity::Error).count();
         let warns: usize = self.docs.iter().map(|d| d.diagnostics.len()).sum::<usize>() - errs;
-        let debug_color = match self.debug_status() {
-            Some(true) => Some(warn()),
-            Some(false) => Some(ok()),
-            None => None,
-        };
         let keys = |c: Cmd| {
             let k = self.keymap.label(c);
             if k.is_empty() { String::new() } else { format!(" ({k})") }
         };
-        let problems = if errs + warns > 0 { Some((format!("{}", errs + warns), if errs > 0 { err() } else { warn() })) } else { None };
-        let tabs = [
-            (BottomTab::Output, icons::ViewIcon::Output, format!("{}{}", t!("Sortie", "Output"), keys(Cmd::ShowOutput)), Cmd::ShowOutput, None, None),
-            (BottomTab::Problems, icons::ViewIcon::Problems, tf!("Problèmes : {errs} erreur(s), {warns} avertissement(s){}", "Problems: {errs} error(s), {warns} warning(s){}", keys(Cmd::ShowProblems)), Cmd::ShowProblems, problems.as_ref().map(|p| p.1), problems.as_ref().map(|p| p.0.clone())),
-            (BottomTab::Debug, icons::ViewIcon::Debug, format!("{}{}", t!("Débogueur", "Debugger"), keys(Cmd::DebugStart)), Cmd::DebugShow, debug_color, None),
-            (BottomTab::Terminal, icons::ViewIcon::Terminal, format!("Terminal{}", keys(Cmd::ToggleTerminal)), Cmd::ToggleTerminal, None, None),
-        ];
-        ui.spacing_mut().item_spacing.x = 0.0;
-        self.messages_tab(ui, &tc, muted);
-        // the screens of the extensions put at the bottom, at the left of the terminal
-        let exts = self.ext_view_entries(super::super::extensions::Place::Bottom);
-        let mut open_ext = None;
-        let tabs: Vec<_> = tabs
-            .into_iter()
-            .map(|(tab, icon, tip, cmd, color, note)| (tab, icon, tip, Some(cmd), color, note))
-            .chain(exts.iter().map(|e| (BottomTab::Ext(e.key), icons::ViewIcon::Glyph(e.glyph), e.title.clone(), None, None, None)))
-            .collect();
-        for (tab, icon, tip, cmd, color, note) in tabs {
-            let shown = self.bottom == Some(tab);
-            let color = color.unwrap_or(if shown { accent } else { muted });
-            let note_g = note.map(|n| ui.painter().layout_no_wrap(n, egui::FontId::proportional(11.5), color));
-            let w = 34.0 + note_g.as_ref().map_or(0.0, |g| g.size().x + 4.0);
-            let (rect, r) = ui.allocate_exact_size(egui::vec2(w, ui.available_height()), Sense::click());
-            let rect = egui::Rect::from_min_max(rect.min.round(), rect.max.round());
-            let p = ui.painter();
-            // the one shown on the panel's background: they join
-            let fill = if shown { self.hl.bottom_paper() } else if r.hovered() { tc.close_hover } else { tc.bar };
-            p.rect_filled(rect, 0.0, fill);
-            let line = egui::Stroke::new(1.0_f32, tc.border);
-            // laid out from the right (after the messages): each one draws its left line
-            p.vline(rect.left() + 0.5, rect.y_range(), line);
-            let icon_at = egui::pos2(rect.left() + 17.0, rect.center().y);
-            icons::paint_view(p, icon_at, icon, color);
-            if let Some(g) = note_g {
-                p.galley(egui::pos2(rect.left() + 28.0, rect.center().y - g.size().y / 2.0), g, color);
-            }
-            if r.hovered() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            if r.on_hover_text(tip).clicked() {
+        // `tab`: the view of the bottom panel it opens, a second click hides it
+        let mut items: Vec<(Option<BottomTab>, icons::ViewIcon, String, String, Cmd, Color32)> = Vec::new();
+        items.push((Some(BottomTab::Terminal), icons::ViewIcon::Terminal, "Terminal".into(), format!("Terminal{}", keys(Cmd::ToggleTerminal)), Cmd::ToggleTerminal, muted));
+        if let Some(paused) = self.debug_status() {
+            items.push((Some(BottomTab::Debug), icons::ViewIcon::Debug, t!("Débogueur", "Debugger").into(), t!("Débogueur", "Debugger").into(), Cmd::DebugShow, if paused { warn() } else { ok() }));
+        }
+        let color = if errs > 0 { err() } else if warns > 0 { warn() } else { muted };
+        items.push((Some(BottomTab::Problems), icons::ViewIcon::Problems, (errs + warns).to_string(), tf!("Problèmes : {errs} erreur(s), {warns} avertissement(s){}", "Problems: {errs} error(s), {warns} warning(s){}", keys(Cmd::ShowProblems)), Cmd::ShowProblems, color));
+        if let Some(st) = self.git.status.as_ref().filter(|_| crate::features::on(crate::features::Feature::Git)) {
+            let n = st.entries.len();
+            let tip = if n == 0 { tf!("Vue Git{}", "Git view{}", keys(Cmd::ShowGit)) } else { tf!("{n} fichier(s) changé(s) · clic : la vue Git{}", "{n} changed file(s) · click: the Git view{}", keys(Cmd::ShowGit)) };
+            items.push((None, icons::ViewIcon::Git, st.branch.clone(), tip, Cmd::ShowGit, muted));
+        }
+        for (tab, icon, text, tip, cmd, color) in items {
+            let shown = tab.is_some() && self.bottom == tab;
+            if state_chip(ui, icon, None, &text, if shown && color == muted { fg } else { color }).on_hover_text(tip).clicked() {
                 if shown {
                     self.bottom = None;
-                } else if let Some(cmd) = cmd {
-                    self.pending.push(cmd);
                 } else {
-                    open_ext = exts.iter().position(|e| BottomTab::Ext(e.key) == tab);
+                    pending.push(cmd);
                 }
             }
         }
-        if let Some(i) = open_ext {
-            self.ext_view_open(&exts[i]);
+        self.messages_popup(ui);
+        // the screens of the extensions put at the bottom
+        let exts = self.ext_view_entries(super::super::extensions::Place::Bottom);
+        for e in &exts {
+            let shown = self.bottom == Some(BottomTab::Ext(e.key));
+            let (rect, r) = ui.allocate_exact_size(egui::vec2(18.0, 22.0), Sense::click());
+            icons::paint_view(ui.painter(), rect.center(), icons::ViewIcon::Glyph(e.glyph), if shown || r.hovered() { fg } else { muted });
+            if r.on_hover_text(&e.title).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                if shown {
+                    self.bottom = None;
+                } else {
+                    self.ext_view_open(e);
+                }
+            }
         }
-        ui.spacing_mut().item_spacing.x = 8.0;
-        ui.add_space(6.0);
     }
 }
 
@@ -489,24 +454,17 @@ fn messages_popup_id() -> egui::Id {
 }
 
 impl App {
-    /// At the right end of the status bar, beside the views of the bottom panel: the last messages
-    /// (one may have gone too fast), red while an error is shown.
-    fn messages_tab(&mut self, ui: &mut egui::Ui, tc: &crate::highlight::TabColors, muted: Color32) {
-        let (rect, r) = ui.allocate_exact_size(egui::vec2(34.0, ui.available_height()), Sense::click());
-        let rect = egui::Rect::from_min_max(rect.min.round(), rect.max.round());
-        let open = egui::Popup::is_id_open(ui.ctx(), messages_popup_id());
-        let error = self.status.as_ref().is_some_and(|m| m.shown() && m.error);
-        let p = ui.painter();
-        p.rect_filled(rect, 0.0, if open || r.hovered() { tc.close_hover } else { tc.bar });
-        let line = egui::Stroke::new(1.0_f32, tc.border);
-        p.vline(rect.left() + 0.5, rect.y_range(), line);
-        p.vline(rect.right() - 0.5, rect.y_range(), line);
-        let color = if error { err() } else if open { self.hl.colors.accent } else { muted };
-        icons::paint_view(p, egui::pos2(rect.left() + 17.0, rect.center().y), icons::ViewIcon::Messages, color);
-        if r.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    /// The last messages (one may have gone too fast): a bell once there is one, red while an error is shown.
+    fn messages_popup(&mut self, ui: &mut egui::Ui) {
+        if self.status_log.is_empty() {
+            return;
         }
-        let r = r.on_hover_text(t!("Derniers messages", "Last messages"));
+        let (rect, r) = ui.allocate_exact_size(egui::vec2(18.0, 22.0), Sense::click());
+        let error = self.status.as_ref().is_some_and(|m| m.shown() && m.error);
+        let v = ui.visuals();
+        let color = if error { err() } else if r.hovered() { v.widgets.hovered.fg_stroke.color } else { v.weak_text_color() };
+        icons::paint_line(ui.painter(), rect.center(), "bell", 14.0, color);
+        let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("Derniers messages", "Last messages"));
         if r.clicked() {
             egui::Popup::toggle_id(ui.ctx(), messages_popup_id());
         }
@@ -515,9 +473,6 @@ impl App {
             ui.visuals_mut().override_text_color = None;
             ui.set_max_width(560.0);
             ui.label(RichText::new(t!("Derniers messages", "Last messages")).small().weak());
-            if log.is_empty() {
-                ui.label(RichText::new(t!("Aucun message pour l'instant.", "No message yet.")).weak());
-            }
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                 for m in log.iter().rev() {
                     let secs = m.at.elapsed().as_secs();
@@ -533,9 +488,8 @@ impl App {
     }
 }
 
-/// A state of the status bar: the icon of its view and a short text, without a frame.
 /// A state of the Claude conversations, by its sign as in their list: ✓ finished, ● waits for
-/// you, ◌ works (the color alone did not tell them apart, their icon being the same).
+/// you, ◌ works (the color alone did not tell them apart).
 #[derive(Clone, Copy)]
 enum Mark {
     Done,
@@ -543,28 +497,30 @@ enum Mark {
     Working,
 }
 
-fn state_chip(ui: &mut egui::Ui, icon: icons::ViewIcon, mark: Mark, text: &str, color: Color32) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(12.5), color);
-    let (rect, r) = ui.allocate_exact_size(egui::vec2(galley.size().x + 38.0, 22.0), Sense::click());
-    let p = ui.painter();
+/// A part of the status bar: the icon of its view, the sign of a state and a short text.
+fn state_chip(ui: &mut egui::Ui, icon: icons::ViewIcon, mark: Option<Mark>, text: &str, color: Color32) -> egui::Response {
+    let text_x = if mark.is_some() { 34.0 } else { 20.0 };
+    let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(13.0), color);
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(galley.size().x + text_x, 22.0), Sense::click());
     if r.hovered() {
-        p.rect_filled(rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(rect.expand2(egui::vec2(5.0, 0.0)), 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
     }
-    icons::paint_view(p, egui::pos2(rect.left() + 10.0, rect.center().y), icon, color);
-    let m = egui::pos2(rect.left() + 25.0, rect.center().y);
+    icons::paint_line(ui.painter(), egui::pos2(rect.left() + 7.0, rect.center().y), icon.name(), 14.0, color);
+    let m = egui::pos2(rect.left() + 24.0, rect.center().y);
     match mark {
-        Mark::Done => {
-            p.text(m, egui::Align2::CENTER_CENTER, "✓", egui::FontId::proportional(12.0), color);
+        Some(Mark::Done) => {
+            ui.painter().text(m, egui::Align2::CENTER_CENTER, "✓", egui::FontId::proportional(12.0), color);
         }
-        Mark::Waiting => {
-            p.circle_filled(m, 3.5, color);
+        Some(Mark::Waiting) => {
+            ui.painter().circle_filled(m, 3.5, color);
         }
-        Mark::Working => {
-            p.circle_stroke(m, 3.5, egui::Stroke::new(1.2_f32, color));
+        Some(Mark::Working) => {
+            ui.painter().circle_stroke(m, 3.5, egui::Stroke::new(1.2_f32, color));
         }
+        None => {}
     }
-    p.galley(egui::pos2(rect.left() + 32.0, rect.center().y - galley.size().y / 2.0), galley, color);
-    r
+    ui.painter().galley(egui::pos2(rect.left() + text_x, (rect.center().y - galley.size().y / 2.0).round()), galley, color);
+    r.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// The badge of a news line (`[ADD] Zone : …`: Nouveau, accent) and its text without the tag.
@@ -615,13 +571,7 @@ mod tests {
         let x0 = if mac { crate::app::title_bar::MAC_BUTTONS_W } else { 0.0 };
         let before = frame(&mut app, Vec::new());
         let before = frame(&mut app, Vec::new()).into_iter().chain(before).collect::<Vec<_>>();
-        let version = |texts: &[String]| texts.iter().any(|t| t.contains(crate::update::current()));
-        // the version is in the menu of the preferences, the views' names in their tooltips
-        assert!(!version(&before), "{before:?}");
         assert!(!before.iter().any(|t| t == "Édition"));
-        for not in ["Fichiers", "Recherche"] {
-            assert!(!before.iter().any(|t| t == not), "{not}: {before:?}");
-        }
         let click = |app: &mut App, at: egui::Pos2| {
             let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
             frame(app, vec![egui::Event::PointerMoved(at)]);
@@ -640,7 +590,7 @@ mod tests {
         app.pending.clear();
         let side = app.own_title_bar() && crate::os::window_controls() == crate::os::Controls::Side;
         let right = screen.width() - if side { crate::app::title_bar::WINDOW_BUTTONS_W } else { 0.0 } - 6.0;
-        click(&mut app, egui::pos2(right - 15.0, mid));
+        click(&mut app, egui::pos2(right - 18.0, mid));
         assert!(app.pending.contains(&Cmd::OpenSettings), "{:?}", app.pending);
         let _ = std::fs::remove_dir_all(&dir);
     }

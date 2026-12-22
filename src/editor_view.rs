@@ -60,6 +60,8 @@ pub struct ViewOpts<'a> {
     pub wrap: bool,
     /// Git changes inside the text (deleted lines in red, added in green).
     pub inline_diff: bool,
+    /// The lines in a change of Claude: true, it waits for a look (tinted, a bar at their left).
+    pub review: &'a HashMap<usize, bool>,
     /// The class / function lines around the top of the view stay pinned there.
     pub sticky: bool,
     /// Columns of the vertical rulers.
@@ -97,6 +99,11 @@ pub struct ViewOpts<'a> {
     pub git_gutter: bool,
 }
 
+fn no_review() -> &'static HashMap<usize, bool> {
+    static NONE: std::sync::LazyLock<HashMap<usize, bool>> = std::sync::LazyLock::new(HashMap::new);
+    &NONE
+}
+
 impl Default for ViewOpts<'_> {
     fn default() -> Self {
         ViewOpts {
@@ -105,6 +112,7 @@ impl Default for ViewOpts<'_> {
             minimap: false,
             wrap: false,
             inline_diff: false,
+            review: no_review(),
             sticky: false,
             rulers: &[],
             notes: &[],
@@ -800,6 +808,12 @@ fn text_area(
             painter.rect_filled(r, 0.0, mix(c.bg, highlight::yellow(), 0.22));
         }
 
+        let review_tint = mix(c.bg, c.accent, if hl.is_light() { 0.10 } else { 0.11 });
+        let review_bar = |waits: bool| if waits { c.accent } else { hl.edge() };
+        for l in (first..=last).filter(|l| opts.review.get(l) == Some(&true) && !rm.is_hidden(*l)) {
+            painter.rect_filled(Rect::from_min_size(Pos2::new(gx, line_y(l)), egui::vec2(vp.width(), line_h(l))), 0.0, review_tint);
+        }
+
         // current line(s)
         for s in doc.sels.iter().filter(|_| opts.current_line) {
             if s.is_empty() {
@@ -1438,6 +1452,15 @@ fn text_area(
                 }
             }
         }
+        for l in (first..=last).filter(|&l| !rm.is_hidden(l)) {
+            if let Some(&waits) = opts.review.get(&l) {
+                let row = Rect::from_min_size(Pos2::new(gx, line_y(l)), egui::vec2(gutter_w, line_h(l)));
+                if waits {
+                    painter.rect_filled(row, 0.0, review_tint);
+                }
+                painter.rect_filled(row.with_max_x(gx + 4.0), 0.0, review_bar(waits));
+            }
+        }
         let cursor_lines: HashSet<usize> = doc.sels.iter().map(|s| doc.rope.char_to_line(s.head)).collect();
         let bookmarks: HashSet<usize> = doc.bookmark_lines().into_iter().collect();
         let breakpoints: HashSet<usize> = if opts.debug { doc.breakpoint_lines().into_iter().collect() } else { HashSet::new() };
@@ -1480,7 +1503,7 @@ fn text_area(
                 Some(Severity::Error) => highlight::red(),
                 Some(_) => highlight::yellow(),
                 None if cursor_lines.contains(&l) => c.fg,
-                None => c.gutter_fg.gamma_multiply(0.55),
+                None => c.gutter_fg,
             };
             if opts.line_numbers {
                 let n = if opts.relative_numbers && l != caret_line { l.abs_diff(caret_line) } else { l + 1 };
@@ -1550,7 +1573,7 @@ fn text_area(
             } else if gutter_hover && doc.can_fold(l) {
                 crate::icons::paint_chevron(painter, arrow, true, c.gutter_fg);
             }
-            if let Some(m) = doc.git_marks.get(&l).filter(|_| opts.git_gutter) {
+            if let Some(m) = doc.git_marks.get(&l).filter(|m| opts.git_gutter && (**m == GitMark::Deleted || !opts.review.contains_key(&l))) {
                 let col = match m {
                     GitMark::Added => highlight::green(),
                     GitMark::Modified => highlight::yellow(),

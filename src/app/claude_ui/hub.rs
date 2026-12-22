@@ -323,7 +323,7 @@ impl App {
         // with several accounts, each conversation says its own
         let accounts = self.claude_accounts();
         // the files changed are at the right of the conversation when it is in a Git repository
-        let side_changes = self.claude_repo_status(hub).is_some_and(|(_, st)| !st.entries.is_empty());
+        let side_changes = self.review().is_some();
         let mut rows: Vec<Row> = self
             .all_convs()
             .map(|c| {

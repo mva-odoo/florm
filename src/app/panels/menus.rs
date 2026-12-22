@@ -18,7 +18,7 @@ impl App {
         if r.hovered() {
             ui.painter().rect_filled(r.rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
         }
-        crate::logo::paint(ui.painter(), r.rect.shrink(4.0), false);
+        crate::logo::paint(ui.painter(), r.rect.shrink(2.0), self.hl.colors.fg, self.hl.colors.accent);
         self.pending.extend(picked);
     }
 

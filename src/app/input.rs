@@ -251,6 +251,10 @@ impl App {
                     self.leave_tab(document::View::Settings);
                 } else if peek_open {
                     self.docs[self.active].peek = None;
+                } else if self.search_side && self.search.typing {
+                    self.search_side = false;
+                    self.search.typing = false;
+                    self.focus_editor(ctx);
                 } else if self.find.open {
                     self.find.open = false;
                 } else if let Some(d) = self.docs.get_mut(self.active) {
@@ -293,9 +297,7 @@ impl App {
                 }
             }
             FindInFiles | FindInFilesTab => {
-                // a page of its own (an editor tab)
-                self.open_search_tab();
-                self.search.focus = true;
+                self.open_search();
                 if let Some(d) = self.docs.get(self.active) {
                     let p = d.primary_sel();
                     let t = d.slice(p.start(), p.end());
@@ -596,7 +598,7 @@ impl App {
                 let w = self.word_under_cursor();
                 if !w.is_empty() {
                     self.search.q.pattern = w;
-                    self.open_search_tab();
+                    self.open_search();
                     self.start_search();
                 }
             }

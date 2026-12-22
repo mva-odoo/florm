@@ -460,7 +460,7 @@ impl App {
             .collect();
     }
 
-    /// The Claude tab: the bar at the top, the terminal of `claude` (its session is in the list).
+    /// The Claude tab: the terminal of `claude` (its session is in the list).
     pub(super) fn claude_ui(&mut self, ui: &mut egui::Ui) {
         if self.install_guide(ui, crate::tools::Tool::Claude, true) {
             return;
@@ -469,27 +469,13 @@ impl App {
         if !cfg!(test) || !NO_START.load(std::sync::atomic::Ordering::Relaxed) {
             self.claude_term_start();
         }
-        let dir_name = self.claude.dir.as_deref().map(|d| self.repo_label(d)).unwrap_or_default();
-        // the repositories of the opened folder, then the recent projects: any of them, not only a repository
-        let mut dirs: Vec<(PathBuf, String)> = self.repos.iter().map(|r| (r.clone(), self.repo_label(r))).collect();
-        for p in self.projects.iter().filter(|p| crate::stat_cache::is_dir(&p.path)) {
-            if !dirs.iter().any(|(d, _)| *d == p.path) {
-                dirs.push((p.path.clone(), format!("{}  ·  {}", p.name, p.path.display())));
-            }
-        }
-        if let Some(d) = self.claude.dir.as_ref().filter(|d| !dirs.iter().any(|(x, _)| x == *d)) {
-            dirs.insert(0, (d.clone(), d.display().to_string()));
-        }
         // an image file dropped on it is given to it (seen at the next frame)
         self.claude.drop_area = Some((ui.ctx().cumulative_pass_nr(), ui.max_rect()));
-        let accounts = self.claude_accounts();
-        let account_name = claude_account::find(&accounts, &self.claude.account).name.clone();
+        let dirs = if self.claude.term.is_none() { self.claude_dirs() } else { Vec::new() };
         let (term, colors, light) = (&mut self.term, self.hl.colors, self.hl.is_light());
         let max_columns = self.settings.claude_max_columns;
         let c = &mut self.claude;
-        let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox };
-        let mut a = bar::bar(ui, c, d);
-        let (mut paste_image, mut open_folder) = (false, false);
+        let (mut paste_image, mut open_folder, mut start_in) = (false, false, None);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(colors.bg)).show(ui, |ui| match c.term {
             Some(id) => {
                 // at most `claude_max_columns` columns, centered (0: the whole width)
@@ -514,7 +500,7 @@ impl App {
                     for (dir, label) in dirs.iter().take(6) {
                         let b = egui::Button::new(RichText::new(label).size(13.0)).min_size(egui::vec2(260.0, 30.0));
                         if ui.add(b).on_hover_text(dir.display().to_string()).clicked() {
-                            a.dir = Some(dir.clone());
+                            start_in = Some(dir.clone());
                         }
                         ui.add_space(4.0);
                     }
@@ -527,6 +513,9 @@ impl App {
                 });
             }
         });
+        if let Some(d) = start_in {
+            self.claude_set_dir(d);
+        }
         if open_folder {
             self.pending.push(Cmd::OpenFolder);
         }
@@ -535,6 +524,31 @@ impl App {
             let label = t!("Image collée", "Pasted image").to_string();
             self.jobs.spawn(move || JobResult::ClaudeImage { label, png: clipboard_image().ok_or_else(|| t!("pas d'image dans le presse-papiers", "no image in the clipboard").to_string()) });
         }
+    }
+
+    /// The folders it can start in.
+    fn claude_dirs(&self) -> Vec<(PathBuf, String)> {
+        // the repositories of the opened folder, then the recent projects: any of them, not only a repository
+        let mut dirs: Vec<(PathBuf, String)> = self.repos.iter().map(|r| (r.clone(), self.repo_label(r))).collect();
+        for p in self.projects.iter().filter(|p| crate::stat_cache::is_dir(&p.path)) {
+            if !dirs.iter().any(|(d, _)| *d == p.path) {
+                dirs.push((p.path.clone(), format!("{}  ·  {}", p.name, p.path.display())));
+            }
+        }
+        if let Some(d) = self.claude.dir.as_ref().filter(|d| !dirs.iter().any(|(x, _)| x == *d)) {
+            dirs.insert(0, (d.clone(), d.display().to_string()));
+        }
+        dirs
+    }
+
+    /// What it works with, in the title bar.
+    pub(super) fn claude_bar(&mut self, ui: &mut egui::Ui) {
+        let dir_name = self.claude.dir.as_deref().map(|d| self.repo_label(d)).unwrap_or_default();
+        let dirs = self.claude_dirs();
+        let accounts = self.claude_accounts();
+        let account_name = claude_account::find(&accounts, &self.claude.account).name.clone();
+        let d = bar::BarData { dirs: &dirs, dir_name: &dir_name, accounts: &accounts, account_name: &account_name, sandbox: self.settings.claude_sandbox };
+        let a = bar::bar(ui, &mut self.claude, d);
         self.claude_apply(a);
     }
 

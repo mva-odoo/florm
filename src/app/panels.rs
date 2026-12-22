@@ -14,7 +14,10 @@ impl App {
     pub(super) fn central(&mut self, ui: &mut egui::Ui) {
         let ctx = &ui.ctx().clone();
         self.normalize_panes();
-        self.panes.drop_zones = DropZones::default();
+        // the bar at the top put its tabs there
+        if !self.tabs_in_title() {
+            self.panes.drop_zones = DropZones::default();
+        }
         if std::mem::take(&mut self.pending_focus) {
             ctx.memory_mut(|m| m.request_focus(editor_id()));
         }
@@ -48,6 +51,9 @@ impl App {
             }
             return;
         }
+        if files {
+            self.review_column(ui);
+        }
         egui::CentralPanel::default().frame(outer).show(ui, |ui| {
             // a view (Claude, Git…): alone, without the tabs of the files
             if !files {
@@ -78,7 +84,6 @@ impl App {
                 });
                 return;
             }
-            self.tabs_strip(ui, None);
             let area = ui.available_rect_before_wrap();
             self.panes.drop_zones.panes.push((0, area));
             if self.active < self.docs.len() {
@@ -249,7 +254,7 @@ impl App {
             let dim = ui.visuals().weak_text_color();
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(44.0), Sense::hover());
-                logo::paint(ui.painter(), r, false);
+                logo::paint(ui.painter(), r, self.hl.colors.fg, self.hl.colors.accent);
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
                     ui.add_space(2.0);

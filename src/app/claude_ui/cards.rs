@@ -1,5 +1,5 @@
 //! The commands Claude hands over (`florm-terminal <command>`: they cannot run in its sandbox),
-//! shown as cards in the column at the right of the conversation: the command, the folder, ▶ Lancer, ✏ Modifier, Annuler.
+//! shown in the review: the command and its ▶, Modifier, Refuser.
 //! Nothing runs before the click. A card warns when the command runs a file Claude changed in the
 //! conversation (a script, or a build of the project: `cargo`, `npm`…), which the command line
 //! alone does not show.
@@ -102,7 +102,7 @@ pub(in crate::app) fn risks(cmd: &str, cwd: &Path, changed: &[PathBuf]) -> Vec<(
     let n = changed.iter().filter(|c| c.starts_with(&project)).count();
     if runs_project && n > 0 && out.is_empty() {
         out.push((
-            tf!("⚠ Cette commande peut exécuter le code du projet, que Claude a modifié ({n} fichier(s), listés sous la conversation)", "⚠ This command may run the project's code, which Claude changed ({n} file(s), listed under the conversation)"),
+            tf!("⚠ Cette commande peut exécuter le code du projet, que Claude a modifié ({n} fichier(s), listés dans la revue)", "⚠ This command may run the project's code, which Claude changed ({n} file(s), listed in the review)"),
             None,
         ));
     }
@@ -127,60 +127,74 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, keys: bool) -> Option<Ca
     let changed = c.changed.clone();
     for (k, card) in c.cards.iter_mut().enumerate() {
         let cwd = if card.cwd.is_empty() { dir.clone() } else { PathBuf::from(&card.cwd) };
-        egui::Frame::group(ui.style()).fill(ui.visuals().panel_fill).stroke(egui::Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color)).corner_radius(6).inner_margin(10).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(t!("Claude te demande de lancer, hors du bac à sable :", "Claude asks you to run, outside the sandbox:")).small().color(weak));
-            if card.editing {
-                let r = ui.add(egui::TextEdit::singleline(&mut card.cmd).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
-                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    card.editing = false;
-                }
-            } else {
-                ui.add(egui::Label::new(RichText::new(&card.cmd).monospace().strong()).wrap().selectable(true));
+        ui.label(RichText::new(t!("Commande à lancer", "Command to run")).font(icons::semibold(13.0)).color(ui.visuals().text_color())).on_hover_text(t!("Claude ne peut pas la lancer dans son bac à sable", "Claude cannot run it in its sandbox"));
+        ui.add_space(2.0);
+        let mut run = false;
+        if card.editing {
+            let r = ui.add(egui::TextEdit::singleline(&mut card.cmd).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 8)));
+            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                card.editing = false;
             }
-            if card.cmd != card.asked {
-                ui.label(RichText::new(tf!("modifiée — Claude avait proposé : {}", "changed — Claude had proposed: {}", card.asked)).small().color(weak));
-            }
-            ui.label(RichText::new(format!("📁 {}", cwd.display())).small().color(weak));
-            if card.hidden {
-                ui.label(RichText::new(t!("⚠ La commande de Claude contenait des caractères invisibles (qui peuvent changer ce qu'on lit) : ils ont été retirés, relis-la", "⚠ Claude's command had invisible characters (which can change what you read): they were taken out, read it again")).color(warn()));
-            }
-            for (why, file) in risks(&card.cmd, &cwd, &changed) {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(why).color(warn()));
-                    if let Some(f) = file {
-                        if ui.small_button(t!("Voir les changements", "See the changes")).clicked() {
-                            act = Some(CardAct::Diff(f));
-                        }
+        } else {
+            egui::Frame::NONE.fill(ui.visuals().extreme_bg_color).corner_radius(4.0).inner_margin(egui::Margin { left: 10, right: 4, top: 3, bottom: 3 }).show(ui, |ui| {
+                ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (rect, r) = ui.allocate_exact_size(egui::vec2(32.0, 28.0), Sense::click());
+                    if r.hovered() {
+                        ui.painter().rect_filled(rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
                     }
-                });
-            }
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                let run = ui.add_enabled(!card.cmd.trim().is_empty(), egui::Button::new(RichText::new(t!("▶ Lancer", "▶ Run")).color(text_on(ok()))).fill(ok()));
-                if run.on_hover_text(t!("La lance dans le terminal du bas, avec tes accès ; Claude reçoit sa sortie", "Runs it in the bottom terminal, with your access; Claude gets its output")).clicked() {
-                    act = Some(CardAct::Run(k));
-                }
-                if k == newest {
-                    ui.label(RichText::new(run_key_name()).small().color(weak));
-                }
-                if ui.button(if card.editing { t!("✏ Fini", "✏ Done") } else { t!("✏ Modifier", "✏ Edit") }).clicked() {
-                    card.editing = !card.editing;
-                }
-                if ui.button(t!("Annuler", "Cancel")).on_hover_text(t!("Ne pas la lancer ; Claude en est prévenu", "Do not run it; Claude is told")).clicked() {
-                    act = Some(CardAct::Cancel(k));
+                    icons::paint_line(ui.painter(), rect.center(), "play", 16.0, ui.visuals().text_color());
+                    let tip = tf!("Lancer ({}) dans le terminal du bas, avec tes accès ; Claude reçoit sa sortie", "Run ({}) in the bottom terminal, with your access; Claude gets its output", run_key_name());
+                    let tip = if keys && k == newest { tip } else { tip.replace(&format!(" ({})", run_key_name()), "") };
+                    run = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() && !card.cmd.trim().is_empty();
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(RichText::new(&card.cmd).monospace().size(13.0).color(ui.visuals().text_color())).wrap().selectable(true));
+                    });
+                }));
+            });
+        }
+        if run {
+            act = Some(CardAct::Run(k));
+        }
+        if card.cmd != card.asked {
+            ui.label(RichText::new(tf!("Claude avait proposé : {}", "Claude had proposed: {}", card.asked)).color(weak));
+        }
+        if cwd != dir {
+            ui.label(RichText::new(tf!("Dans {}", "In {}", cwd.display())).color(weak));
+        }
+        if card.hidden {
+            ui.label(RichText::new(t!("⚠ La commande de Claude contenait des caractères invisibles (qui peuvent changer ce qu'on lit) : ils ont été retirés, relis-la", "⚠ Claude's command had invisible characters (which can change what you read): they were taken out, read it again")).color(warn()));
+        }
+        for (why, file) in risks(&card.cmd, &cwd, &changed) {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(why).color(warn()));
+                if let Some(f) = file {
+                    if ui.link(RichText::new(t!("Voir les changements", "See the changes")).underline()).clicked() {
+                        act = Some(CardAct::Diff(f));
+                    }
                 }
             });
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.0;
+            let link = |ui: &mut egui::Ui, text: &str| ui.add(egui::Label::new(RichText::new(text).color(weak).underline()).selectable(false).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+            if link(ui, if card.editing { t!("Fini", "Done") } else { t!("Modifier", "Edit") }).clicked() {
+                card.editing = !card.editing;
+            }
+            if link(ui, t!("Refuser", "Decline")).on_hover_text(t!("Ne pas la lancer ; Claude en est prévenu", "Do not run it; Claude is told")).clicked() {
+                act = Some(CardAct::Cancel(k));
+            }
         });
-        ui.add_space(6.0);
+        if k < newest {
+            ui.add_space(12.0);
+        }
     }
     act
 }
 
 impl App {
     /// The cards of the conversation shown, in the column at its right.
-    pub(in crate::app) fn claude_cards_ui(&mut self, ui: &mut egui::Ui) {
-        let keys = self.term.has_focus(ui.ctx()) || ui.ctx().memory(|m| m.focused().is_none());
+    pub(in crate::app) fn claude_cards_ui(&mut self, ui: &mut egui::Ui, keys: bool) {
+        let keys = keys && (self.term.has_focus(ui.ctx()) || ui.ctx().memory(|m| m.focused().is_none()));
         if let Some(act) = show(ui, &mut self.claude, keys) {
             self.claude_card_act(act);
         }

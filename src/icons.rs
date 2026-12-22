@@ -352,6 +352,22 @@ fn line_icon(name: &str) -> Option<&'static str> {
         "database" => "<ellipse cx='12' cy='5' rx='9' ry='3'/><path d='M3 5v14a9 3 0 0 0 18 0V5'/><path d='M3 12a9 3 0 0 0 18 0'/>",
         "table" => "<rect width='18' height='18' x='3' y='3' rx='2'/><path d='M3 9h18'/><path d='M3 15h18'/><path d='M12 3v18'/>",
         "console" => "<path d='m4 17 6-6-6-6'/><path d='M12 19h8'/>",
+        "search" => "<circle cx='11' cy='11' r='8'/><path d='m21 21-4.3-4.3'/>",
+        "chat" => "<path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/>",
+        "pull-request" => "<circle cx='18' cy='18' r='3'/><circle cx='6' cy='6' r='3'/><path d='M13 6h3a2 2 0 0 1 2 2v7'/><path d='M6 9v12'/>",
+        "sliders" => "<path d='M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4'/><circle cx='16' cy='6' r='2'/><circle cx='8' cy='12' r='2'/><circle cx='14' cy='18' r='2'/>",
+        "help" => "<circle cx='12' cy='12' r='10'/><path d='M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3'/><path d='M12 17h.01'/>",
+        "house" => "<path d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'/><path d='M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>",
+        "warning" => "<path d='M12 3 2 21h20z'/><path d='M12 10v5'/><path d='M12 18v.01'/>",
+        "lines" => "<path d='M21 6H3'/><path d='M15 12H3'/><path d='M17 18H3'/>",
+        "bell" => "<path d='M10.268 21a2 2 0 0 0 3.464 0'/><path d='M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326'/>",
+        "bug" => "<path d='m8 2 1.88 1.88'/><path d='M14.12 3.88 16 2'/><path d='M9 7.13v-1a3.003 3.003 0 1 1 6 0v1'/><path d='M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6'/><path d='M12 20v-9'/><path d='M6.53 9C4.6 8.8 3 7.1 3 5'/><path d='M6 13H2'/><path d='M3 21c0-2.1 1.7-3.9 3.8-4'/><path d='M20.97 5c0 2.1-1.6 3.8-3.5 4'/><path d='M22 13h-4'/><path d='M17.2 17c2.1.1 3.8 1.9 3.8 4'/>",
+        "copy" => "<rect width='14' height='14' x='8' y='8' rx='2'/><path d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/>",
+        "down" => "<path d='m6 9 6 6 6-6'/>",
+        "right" => "<path d='m9 6 6 6-6 6'/>",
+        "close" => "<path d='M18 6 6 18'/><path d='m6 6 12 12'/>",
+        "check" => "<path d='M20 6 9 17l-5-5'/>",
+        "play" => "<path d='m6 3 14 9-14 9z'/>",
         "zip" => "<rect width='20' height='5' x='2' y='3' rx='1'/><path d='M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8'/><path d='M10 12h4'/>",
         "pdf" | "file" => FILE,
         "folder" => "<path d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/>",
@@ -371,7 +387,7 @@ fn mono_texture(ctx: &egui::Context, name: &'static str, px: u32) -> Option<egui
         return t.clone();
     }
     let line = line_icon(name).map(|d| {
-        format!("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'>{d}</svg>")
+        format!("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'>{d}</svg>")
     });
     let bytes = match &line {
         Some(svg) => svg.as_bytes(),
@@ -388,22 +404,35 @@ fn mono_texture(ctx: &egui::Context, name: &'static str, px: u32) -> Option<egui
     tex
 }
 
-/// The icon of a row of the tree, in one color as in Zed: a folder (open or closed), else the
-/// file's type (a sheet when it has none), Lucide's round lines but for the languages' logos.
-pub fn paint_tree_icon(painter: &Painter, center: Pos2, name: &str, is_dir: bool, open: bool, color: Color32) {
-    let s = 15.0;
-    let icon = match (is_dir, open) {
-        (true, true) => "folder-open",
-        (true, false) => "folder",
-        _ => material_icon(&name.to_lowercase()).unwrap_or("file"),
-    };
+/// The line drawing `name` (`line_icon`), `size` points wide around `center`, on whole pixels.
+pub fn paint_line(painter: &Painter, center: Pos2, name: &'static str, size: f32, color: Color32) {
     let ppp = painter.ctx().pixels_per_point();
-    let px = (s * ppp).round().max(8.0) as u32;
-    if let Some(tex) = mono_texture(painter.ctx(), icon, px) {
+    let px = (size * ppp).round().max(8.0) as u32;
+    if let Some(tex) = mono_texture(painter.ctx(), name, px) {
         let size = px as f32 / ppp;
         let min = (((center - Vec2::splat(size / 2.0)).to_vec2() * ppp).round() / ppp).to_pos2();
         painter.image(tex.id(), Rect::from_min_size(min, Vec2::splat(size)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), color);
     }
+}
+
+/// The font of the titles (`font_definitions`).
+pub fn semibold(size: f32) -> FontId {
+    FontId::new(size, eframe::egui::FontFamily::Name("strong".into()))
+}
+
+/// The mark of what waits for a look: the same square on a file, a tab, a view, a change.
+pub fn paint_mark(painter: &Painter, center: Pos2, color: Color32) {
+    painter.rect_filled(Rect::from_center_size(center, Vec2::splat(6.0)), 0.0, color);
+}
+
+/// The icon of a row of the tree: a chevron for a folder, a sheet for a file.
+pub fn paint_tree_icon(painter: &Painter, center: Pos2, name: &str, is_dir: bool, open: bool, color: Color32) {
+    if is_dir {
+        paint_chevron(painter, center, open, color);
+        return;
+    }
+    let icon = material_icon(&name.to_lowercase()).filter(|n| line_icon(n).is_some()).unwrap_or("file");
+    paint_line(painter, center, icon, 14.0, color);
 }
 
 /// The update of Florm: a round badge of a bright green with a white arrow going up over a line
@@ -476,29 +505,7 @@ pub fn paint_shield(painter: &Painter, center: Pos2, size: f32, color: Color32, 
 
 /// Small chevron (▸ / ▾) for expandable rows.
 pub fn paint_chevron(painter: &Painter, center: Pos2, open: bool, color: Color32) {
-    let s = 3.5;
-    let pts = if open {
-        vec![Pos2::new(center.x - s, center.y - s * 0.5), Pos2::new(center.x + s, center.y - s * 0.5), Pos2::new(center.x, center.y + s * 0.6)]
-    } else {
-        vec![Pos2::new(center.x - s * 0.5, center.y - s), Pos2::new(center.x + s * 0.6, center.y), Pos2::new(center.x - s * 0.5, center.y + s)]
-    };
-    painter.add(Shape::convex_polygon(pts, color, Stroke::NONE));
-}
-
-/// Magnifying glass centered on `center` (search button).
-pub fn paint_search(painter: &Painter, center: Pos2, color: Color32) {
-    let c = center + Vec2::new(-1.5, -1.5);
-    painter.circle_stroke(c, 4.5, Stroke::new(1.5_f32, color));
-    painter.line_segment([c + Vec2::splat(3.3), c + Vec2::splat(7.0)], Stroke::new(1.8_f32, color));
-}
-
-/// Small terminal window with a `>_` prompt (terminal button).
-pub fn paint_terminal(painter: &Painter, center: Pos2, color: Color32) {
-    let r = Rect::from_center_size(center, Vec2::new(15.0, 12.0));
-    painter.rect_stroke(r, 2.0, Stroke::new(1.3_f32, color), eframe::egui::StrokeKind::Middle);
-    let (x, y) = (r.left() + 3.5, r.center().y);
-    painter.add(Shape::line(vec![Pos2::new(x, y - 2.5), Pos2::new(x + 2.5, y), Pos2::new(x, y + 2.5)], Stroke::new(1.3_f32, color)));
-    painter.line_segment([Pos2::new(x + 4.5, y + 2.5), Pos2::new(x + 8.0, y + 2.5)], Stroke::new(1.3_f32, color));
+    paint_line(painter, center, if open { "down" } else { "right" }, 14.0, color);
 }
 
 /// Crossed out eye: left out of the index (tree of the folder).
@@ -520,7 +527,6 @@ pub fn paint_eye_off(painter: &Painter, center: Pos2, color: Color32) {
 /// Views that open in an editor tab or from the buttons of the sidebar, drawn like the file badges.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ViewIcon {
-    Search,
     Terminal,
     Claude,
     Git,
@@ -531,126 +537,38 @@ pub enum ViewIcon {
     Problems,
     Output,
     Debug,
-    /// The last messages (a speech bubble).
-    Messages,
     /// The symbol of a screen of an extension.
     Glyph(char),
-    /// The files: a page, its corner folded.
+    /// The files: a folder.
     Files,
 }
 
-/// Claude's color (its asterisk), whatever the theme.
-pub const CLAUDE: Color32 = Color32::from_rgb(0xd9, 0x77, 0x57);
-
-/// Claude's asterisk of 8 rounded rays, in `color`.
-pub fn paint_claude(painter: &Painter, center: Pos2, color: Color32) {
-    for k in 0..8 {
-        let a = k as f32 * std::f32::consts::FRAC_PI_4 + 0.2;
-        let d = Vec2::new(a.cos(), a.sin());
-        painter.line_segment([center + d * 1.5, center + d * 6.5], Stroke::new(1.9_f32, color));
+impl ViewIcon {
+    /// Its line drawing (`line_icon`).
+    pub fn name(self) -> &'static str {
+        match self {
+            ViewIcon::Glyph(_) => "file",
+            ViewIcon::Files => "folder",
+            ViewIcon::Terminal => "console",
+            ViewIcon::Claude => "chat",
+            ViewIcon::Git => "git",
+            ViewIcon::PullRequests => "pull-request",
+            ViewIcon::Help => "help",
+            ViewIcon::Welcome => "house",
+            ViewIcon::Settings => "sliders",
+            ViewIcon::Problems => "warning",
+            ViewIcon::Output => "lines",
+            ViewIcon::Debug => "bug",
+        }
     }
 }
 
-/// `icon` about 15 px wide around `center`.
+/// `icon`, 16 points wide around `center`.
 pub fn paint_view(painter: &Painter, center: Pos2, icon: ViewIcon, color: Color32) {
-    let st = Stroke::new(1.4_f32, color);
-    match icon {
-        ViewIcon::Glyph(c) => {
-            painter.text(center, Align2::CENTER_CENTER, c, FontId::proportional(15.0), color);
-        }
-        ViewIcon::Search => paint_search(painter, center, color),
-        ViewIcon::Files => {
-            let r = Rect::from_center_size(center, Vec2::new(11.0, 14.0));
-            let fold = 3.5;
-            let pts = vec![
-                r.left_top(),
-                Pos2::new(r.right() - fold, r.top()),
-                Pos2::new(r.right(), r.top() + fold),
-                r.right_bottom(),
-                r.left_bottom(),
-            ];
-            painter.add(Shape::closed_line(pts, st));
-            painter.add(Shape::line(vec![Pos2::new(r.right() - fold, r.top()), Pos2::new(r.right() - fold, r.top() + fold), Pos2::new(r.right(), r.top() + fold)], Stroke::new(1.1_f32, color)));
-        }
-        ViewIcon::Terminal => paint_terminal(painter, center, color),
-        ViewIcon::Claude => paint_claude(painter, center, CLAUDE),
-        ViewIcon::Git => {
-            // branch: a trunk and a branch leaving it
-            let (a, b, c) = (center + Vec2::new(-3.5, -5.0), center + Vec2::new(-3.5, 5.0), center + Vec2::new(4.0, -3.0));
-            painter.line_segment([a, b], st);
-            painter.add(Shape::line(vec![c + Vec2::new(0.0, 2.0), c + Vec2::new(0.0, 4.0), center + Vec2::new(-3.0, 2.5)], st));
-            for p in [a, b, c] {
-                painter.circle_filled(p, 2.0, color);
-            }
-        }
-        ViewIcon::PullRequests => {
-            let (a, b) = (center + Vec2::new(-4.0, -5.0), center + Vec2::new(-4.0, 5.0));
-            let (c, top) = (center + Vec2::new(4.0, 5.0), center + Vec2::new(4.0, -4.0));
-            painter.line_segment([a, b], st);
-            painter.line_segment([c, top], st);
-            painter.add(Shape::line(vec![top + Vec2::new(-2.5, -1.0), top + Vec2::new(0.0, 0.0), top + Vec2::new(-2.5, 1.5)], st));
-            for p in [a, b, c] {
-                painter.circle_filled(p, 2.0, color);
-            }
-        }
-        ViewIcon::Help => {
-            painter.circle_stroke(center, 6.5, st);
-            painter.text(center + Vec2::new(0.0, 0.5), Align2::CENTER_CENTER, "?", FontId::proportional(10.0), color);
-        }
-        ViewIcon::Welcome => {
-            // house
-            let (l, r, t) = (center.x - 6.0, center.x + 6.0, center.y - 6.0);
-            painter.add(Shape::line(vec![Pos2::new(l, center.y), Pos2::new(center.x, t), Pos2::new(r, center.y)], st));
-            painter.add(Shape::line(
-                vec![Pos2::new(l + 2.0, center.y - 1.5), Pos2::new(l + 2.0, center.y + 5.5), Pos2::new(r - 2.0, center.y + 5.5), Pos2::new(r - 2.0, center.y - 1.5)],
-                st,
-            ));
-        }
-        ViewIcon::Settings => {
-            // gear: ring and 8 teeth
-            for k in 0..8 {
-                let a = k as f32 * std::f32::consts::FRAC_PI_4;
-                let d = Vec2::new(a.cos(), a.sin());
-                painter.line_segment([center + d * 4.5, center + d * 6.8], Stroke::new(2.2_f32, color));
-            }
-            painter.circle_stroke(center, 4.3, st);
-            painter.circle_filled(center, 1.6, color);
-        }
-        ViewIcon::Problems => {
-            // warning triangle
-            let (t, l, r) = (center + Vec2::new(0.0, -6.0), center + Vec2::new(-6.5, 5.5), center + Vec2::new(6.5, 5.5));
-            painter.add(Shape::closed_line(vec![t, r, l], st));
-            painter.line_segment([center + Vec2::new(0.0, -2.0), center + Vec2::new(0.0, 1.5)], st);
-            painter.circle_filled(center + Vec2::new(0.0, 3.6), 0.9, color);
-        }
-        ViewIcon::Output => {
-            // page of text lines
-            let r = Rect::from_center_size(center, Vec2::new(11.0, 13.0));
-            painter.rect_stroke(r, 1.5, st, eframe::egui::StrokeKind::Middle);
-            for (k, w) in [7.0_f32, 5.0, 6.0].into_iter().enumerate() {
-                let y = r.top() + 3.5 + k as f32 * 3.0;
-                painter.line_segment([Pos2::new(r.left() + 2.5, y), Pos2::new(r.left() + 2.5 + w * 0.85, y)], Stroke::new(1.1_f32, color));
-            }
-        }
-        ViewIcon::Messages => {
-            // a speech bubble: a rounded box, its tail at the bottom left
-            let r = Rect::from_center_size(center + Vec2::new(0.0, -1.0), Vec2::new(13.0, 9.5));
-            painter.rect_stroke(r, 3.0, st, eframe::egui::StrokeKind::Middle);
-            let tail = [Pos2::new(r.left() + 3.0, r.bottom()), Pos2::new(r.left() + 2.5, r.bottom() + 3.5), Pos2::new(r.left() + 6.5, r.bottom())];
-            painter.add(eframe::egui::Shape::line(tail.to_vec(), st));
-        }
-        ViewIcon::Debug => {
-            // a bug: its body, its head, three legs on each side
-            let body = Rect::from_center_size(center + Vec2::new(0.0, 1.5), Vec2::new(8.0, 10.0));
-            painter.rect_stroke(body, 4.0, st, eframe::egui::StrokeKind::Middle);
-            painter.circle_stroke(center + Vec2::new(0.0, -5.0), 2.2, st);
-            painter.line_segment([Pos2::new(body.left(), center.y + 1.5), Pos2::new(body.right(), center.y + 1.5)], Stroke::new(1.1_f32, color));
-            for dy in [-1.5_f32, 1.5, 4.5] {
-                let y = center.y + dy;
-                painter.line_segment([Pos2::new(body.left(), y), Pos2::new(body.left() - 3.0, y - 1.0)], Stroke::new(1.1_f32, color));
-                painter.line_segment([Pos2::new(body.right(), y), Pos2::new(body.right() + 3.0, y - 1.0)], Stroke::new(1.1_f32, color));
-            }
-        }
+    if let ViewIcon::Glyph(c) = icon {
+        painter.text(center, Align2::CENTER_CENTER, c, FontId::proportional(15.0), color);
+    } else {
+        paint_line(painter, center, icon.name(), 16.0, color);
     }
 }
 

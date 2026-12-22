@@ -332,13 +332,13 @@ mod tests {
         app.bottom = Some(BottomTab::Terminal);
         frame(&mut app, false, Vec::new());
         let names: Vec<String> = frame(&mut app, false, Vec::new()).into_iter().map(|(t, _)| t).collect();
-        assert!(names.iter().any(|t| t == "Terminal"), "{names:?}");
-        // the tab of the output at the right of the status bar (left of the last messages, the
-        // rightmost): it hides it
-        app.bottom = Some(BottomTab::Output);
-        let at = egui::pos2(screen.right() - 8.0 - 34.0 - 17.0, screen.bottom() - 14.0);
-        let click = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        // named after its shell once it runs, « Terminal » when it could not start
+        let tab = app.term.panel_sessions().first().map_or("Terminal".to_string(), |s| s.1.clone());
+        assert!(names.contains(&tab), "{tab}: {names:?}");
+        // « Terminal » in the status bar: it hides it
         frame(&mut app, true, Vec::new());
+        let at = frame(&mut app, true, Vec::new()).into_iter().find(|(t, _)| t == "Terminal").expect("the terminal in the status bar").1.center();
+        let click = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
         frame(&mut app, true, vec![egui::Event::PointerMoved(at)]);
         frame(&mut app, true, vec![click(true)]);
         frame(&mut app, true, vec![click(false)]);

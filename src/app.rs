@@ -124,6 +124,28 @@ pub(crate) fn work_side(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::side_top_panel(ui.style()).fill(ui.visuals().extreme_bg_color)
 }
 
+/// The column at the left of a view (the tree, the search, the conversations, the pull requests):
+/// the same width in all of them, the project above it as wide.
+pub(crate) fn side_column<R>(ui: &mut egui::Ui, range: std::ops::RangeInclusive<f32>, fill: Color32, edge: Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    let r = egui::Panel::left("sidebar")
+        .resizable(true)
+        .default_size(SIDE_W)
+        .size_range(range)
+        .show_separator_line(false)
+        .frame(egui::Frame::NONE.fill(fill))
+        .show(ui, |ui| {
+            let r = ui.max_rect();
+            ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
+            // what it holds, however narrow, does not shrink it
+            ui.set_min_width(ui.available_width());
+            add(ui)
+        });
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique("sidebar_w"), r.response.rect.width()));
+    r
+}
+
+pub(crate) const SIDE_W: f32 = 260.0;
+
 fn apply_visuals(ctx: &egui::Context, v: egui::Visuals) {
     ctx.set_visuals_of(egui::Theme::Dark, v.clone());
     ctx.set_visuals_of(egui::Theme::Light, v);
@@ -151,6 +173,11 @@ pub fn font_definitions() -> egui::FontDefinitions {
     let icons = egui::FontData::from_static(include_bytes!("../assets/fonts/FlormIcons.ttf"));
     fonts.font_data.insert("florm_icons".into(), std::sync::Arc::new(icons));
     fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "florm_icons".into());
+    // the titles: the semibold cut, then what the interface has
+    let strong = egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf"));
+    fonts.font_data.insert("plex_strong".into(), std::sync::Arc::new(strong.tweak(egui::FontTweak { subpixel_binning: Some(false), ..Default::default() })));
+    let rest = fonts.families[&egui::FontFamily::Proportional].clone();
+    fonts.families.insert(icons::semibold(13.0).family, std::iter::once("plex_strong".to_owned()).chain(rest).collect());
     fonts
 }
 
@@ -240,7 +267,7 @@ fn filled_button(text: impl Into<String>, fill: Color32) -> egui::Button<'static
     egui::Button::new(RichText::new(text.into()).color(text_on(fill)).strong()).fill(fill)
 }
 
-pub(crate) const TAB_STRIP_H: f32 = 34.0;
+pub(crate) const TAB_STRIP_H: f32 = 36.0;
 
 #[derive(PartialEq, Clone, Copy, Debug)]
 enum BottomTab {
@@ -625,6 +652,8 @@ enum FindAction {
 #[derive(Default)]
 struct SearchUi {
     q: search::Query,
+    /// One of its fields has the keyboard (Escape then goes back to the tree).
+    typing: bool,
     replacement: String,
     show_replace: bool,
     files: Vec<FileHits>,
@@ -732,6 +761,8 @@ struct HistoryUi {
     gen: u64,
     /// Commits loaded (0: the default); raised to find a commit asked for that is older.
     limit: usize,
+    /// Its first commit was selected once, when the graph came.
+    opened: bool,
     /// Scroll the commit list to the selected commit at the next frame.
     scroll_to_sel: bool,
     /// `select_hash` was asked for ("voir dans le graphe"): more commits are loaded to find it.
@@ -989,6 +1020,14 @@ pub struct App {
     show_sidebar: bool,
     /// The diff of a changed file shown at the right of Claude, in place of their list.
     claude_review: Option<claude_ui::Review>,
+    /// The reviews of the other repositories, with their remarks.
+    claude_reviews_kept: Vec<claude_ui::Review>,
+    /// The review beside the files hidden by a click on « 3 à relire ».
+    review_hidden: bool,
+    /// The search takes the place of the tree, at the left of the files.
+    search_side: bool,
+    /// The files saved so far: the changes are read again after each.
+    review_saves: u64,
     /// The last tab of the editor shown (not a view): where « Fichiers » goes back.
     last_file_tab: Option<u64>,
     /// Distraction-free mode: full screen, only the text, centered (Ctrl+K Z).
@@ -1358,6 +1397,10 @@ impl App {
             show_sidebar: true,
             last_file_tab: None,
             claude_review: None,
+            claude_reviews_kept: Vec::new(),
+            review_hidden: false,
+            search_side: false,
+            review_saves: 0,
             zen: false,
             macros: MacroState { rec: None, last: Vec::new() },
             auto_save_seen: (true, 0),
@@ -1967,7 +2010,6 @@ fn doc_tab(d: &Document) -> (TabIcon, String) {
     use document::View;
     use icons::ViewIcon;
     let view = match d.view {
-        View::Search => Some(ViewIcon::Search),
         View::Terminal(_) => Some(ViewIcon::Terminal),
         View::Help => Some(ViewIcon::Help),
         View::Welcome => Some(ViewIcon::Welcome),
@@ -1998,7 +2040,7 @@ const TAB_TITLE_MAX_W: f32 = 200.0;
 
 /// The views shown as icon tabs: no tab of their own with a title in the strip.
 fn icon_view(v: document::View) -> bool {
-    matches!(v, document::View::Settings | document::View::Claude | document::View::Git | document::View::PullRequests | document::View::Search)
+    matches!(v, document::View::Settings | document::View::Claude | document::View::Git | document::View::PullRequests)
 }
 
 impl App {
@@ -2011,7 +2053,7 @@ impl App {
     }
 
     /// The files are shown (« Fichiers » in the title bar): not a view of its own (Claude, Git, the
-    /// pull requests, the search, the preferences…), which takes the window alone, without the
+    /// pull requests, the preferences…), which takes the window alone, without the
     /// tree nor the tabs of the files.
     fn files_shown(&self) -> bool {
         !self.docs.get(self.active).is_some_and(|d| self.is_icon_view(d.view))
@@ -2045,10 +2087,12 @@ fn tab_widget(
     // "…/folder" after the title, to tell apart two files of the same name
     hint: Option<&str>,
     errors: usize,
+    // changes of Claude in it not looked at yet
+    to_review: bool,
     tc: &crate::highlight::TabColors,
 ) -> (egui::Response, bool) {
-    let font = egui::FontId::proportional(14.0);
-    let small = egui::FontId::proportional(12.5);
+    let font = egui::FontId::proportional(13.0);
+    let small = egui::FontId::proportional(11.0);
     let text_color = tint.unwrap_or(if active { tc.text_active } else { tc.text_inactive });
     let dim = tc.text_inactive.gamma_multiply(0.75);
     // a long title (a conversation, a pull request) is cut: every tab stays a reasonable width
@@ -2060,9 +2104,9 @@ fn tab_widget(
     let count_g = count.map(|c| ui.painter().layout_no_wrap(c, small, err()));
     let extra = hint_g.as_ref().map_or(0.0, |g| g.size().x + 8.0) + count_g.as_ref().map_or(0.0, |g| g.size().x + 6.0);
     // a file: its name alone, no icon (a view keeps its icon)
-    let icon_w = if matches!(icon, TabIcon::View(_)) { 14.0 } else { 0.0 };
-    let w = (galley.size().x + extra + icon_w + 50.0).round();
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, TAB_STRIP_H), Sense::click_and_drag());
+    let icon_w = if matches!(icon, TabIcon::View(_)) { 22.0 } else if to_review { 14.0 } else { 0.0 };
+    let w = (galley.size().x + extra + icon_w + 46.0).round();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, ui.max_rect().height()), Sense::click_and_drag());
     let tab = egui::Rect::from_min_max(rect.min.round(), rect.max.round());
     let close_rect = egui::Rect::from_center_size(egui::pos2(tab.right() - 16.0, tab.center().y), egui::vec2(18.0, 18.0));
     let close = ui.interact(close_rect, resp.id.with("close"), Sense::click());
@@ -2077,20 +2121,14 @@ fn tab_widget(
     };
     let fill = flash.map_or(fill, |c| icons::mix(fill, c, 0.45));
     p.rect_filled(tab, 0.0, fill);
-    let line = egui::Stroke::new(1.0_f32, tc.border);
-    p.vline(tab.right() - 0.5, tab.y_range(), line);
-    if active {
-        // the line on its left too (the tab before it has its own on its right)
-        p.vline(tab.left() - 0.5, tab.y_range(), line);
-    } else {
-        // the line under the strip, which the active tab leaves open
-        p.hline(tab.x_range(), tab.bottom() - 0.5, line);
-    }
+    p.vline(tab.right() - 0.5, tab.y_range(), egui::Stroke::new(1.0_f32, tc.border));
     let y = tab.center().y.round();
     if let TabIcon::View(v) = icon {
-        icons::paint_view(p, egui::pos2(tab.left() + 15.0, y), v, text_color);
+        icons::paint_view(p, egui::pos2(tab.left() + 22.0, y), v, text_color);
+    } else if to_review {
+        icons::paint_mark(p, egui::pos2(tab.left() + 17.0, y), tc.accent);
     }
-    let mut x = tab.left() + 15.0 + icon_w;
+    let mut x = tab.left() + 14.0 + icon_w;
     let gw = galley.size().x;
     p.galley(egui::pos2(x, (y - galley.size().y / 2.0).round()), galley, text_color);
     x += gw;
@@ -2108,9 +2146,9 @@ fn tab_widget(
         p.rect_filled(close_rect, 4.0, tc.close_hover);
     }
     if dirty && !hovered {
-        p.circle_filled(close_rect.center(), 3.5, tc.accent);
-    } else if hovered {
-        crate::icons::paint_glyph(&p, close_rect.center(), crate::icons::Glyph::Close, 8.0, text_color);
+        p.circle_filled(close_rect.center(), 3.5, text_color);
+    } else if hovered || active {
+        icons::paint_line(p, close_rect.center(), "close", 14.0, tc.text_inactive);
     }
     let closed = close.on_hover_text(t!("Fermer (Ctrl+W)", "Close (Ctrl+W)")).clicked();
     (resp, closed)
@@ -2914,10 +2952,10 @@ mod font_tests {
                 app.central(ui);
             });
         };
-        app.open_search_tab();
+        app.open_search();
         all(&mut app);
         all(&mut app);
-        assert!(app.docs.iter().any(|d| d.view == document::View::Search));
+        assert!(app.search_side && app.files_shown());
         for (tab, ..) in BottomTab::ALL {
             app.show_bottom(tab, false);
             all(&mut app);

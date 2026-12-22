@@ -32,21 +32,21 @@ impl App {
         let panel = sidebar_fill(&ctx.global_style().visuals);
         // the width fitted at the last frame (double click on its border), kept by egui from then on
         let fit_to = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::unique("sidebar_fit")));
-        let shown = egui::Panel::left("sidebar")
-            .resizable(true)
-            .default_size(260.0)
-            .size_range(fit_to.map_or(150.0..=700.0, |w| w..=w))
-            // flat, a shade apart from the editor, a thin line between them
-            .show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(panel))
-            .show(ui, |ui| {
-            let card = egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 4, top: 4, bottom: 4 });
+        let edge = self.hl.edge();
+        let shown = side_column(ui, fit_to.map_or(180.0..=700.0, |w| w..=w), panel, edge, |ui| {
+            if self.search_side {
+                ui.visuals_mut().panel_fill = panel;
+                self.search_ui(ui);
+                return;
+            }
+            let card = egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 1, top: 6, bottom: 6 });
             card.show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             // what is drawn inside (sticky folders, icons) on the same background
             ui.visuals_mut().panel_fill = panel;
             let pats = self.settings.exclude.clone();
             let projects = self.tree_projects();
+            let review = self.review_files();
             // only the tree: the views are reached from the status bar, the bottom panel's ▾ and the palette
             match self.tree.as_mut() {
                 Some(tree) => {
@@ -58,7 +58,7 @@ impl App {
                         self.tree_ex = Some((tree.path.clone(), pats, ex));
                     }
                     let ex = &self.tree_ex.as_ref().expect("just set").2;
-                    if let Some(a) = sidebar::show(ui, tree, ex, active.as_deref(), sidebar::GitMarks { status: &self.git.map, lines: &self.git.lines, projects: &projects }, info, &mut self.tree_scroll, &mut self.tree_nav) {
+                    if let Some(a) = sidebar::show(ui, tree, ex, active.as_deref(), sidebar::GitMarks { status: &self.git.map, lines: &self.git.lines, projects: &projects, review: &review }, info, &mut self.tree_scroll, &mut self.tree_nav) {
                         tree_action = Some(a);
                     }
                 }

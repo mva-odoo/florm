@@ -112,16 +112,18 @@ impl App {
         let repo_dir = self.history.repo.clone();
         let row = ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            // the repository first and large (easy to mistake in a project with several)
-            let labels: Vec<String> = repo_choices.iter().map(|(_, l)| l.clone()).collect();
-            let current = repo_choices.iter().position(|(r, _)| self.history.repo.as_ref() == Some(r));
-            if let Some(k) = crate::view_bar::repo_chip(ui, "history_repo", &repo_name, &labels, current) {
-                chosen_repo = Some(repo_choices[k].0.clone());
+            // the repository, in a project with several
+            if repo_choices.len() > 1 {
+                let labels: Vec<String> = repo_choices.iter().map(|(_, l)| l.clone()).collect();
+                let current = repo_choices.iter().position(|(r, _)| self.history.repo.as_ref() == Some(r));
+                if let Some(k) = crate::view_bar::repo_chip(ui, "history_repo", &repo_name, &labels, current) {
+                    chosen_repo = Some(repo_choices[k].0.clone());
+                }
+                crate::view_bar::sep(ui);
             }
             if let Some(st) = &self.git.status {
                 // the branch and its menu are one: switch, or create a new one (`florm › 🔀 main ▾`)
-                crate::view_bar::sep(ui);
-                let text = RichText::new(format!("🔀 {} ▾", st.branch)).size(crate::view_bar::UI_TEXT).color(ui.visuals().text_color());
+                let text = RichText::new(&st.branch).font(icons::semibold(crate::view_bar::UI_TEXT)).color(ui.visuals().text_color());
                 crate::view_bar::flat(ui, |ui| ui.menu_button(text, |ui| {
                     if ui.button(t!("Changer de branche…", "Switch branch…")).clicked() {
                         cmds.push(Cmd::GitCheckout);
@@ -169,7 +171,7 @@ impl App {
                             cmds.push(Cmd::GitPull);
                         }
                         if ahead == 0 && behind == 0 {
-                            ui.label(RichText::new(t!("✔ à jour", "✔ up to date")).color(ok()).small()).on_hover_text(tf!("Identique à {up}", "Same as {up}"));
+                            ui.label(RichText::new(t!("✔ À jour", "✔ Up to date")).color(ok())).on_hover_text(tf!("Identique à {up}", "Same as {up}"));
                         }
                     }
                     None if !remotes.is_empty() => {
@@ -197,7 +199,7 @@ impl App {
                 spinner(ui);
             }
             ui.add_space(8.0);
-            ui.menu_button(t!("↕ Synchroniser ▾", "↕ Sync ▾"), |ui| {
+            ui.menu_button(RichText::new(t!("⟳ Synchroniser", "⟳ Sync")).color(ui.visuals().weak_text_color()), |ui| {
                 for (label, cmd, tip) in [
                     ("⬇ Pull", Cmd::GitPull, t!("Récupérer et intégrer les commits distants (merge s'il le faut)", "Fetch and merge the remote commits (merge when needed)")),
                     ("⬇ Pull --rebase", Cmd::GitPullRebase, t!("Récupérer les commits distants et rejouer les tiens par-dessus : pas de commit de merge (tes changements non commités sont mis de côté le temps du pull)", "Fetch the remote commits and replay yours on top: no merge commit (your uncommitted changes are put aside during the pull)")),
@@ -308,7 +310,7 @@ impl App {
                 if h.loading {
                     spinner(ui);
                 }
-                crate::input::add_in_bar(ui, egui::TextEdit::singleline(&mut h.filter).hint_text(t!("🔍 Filtrer : message, auteur, hash, branche…", "🔍 Filter: message, author, hash, branch…")).desired_width(220.0))
+                crate::input::add_in_bar(ui, egui::TextEdit::singleline(&mut h.filter).hint_text(t!("Filtrer les commits", "Filter the commits")).desired_width(220.0))
                     .on_hover_text(t!("↑ ↓ commits · ← → fichiers du diff · Page ↑ ↓ défiler", "↑ ↓ commits · ← → files of the diff · Page ↑ ↓ scroll"));
             });
         });

@@ -863,6 +863,12 @@ fn hunks_around(full: &str, tracked: &str) -> Option<String> {
     any.then(|| out.join("\n"))
 }
 
+/// The current year (UTC, to a few hours near January 1st).
+pub fn this_year() -> String {
+    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    (1970 + s / 31_556_952).to_string()
+}
+
 /// "il y a 3 jours" from a unix timestamp.
 pub fn ago(t: i64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(t);

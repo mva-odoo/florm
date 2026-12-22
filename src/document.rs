@@ -235,6 +235,10 @@ pub struct Document {
     hidden_cache: std::cell::RefCell<Option<(u64, Vec<usize>, usize, Vec<(usize, usize)>)>>,
     /// Bookmarked lines, as the char position of their start (moved by the edits, like folds).
     pub bookmarks: Vec<usize>,
+    /// The lines in a change of Claude (char position of their start): those waiting for a look,
+    /// those looked at; what they were read for.
+    review: [Vec<usize>; 2],
+    pub review_seq: u64,
     /// Breakpoints of the debugger, kept like the bookmarks (char position of their line start).
     pub breakpoints: Vec<usize>,
     /// The conditions of breakpoints (`x > 3`, or `log: text {x}` for a logpoint): (start of their
@@ -322,8 +326,6 @@ pub enum View {
     Image,
     /// Rendered Markdown of the document with this uid (updated while it is edited).
     Preview(u64),
-    /// The "find in files" panel, in a tab.
-    Search,
     /// An integrated terminal (its session id), in a tab.
     Terminal(u64),
     /// The guide of Florm (assets/guide.md).
@@ -923,6 +925,8 @@ impl Document {
             folds: Vec::new(),
             hidden_cache: Default::default(),
             bookmarks: Vec::new(),
+            review: Default::default(),
+            review_seq: 0,
             breakpoints: Vec::new(),
             bp_conds: Vec::new(),
             bp_condition_request: None,
@@ -1628,7 +1632,8 @@ impl Document {
             c.dedup_by_key(|x| x.0);
             self.bp_conds = c;
         }
-        for marks in [&mut self.bookmarks, &mut self.breakpoints] {
+        let [waiting, seen] = &mut self.review;
+        for marks in [&mut self.bookmarks, &mut self.breakpoints, waiting, seen] {
             if marks.is_empty() {
                 continue;
             }
@@ -2920,6 +2925,20 @@ impl Document {
             .is_some_and(|l| crate::symbols::indent_of(&l, self.tab_size) > ind)
     }
 
+    /// The lines in a change of Claude: true, it waits for a look.
+    pub fn set_review_lines(&mut self, lines: &[(usize, bool)]) {
+        let n = self.rope.len_lines();
+        let at = |waits: bool| lines.iter().filter(|(l, w)| *w == waits && *l < n).map(|(l, _)| self.rope.line_to_char(*l)).collect();
+        self.review = [at(true), at(false)];
+    }
+
+    pub fn review_lines(&self) -> HashMap<usize, bool> {
+        let len = self.rope.len_chars();
+        let [waiting, seen] = &self.review;
+        let on = |v: &'_ Vec<usize>, waits: bool| v.iter().map(|&p| (self.rope.char_to_line(p.min(len)), waits)).collect::<Vec<_>>();
+        on(seen, false).into_iter().chain(on(waiting, true)).collect()
+    }
+
     pub fn bookmark_lines(&self) -> Vec<usize> {
         let len = self.len();
         let mut v: Vec<usize> = self.bookmarks.iter().map(|&p| self.rope.char_to_line(p.min(len))).collect();
@@ -3755,7 +3774,7 @@ mod tests {
     fn latin1_file_saved_unchanged() {
         let p = std::env::temp_dir().join(format!("florm_enc_{}.txt", std::process::id()));
         std::fs::write(&p, b"Cr\xe9\xe9 le \x93test\x94\n").unwrap();
-        let hl = crate::highlight::Highlighting::new("Florm GitHub Light", Path::new("/nonexistent"));
+        let hl = crate::highlight::Highlighting::new("Florm Encre", Path::new("/nonexistent"));
         let mut d = Document::open(1, &p, 4, true, &hl).unwrap();
         assert_eq!(d.encoding, Encoding::Windows1252);
         assert_eq!(d.rope.to_string(), "Créé le “test”\n");

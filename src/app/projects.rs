@@ -286,7 +286,6 @@ impl App {
         Some(match d.view {
             View::Claude => format!("claude:{}", self.claude_tab_key(d.uid)),
             View::PullRequests => "pulls".into(),
-            View::Search => "search".into(),
             View::Help => "help".into(),
             View::Welcome => "welcome".into(),
             View::Git => "git".into(),
@@ -307,7 +306,6 @@ impl App {
             ("pulls", _) => self.open_pulls(),
             ("git", _) => self.open_git_view(),
             ("settings", _) => self.open_settings(),
-            ("search", _) => self.open_search_tab(),
             ("help", _) => self.open_view_tab(document::View::Help, t!("Guide de Florm", "Florm guide").into()),
             ("welcome", _) => self.open_view_tab(document::View::Welcome, t!("Accueil", "Welcome").into()),
             _ => return false,

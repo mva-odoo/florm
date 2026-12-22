@@ -92,6 +92,19 @@ pub(super) struct PrUi {
 }
 
 impl PrUi {
+    /// A list (`gh pr list --json`) and its first pull request, for the pictures of `snapshot`.
+    #[cfg(test)]
+    pub(super) fn fake(&mut self, json: &str) {
+        let list: Vec<github::PrSummary> = serde_json::from_str(json).unwrap();
+        let p = list[0].clone();
+        self.selected = Some(p.number);
+        self.detail = Some(Ok(github::PrDetail {
+            number: p.number, title: p.title, author: p.author.login, state: p.state, head: p.head_ref_name, base: p.base_ref_name,
+            body: "Le texte **de la demande**, sur une ligne ou deux.".into(), created_at: p.updated_at, ..Default::default()
+        }));
+        (self.list, self.loading, self.detail_loading) = (Some(Ok(list)), false, false);
+    }
+
     /// The state and the resolved conversations of the settings: at the start, and when they change.
     pub(super) fn apply_settings(&mut self, state: &str, who: &str, show_resolved: bool) {
         self.state = STATES.iter().position(|(k, _, _)| *k == state).unwrap_or(0);
@@ -397,6 +410,57 @@ impl App {
         self.pr.notes = notes;
     }
 
+    /// The repository and the filters of the list, in the title bar.
+    pub(super) fn pulls_bar(&mut self, ui: &mut egui::Ui) {
+        let mut act: Option<PrAct> = None;
+        let repo_name = self.pr.repo.as_deref().map(|r| self.repo_label(r)).unwrap_or_default();
+        let repo_choices: Vec<(PathBuf, String)> = self.repos.iter().map(|r| (r.clone(), self.repo_label(r))).collect();
+        let p = &mut self.pr;
+        if repo_choices.len() > 1 {
+            let labels: Vec<String> = repo_choices.iter().map(|(_, l)| l.clone()).collect();
+            let current = repo_choices.iter().position(|(r, _)| p.repo.as_ref() == Some(r));
+            if let Some(k) = crate::view_bar::repo_chip(ui, "pr_repo", &repo_name, &labels, current).filter(|k| Some(*k) != current) {
+                act = Some(PrAct::Repo(repo_choices[k].0.clone()));
+            }
+            crate::view_bar::sep(ui);
+        }
+        let before = (p.state, p.who);
+        // greyed while there is no list to filter
+        let usable = matches!(p.list, Some(Ok(_)) | None);
+        ui.add_enabled_ui(usable, |ui| {
+            ui.menu_button(format!("{} ▾", t!(github::WHO[p.who].1, github::WHO[p.who].2)), |ui| {
+                for (k, (_, fr, en)) in github::WHO.iter().enumerate() {
+                    if ui.selectable_value(&mut p.who, k, t!(*fr, *en)).clicked() {
+                        ui.close();
+                    }
+                }
+            });
+            ui.menu_button(format!("{} ▾", t!(STATES[p.state].1, STATES[p.state].2)), |ui| {
+                for (k, (_, fr, en)) in STATES.iter().enumerate() {
+                    if ui.selectable_value(&mut p.state, k, t!(*fr, *en)).clicked() {
+                        ui.close();
+                    }
+                }
+            });
+        });
+        if before != (p.state, p.who) {
+            act = Some(PrAct::Reload);
+        }
+        // at the right, as in Git
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if crate::view_bar::controls(ui, None, Some(t!("Recharger la liste", "Reload the list")), None) == Some(crate::view_bar::BarAct::Refresh) {
+                act = Some(PrAct::Reload);
+            }
+            if p.loading || p.busy {
+                spinner(ui);
+            }
+            ui.add_enabled_ui(usable, |ui| crate::input::add_in_bar(ui, egui::TextEdit::singleline(&mut p.filter).hint_text(t!("Filtrer les pull requests", "Filter the pull requests")).desired_width(220.0)))
+                .response
+                .on_hover_text(t!("Titre, auteur, branche ou numéro", "Title, author, branch or number"));
+        });
+        self.pulls_act(act);
+    }
+
     pub(super) fn pulls_ui(&mut self, ui: &mut egui::Ui) {
         let in_tab = self.docs.iter().any(|d| d.view == document::View::PullRequests);
         if self.install_guide(ui, crate::tools::Tool::Gh, in_tab) {
@@ -411,8 +475,6 @@ impl App {
         let accent = self.hl.colors.accent;
         self.pr_check_head();
         let checked_out = self.pr_checked_out();
-        let repo_name = self.pr.repo.as_deref().map(|r| self.repo_label(r)).unwrap_or_default();
-        let repo_choices: Vec<(PathBuf, String)> = self.repos.iter().map(|r| (r.clone(), self.repo_label(r))).collect();
         let side = self.show_sidebar;
         let (fill, edge) = (self.hl.surfaces().surface, self.hl.edge());
         let p = &mut self.pr;
@@ -431,17 +493,18 @@ impl App {
         let list_ui = |ui: &mut egui::Ui, p: &mut PrUi, act: &mut Option<PrAct>| {
             let list = match &p.list {
                 None => {
-                    spinner(ui);
+                    egui::Frame::NONE.inner_margin(16.0).show(ui, |ui| spinner(ui));
                     return;
                 }
                 Some(Err(e)) => {
                     // not logged in: a short line here, what to do in the middle of the view
-                    ui.add_space(10.0);
-                    if e == github::not_logged() {
-                        ui.label(RichText::new(t!("Pas connecté à GitHub", "Not logged in to GitHub")).weak());
-                    } else {
-                        ui.label(RichText::new(e).small().color(err()));
-                    }
+                    egui::Frame::NONE.inner_margin(16.0).show(ui, |ui| {
+                        if e == github::not_logged() {
+                            ui.label(RichText::new(t!("Pas connecté à GitHub", "Not logged in to GitHub")).size(13.0).weak());
+                        } else {
+                            ui.label(RichText::new(e).size(13.0).color(err()));
+                        }
+                    });
                     return;
                 }
                 Some(Ok(l)) => l,
@@ -458,8 +521,7 @@ impl App {
                 })
                 .collect();
             if shown.is_empty() {
-                ui.add_space(8.0);
-                ui.label(RichText::new(t!("Aucune pull request", "No pull request")).weak());
+                egui::Frame::NONE.inner_margin(16.0).show(ui, |ui| ui.label(RichText::new(t!("Aucune pull request", "No pull request")).size(13.0).weak()));
                 return;
             }
             // the open ones sorted by what they wait for, a section each
@@ -488,15 +550,10 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (title, prs) in sections {
                     if !title.is_empty() {
-                        ui.add_space(8.0);
-                        let mut job = egui::text::LayoutJob::default();
-                        let weak = ui.visuals().weak_text_color();
-                        job.append(&format!("{} · {}", title.to_uppercase(), prs.len()), 4.0, egui::TextFormat { font_id: egui::FontId::proportional(11.0), color: weak, extra_letter_spacing: 0.6, ..Default::default() });
-                        ui.label(job);
-                        ui.add_space(4.0);
+                        history::day_ui(ui, &format!("{title} · {}", prs.len()), 0.0, &[]);
                     }
                     for pr in prs {
-                        let r = pr_row(ui, pr, p.selected == Some(pr.number), accent);
+                        let r = pr_row(ui, pr, p.selected == Some(pr.number));
                         if r.clicked() {
                             *act = Some(PrAct::Select(pr.number));
                         }
@@ -507,64 +564,13 @@ impl App {
         };
         // the list at the left of the window, as the tree of the files (Ctrl+B hides it)
         if side && maxed.is_none() {
-            egui::Panel::left("pr_list").frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 4 })).show_separator_line(false).resizable(true).default_size(380.0).size_range(240.0..=700.0).show(ui, |ui| {
-                let r = ui.max_rect();
-                ui.painter().vline(r.right() - 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
+            side_column(ui, 180.0..=700.0, fill, edge, |ui| {
                 list_ui(ui, p, &mut act);
                 if shown {
                     maximize::corner(ui, view, "list");
                 }
             });
         }
-
-        // ------------------------------------------------ filters
-        crate::view_bar::header("pr_bar", ui)
-            .show(ui, |ui| {
-                crate::view_bar::style(ui);
-                ui.horizontal_centered(|ui| {
-                    crate::view_bar::title(ui, "Pull requests");
-                    crate::view_bar::sep(ui);
-                    let labels: Vec<String> = repo_choices.iter().map(|(_, l)| l.clone()).collect();
-                    let current = repo_choices.iter().position(|(r, _)| p.repo.as_ref() == Some(r));
-                    if let Some(k) = crate::view_bar::repo_chip(ui, "pr_repo", &repo_name, &labels, current).filter(|k| Some(*k) != current) {
-                        act = Some(PrAct::Repo(repo_choices[k].0.clone()));
-                    }
-                    ui.add_space(8.0);
-                    let before = (p.state, p.who);
-                    // menus as the others of the bars (branch ▾, project ▾), not egui's combo boxes;
-                    // greyed while there is no list to filter
-                    let usable = matches!(p.list, Some(Ok(_)) | None);
-                    ui.add_enabled_ui(usable, |ui| {
-                        ui.menu_button(format!("{} ▾", t!(github::WHO[p.who].1, github::WHO[p.who].2)), |ui| {
-                            for (k, (_, fr, en)) in github::WHO.iter().enumerate() {
-                                if ui.selectable_value(&mut p.who, k, t!(*fr, *en)).clicked() {
-                                    ui.close();
-                                }
-                            }
-                        });
-                        ui.menu_button(format!("{} ▾", t!(STATES[p.state].1, STATES[p.state].2)), |ui| {
-                            for (k, (_, fr, en)) in STATES.iter().enumerate() {
-                                if ui.selectable_value(&mut p.state, k, t!(*fr, *en)).clicked() {
-                                    ui.close();
-                                }
-                            }
-                        });
-                    });
-                    if before != (p.state, p.who) {
-                        act = Some(PrAct::Reload);
-                    }
-                    ui.add_space(4.0);
-                    ui.add_enabled_ui(usable, |ui| crate::input::add_in_bar(ui, egui::TextEdit::singleline(&mut p.filter).hint_text(t!("🔍 Filtrer : titre, auteur, branche, numéro…", "🔍 Filter: title, author, branch, number…")).desired_width(240.0)));
-                    if p.loading || p.busy {
-                        spinner(ui);
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::view_bar::controls(ui, None, Some(t!("Recharger la liste", "Reload the list")), None) == Some(crate::view_bar::BarAct::Refresh) {
-                            act = Some(PrAct::Reload);
-                        }
-                    });
-                });
-            });
 
         if maxed == Some("list") {
             crate::app::work_panel(ui).show(ui, |ui| {
@@ -575,7 +581,10 @@ impl App {
 
         // ------------------------------------------------ the selected pull request
         if maxed != Some("list") {
-            crate::app::work_panel(ui).show(ui, |ui| {
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(ui.visuals().extreme_bg_color).inner_margin(egui::Margin { left: 24, right: 24, top: 20, bottom: 0 })).show(ui, |ui| {
+                for t in [egui::TextStyle::Body, egui::TextStyle::Button] {
+                    ui.style_mut().text_styles.insert(t, egui::FontId::proportional(crate::view_bar::UI_TEXT));
+                }
                 let d = match &p.detail {
                     None if p.detail_loading => {
                         spinner(ui);
@@ -607,13 +616,16 @@ impl App {
                     Some(Ok(d)) => d,
                 };
                 // header
+                let (_, zone, text) = history::subject_parts(&d.title);
+                ui.add(egui::Label::new(RichText::new(history::capital(text)).font(icons::semibold(19.0))).wrap()).on_hover_text(&d.title);
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new(&d.title).size(17.0).strong()).truncate());
-                    ui.label(RichText::new(format!("#{}", d.number)).size(17.0).weak());
+                    let zone = zone.map(|z| format!("{z} · ")).unwrap_or_default();
+                    ui.label(RichText::new(format!("{zone}#{}", d.number)).size(13.0).weak());
                     if p.detail_loading {
                         spinner(ui);
                     }
                 });
+                ui.add_space(4.0);
                 // who wants to merge what, on its own line (wrapped when narrow), then the actions:
                 // on one line they ran over the branch names
                 // like GitHub: the state in a full pill, « bob wants to merge 2 commits into [17.0] from [17.0-fix] »
@@ -625,9 +637,9 @@ impl App {
                     let n = d.commits.len();
                     let wants = if n == 1 { t!("veut fusionner 1 commit dans", "wants to merge 1 commit into").to_string() } else { tf!("veut fusionner {n} commits dans", "wants to merge {n} commits into") };
                     ui.label(RichText::new(wants).weak());
-                    branch_pill(ui, &d.base, accent);
+                    branch_pill(ui, &d.base);
                     ui.label(RichText::new(t!("depuis", "from")).weak());
-                    if branch_pill(ui, &d.head, accent).on_hover_text(t!("Clic : copier le nom de la branche", "Click: copy the name of the branch")).clicked() {
+                    if branch_pill(ui, &d.head).on_hover_text(t!("Clic : copier le nom de la branche", "Click: copy the name of the branch")).clicked() {
                         ui.ctx().copy_text(d.head.clone());
                         act = Some(PrAct::Copied(d.head.clone()));
                     }
@@ -956,6 +968,10 @@ impl App {
             });
         }
 
+        self.pulls_act(act);
+    }
+
+    fn pulls_act(&mut self, act: Option<PrAct>) {
         // a repository chosen: also when none could be read yet
         if let Some(PrAct::Repo(r)) = act {
             self.load_prs(Some(r));
@@ -1529,67 +1545,47 @@ fn add_field(ui: &mut egui::Ui, key: (&str, u64), hint: &str) -> Option<String> 
 
 /// A pull request in the list (as in Atom): the author's initials, the title on up to two lines,
 /// then number, branch and age; on the right the state of the checks and of the review.
-fn pr_row(ui: &mut egui::Ui, pr: &github::PrSummary, selected: bool, accent: Color32) -> egui::Response {
+fn pr_row(ui: &mut egui::Ui, pr: &github::PrSummary, selected: bool) -> egui::Response {
     let v = ui.visuals().clone();
+    let (fg, weak) = (v.text_color(), v.weak_text_color());
     let width = ui.available_width();
-    let text_x = 40.0;
-    let right_w = 26.0;
-    let title_w = width - text_x - right_w - 8.0;
-    // the tag of the title ([FIX], [IMP], [ADD]…) in a color of its own: the kind of change at a glance
-    let font = egui::FontId::proportional(13.5);
+    let font = egui::FontId::proportional(13.0);
+    // as a commit of the Git view: its kind, its zone, what it does
+    let (kind, zone, rest) = history::subject_parts(&pr.title);
     let mut job = egui::text::LayoutJob::default();
-    let rest = match title_tag(&pr.title, accent) {
-        Some((tag, color)) => {
-            let bg = icons::mix(v.panel_fill, color, if v.dark_mode { 0.25 } else { 0.16 });
-            job.append(tag, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(12.0), color, background: bg, ..Default::default() });
-            pr.title[tag.len()..].to_string()
-        }
-        None => pr.title.clone(),
-    };
-    job.append(&rest, 0.0, egui::TextFormat::simple(font, v.strong_text_color()));
-    job.wrap = egui::text::TextWrapping { max_width: title_w.max(40.0), max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
-    let title = ui.fonts_mut(|f| f.layout_job(job));
-    let h = title.size().y + 30.0;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, h), Sense::click());
-    if selected {
-        ui.painter().rect_filled(rect, 6.0, v.selection.bg_fill);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(rect, 6.0, v.widgets.hovered.weak_bg_fill);
+    if let Some(k) = kind {
+        let (word, color) = history::kind_word(k, weak);
+        job.append(&word, 0.0, egui::TextFormat::simple(font.clone(), color));
     }
-    let p = ui.painter().with_clip_rect(rect);
-    // the author: a round badge with the initials, its color from the login, the state of the pull
-    // request in a small dot on it
-    let login = &pr.author.login;
-    let hue = login.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
-    let avatar = egui::ecolor::Hsva::new(hue as f32 / 360.0, 0.45, if v.dark_mode { 0.55 } else { 0.75 }, 1.0);
-    let c = egui::pos2(rect.left() + 18.0, rect.top() + 18.0);
-    p.circle_filled(c, 12.0, Color32::from(avatar));
-    let initials: String = login.split(['-', '_']).filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
-    p.text(c, Align2::CENTER_CENTER, initials, egui::FontId::proportional(10.5), Color32::WHITE);
-    let (_, state) = state_badge(&pr.state, pr.is_draft);
-    let dot = c + egui::vec2(9.0, 9.0);
-    p.circle_filled(dot, 4.5, if selected { v.selection.bg_fill } else { v.panel_fill });
-    p.circle_filled(dot, 3.2, state);
-    p.galley(egui::pos2(rect.left() + text_x, rect.top() + 6.0), title.clone(), v.strong_text_color());
-    let mut info = format!("#{} · {} · {}", pr.number, pr.head_ref_name, ago(&pr.updated_at));
+    let gap = |job: &egui::text::LayoutJob| if job.text.is_empty() { 0.0 } else { 8.0 };
+    if let Some(z) = zone {
+        let g = gap(&job);
+        job.append(z, g, egui::TextFormat::simple(icons::semibold(13.0), fg));
+    }
+    let g = gap(&job);
+    job.append(rest, g, egui::TextFormat::simple(font, fg));
+    job.wrap = egui::text::TextWrapping { max_width: (width - 32.0).max(40.0), max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
+    let title = ui.fonts_mut(|f| f.layout_job(job));
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, title.size().y + 34.0), Sense::click());
+    if selected || resp.hovered() {
+        ui.painter().rect_filled(rect, 0.0, if selected { v.widgets.hovered.weak_bg_fill } else { v.widgets.hovered.weak_bg_fill.gamma_multiply(0.5) });
+    }
+    let mut info = format!("#{} · {} · {}", pr.number, pr.author.login, ago(&pr.updated_at));
     if pr.is_draft {
         info.push_str(t!(" · brouillon", " · draft"));
     }
-    let info = crate::history::elided(ui, &info, egui::FontId::proportional(11.5), v.weak_text_color(), title_w);
-    p.galley(egui::pos2(rect.left() + text_x, rect.top() + 9.0 + title.size().y), info, v.weak_text_color());
-    // on the right: the review
-    let rx = rect.right() - right_w / 2.0 - 4.0;
+    let info = crate::history::elided(ui, &info, egui::FontId::proportional(12.0), weak, width - 32.0);
+    let x = rect.left() + 16.0;
+    ui.painter().galley(egui::pos2(x, rect.bottom() - 8.0 - info.size().y).round(), info, weak);
+    ui.painter().galley(egui::pos2(x, rect.top() + 8.0).round(), title, fg);
+    let mut tip = format!("{}\n{} · {} → {}", pr.title, pr.author.login, pr.head_ref_name, pr.base_ref_name);
     let review = match pr.review_decision.as_deref() {
-        Some("APPROVED") => Some(("👍", ok(), t!("Approuvée", "Approved"))),
-        Some("CHANGES_REQUESTED") => Some(("✖", err(), t!("Des changements sont demandés", "Changes requested"))),
-        Some("REVIEW_REQUIRED") => Some(("👁", accent, t!("Revue demandée", "Review requested"))),
+        Some("APPROVED") => Some(t!("Approuvée", "Approved")),
+        Some("CHANGES_REQUESTED") => Some(t!("Des changements sont demandés", "Changes requested")),
+        Some("REVIEW_REQUIRED") => Some(t!("Revue demandée", "Review requested")),
         _ => None,
     };
-    if let Some((g, color, _)) = review {
-        p.text(egui::pos2(rx, rect.top() + 18.0), Align2::CENTER_CENTER, g, egui::FontId::proportional(12.0), color);
-    }
-    let mut tip = format!("{}\n{} · {} → {}", pr.title, login, pr.head_ref_name, pr.base_ref_name);
-    if let Some((_, _, t)) = review {
+    if let Some(t) = review {
         tip.push_str(&format!("\n{t}"));
     }
     resp.on_hover_text(tip)
@@ -1674,7 +1670,7 @@ fn pr_tab(ui: &mut egui::Ui, label: &str, count: usize, chosen: bool, alert: boo
     p.rect_filled(pr, 9.0, if alert { accent } else { icons::mix(v.panel_fill, v.text_color(), 0.12) });
     p.galley(pr.center() - num.size() / 2.0, num, v.text_color());
     if chosen {
-        p.rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left() + 4.0, rect.bottom() - 2.0), egui::pos2(rect.right() - 4.0, rect.bottom())), 1.0, accent);
+        p.rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left() + 4.0, rect.bottom() - 2.0), egui::pos2(rect.right() - 4.0, rect.bottom())), 0.0, text_color);
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -1682,13 +1678,13 @@ fn pr_tab(ui: &mut egui::Ui, label: &str, count: usize, chosen: bool, alert: boo
 /// The state of the pull request in a full rounded pill, as on GitHub (« Ouverte » on green).
 fn state_pill(ui: &mut egui::Ui, text: &str, color: Color32) {
     let text = RichText::new(text).strong().color(text_on(color));
-    ui.add(egui::Button::new(text).fill(color).corner_radius(14.0).sense(Sense::hover()).min_size(egui::vec2(0.0, 26.0)));
+    ui.add(egui::Button::new(text).fill(color).corner_radius(4.0).sense(Sense::hover()).min_size(egui::vec2(0.0, 22.0)));
 }
 
-/// A branch name in monospace on a light tint of the accent, as on GitHub.
-fn branch_pill(ui: &mut egui::Ui, name: &str, accent: Color32) -> egui::Response {
-    let bg = icons::mix(ui.visuals().panel_fill, accent, if ui.visuals().dark_mode { 0.22 } else { 0.12 });
-    ui.add(egui::Button::new(RichText::new(name).monospace().color(accent)).fill(bg).stroke(egui::Stroke::NONE).corner_radius(6.0))
+/// A branch name in monospace, on a light grey.
+fn branch_pill(ui: &mut egui::Ui, name: &str) -> egui::Response {
+    let bg = ui.visuals().widgets.hovered.weak_bg_fill;
+    ui.add(egui::Button::new(RichText::new(name).monospace().size(12.0)).fill(bg).stroke(egui::Stroke::NONE).corner_radius(4.0))
 }
 
 fn badge(ui: &mut egui::Ui, text: &str, color: Color32) {

@@ -57,12 +57,10 @@ pub struct Nav {
 
 /// Focus id of the tree (arrows, Enter… move in it instead of the editor).
 const ROW_H: f32 = 25.0;
-/// The names of the tree, as large as Zed's (its interface at 16 px): at 13 they looked small and
-/// thin beside the code; the counts and badges beside them a step smaller.
-const TREE_FONT: f32 = 14.0;
-const TREE_SMALL: f32 = 12.5;
+const TREE_FONT: f32 = 13.0;
+const TREE_SMALL: f32 = 11.0;
 /// The step of each level of the tree.
-const INDENT: f32 = 20.0;
+const INDENT: f32 = 14.0;
 
 pub fn tree_id() -> Id {
     Id::unique("florm_tree")
@@ -347,6 +345,8 @@ pub struct GitMarks<'a> {
     pub status: &'a HashMap<PathBuf, char>,
     pub lines: &'a HashMap<PathBuf, (u32, u32)>,
     pub projects: &'a HashMap<PathBuf, Project>,
+    /// The files with changes of Claude not looked at yet.
+    pub review: &'a std::collections::HashSet<PathBuf>,
 }
 
 /// What goes on in a project: rows under its folder when open, a word on it when closed.
@@ -391,18 +391,18 @@ fn project_rows(ui: &mut Ui, p: &Project, depth: usize, act: &mut Option<TreeAct
         }
         let painter = ui.painter().with_clip_rect(rect);
         let cy = rect.center().y;
-        let x = rect.left() + 4.0 + depth as f32 * 14.0 + 16.0;
-        icons::paint_view(&painter, Pos2::new(x + 6.0, cy), row.icon, v.weak_text_color());
+        let x = rect.left() + 12.0 + depth as f32 * INDENT;
+        icons::paint_view(&painter, Pos2::new(x + 7.0, cy), row.icon, v.weak_text_color());
         let right_g = (!row.right.is_empty()).then(|| {
             let col = row.right_color.unwrap_or(v.weak_text_color());
             painter.layout_no_wrap(row.right.clone(), FontId::proportional(TREE_SMALL), col)
         });
         let right_w = right_g.as_ref().map_or(0.0, |g| g.size().x + 14.0);
-        let room = (rect.right() - 8.0 - right_w - (x + 18.0)).max(20.0);
-        let mut job = egui::text::LayoutJob::simple_singleline(row.title.clone(), FontId::proportional(TREE_FONT), name_color(v));
+        let room = (rect.right() - 8.0 - right_w - (x + 21.0)).max(20.0);
+        let mut job = egui::text::LayoutJob::simple_singleline(row.title.clone(), FontId::proportional(TREE_FONT), v.text_color());
         job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
         let g = painter.layout_job(job);
-        painter.galley(Pos2::new(x + 18.0, cy - g.size().y / 2.0), g, name_color(v));
+        painter.galley(Pos2::new(x + 21.0, cy - g.size().y / 2.0), g, v.text_color());
         if let Some(g) = right_g {
             let col = row.right_color.unwrap_or(v.weak_text_color());
             painter.galley(Pos2::new(rect.right() - 8.0 - g.size().x, cy - g.size().y / 2.0), g, col);
@@ -426,14 +426,6 @@ fn home_short(p: &Path) -> String {
     }
 }
 
-/// Changed: one color (deleted: red), as the maquette's ocre.
-fn git_color(c: char) -> Option<Color32> {
-    match c {
-        'D' => Some(crate::highlight::red()),
-        'M' | 'R' | 'A' | 'U' | '?' => Some(crate::highlight::yellow()),
-        _ => None,
-    }
-}
 
 /// The width of the panel that shows the longest name of the tree in full (a double click on its
 /// border): indentation, icon, name, the eye of an excluded folder, the panel's margins.
@@ -459,8 +451,7 @@ pub fn fit_width(ctx: &egui::Context, root: &Node) -> f32 {
 fn folder_name(ui: &Ui, root: &Node) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     let color = ui.visuals().strong_text_color();
-    RichText::new(&root.name).size(13.0).strong().color(color).append_to(&mut job, ui.style(), egui::FontSelection::Default, egui::Align::Center);
-    RichText::new("  ▾").size(11.0).color(ui.visuals().weak_text_color()).append_to(&mut job, ui.style(), egui::FontSelection::Default, egui::Align::Center);
+    RichText::new(&root.name).font(icons::semibold(13.0)).color(color).append_to(&mut job, ui.style(), egui::FontSelection::Default, egui::Align::Center);
     job
 }
 
@@ -540,10 +531,6 @@ pub fn show(
     }
     area.show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        // the folder of the tree, small: « ~/src »
-        let (_, head) = ui.allocate_space(egui::vec2(ui.available_width(), 22.0));
-        let weak = ui.visuals().weak_text_color();
-        ui.painter().text(Pos2::new(head.left() + 10.0, head.center().y), egui::Align2::LEFT_CENTER, home_short(&root.path), FontId::proportional(12.0), weak);
         // the open folder is a project itself: its Claude and its pull request first
         if let Some(p) = git.projects.get(&root.path) {
             project_rows(ui, p, 0, &mut act);
@@ -583,10 +570,13 @@ pub fn header(ui: &mut Ui, root: &mut Node, projects: &[(String, PathBuf)]) -> O
         .scope(|ui| {
             ui.set_max_width(ui.available_width().max(20.0));
             let name = folder_name(ui, root);
-            ui.add(egui::Label::new(name).sense(Sense::click()).truncate())
+            let r = ui.add(egui::Label::new(name).sense(Sense::click()).truncate());
+            let (chev, c) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), Sense::click());
+            icons::paint_chevron(ui.painter(), chev.center(), true, ui.visuals().weak_text_color());
+            r | c
         })
         .inner;
-    let r = r.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(t!("Changer de projet (Ctrl+Alt+P) · clic droit : nouveau fichier, nouveau dossier, rafraîchir…", "Switch project (Ctrl+Alt+P) · right click: new file, new folder, refresh…"));
+    let r = r.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("{}\n{}", home_short(&root.path), t!("Changer de projet (Ctrl+Alt+P) · clic droit : nouveau fichier, nouveau dossier, rafraîchir…", "Switch project (Ctrl+Alt+P) · right click: new file, new folder, refresh…")));
     let popup = Id::unique("project_menu");
     if r.clicked() {
         egui::Popup::toggle_id(ui.ctx(), popup);
@@ -696,34 +686,32 @@ fn node_ui(
         *scroll_to = None;
     }
     let v = ui.visuals();
-    // the selection: a rounded pill, a light tint of the accent (a full block was louder than
-    // the tab of the file it repeats)
-    let pill = rect.shrink2(egui::vec2(6.0, 1.0));
-    let accent = v.selection.stroke.color;
-    if selected {
-        ui.painter().rect_filled(pill, 6.0, crate::icons::mix(v.panel_fill, accent, 0.22));
-    } else if r.hovered() {
-        ui.painter().rect_filled(pill, 6.0, v.widgets.hovered.weak_bg_fill);
+    if selected || r.hovered() {
+        ui.painter().rect_filled(rect, 0.0, v.widgets.hovered.weak_bg_fill);
     }
     if cursor == Some(node.path.as_path()) {
-        ui.painter().rect_stroke(pill, 6.0, Stroke::new(1.0_f32, v.selection.stroke.color), egui::StrokeKind::Middle);
+        ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0_f32, v.weak_text_color()), egui::StrokeKind::Inside);
     }
     let painter = ui.painter().with_clip_rect(rect);
     let cy = rect.center().y;
-    let mut x = rect.left() + 6.0 + depth as f32 * INDENT;
-    // as in Zed: a line for each level the row is in, then the icon (a folder, filled when open,
-    // or the file's type) in the color of the weak text, then the name
-    for k in 0..depth {
-        let gx = (rect.left() + 6.0 + k as f32 * INDENT + 7.5).round() + 0.5;
-        painter.vline(gx, rect.y_range(), Stroke::new(1.0_f32, crate::icons::mix(v.panel_fill, v.text_color(), 0.14)));
+    let mut x = rect.left() + 12.0 + depth as f32 * INDENT;
+    icons::paint_tree_icon(&painter, Pos2::new(x + 7.0, cy), &node.name, node.is_dir, node.expanded, v.weak_text_color());
+    x += 21.0;
+    // the files in the weak color, those changed and the one shown in the color of the text
+    let changed = git.status.get(&node.path).copied();
+    // what git ignores (`target`, `node_modules`…), its content with it: fainter
+    let ignored = !selected && node.path.ancestors().any(|a| git.status.get(a) == Some(&'!'));
+    let color = match changed {
+        Some('D') => crate::highlight::red(),
+        _ if ignored => mix(v.weak_text_color(), v.panel_fill, 0.4),
+        None if !node.is_dir && !selected => v.weak_text_color(),
+        _ => v.text_color(),
+    };
+    // it holds changes to review (a folder says it when closed)
+    let to_review = if node.is_dir { !node.expanded && git.review.iter().any(|p| p.starts_with(&node.path)) } else { git.review.contains(&node.path) };
+    if to_review {
+        icons::paint_mark(&painter, Pos2::new(rect.right() - 15.0, cy), v.hyperlink_color);
     }
-    // a folder in a touch of the accent: told apart from the files at a glance
-    let icon_color = if node.is_dir { crate::icons::mix(v.weak_text_color(), accent, 0.65) } else { v.weak_text_color() };
-    icons::paint_tree_icon(&painter, Pos2::new(x + 7.5, cy), &node.name, node.is_dir, node.expanded, icon_color);
-    x += 22.0;
-    // what git ignores (`target`, `node_modules`…): greyed, its content with it
-    let ignored = node.path.ancestors().any(|a| git.status.get(a) == Some(&'!'));
-    let color = if ignored { v.weak_text_color() } else { git.status.get(&node.path).and_then(|c| git_color(*c)).unwrap_or_else(|| if selected { v.strong_text_color() } else { name_color(v) }) };
     // the name first; a git repository's branch at the right of the row, in the room left
     // (shortened with "…", or not shown when there is too little)
     let name = painter.layout_no_wrap(node.name.clone(), FontId::proportional(TREE_FONT), color);
@@ -734,9 +722,9 @@ fn node_ui(
         name_end += 20.0;
     }
     // a changed file: its lines added and removed at the right of the row
-    if let Some(&(add, del)) = (!node.is_dir).then(|| git.lines.get(&node.path)).flatten() {
+    if let Some(&(add, del)) = (!node.is_dir && !to_review).then(|| git.lines.get(&node.path)).flatten() {
         let font = FontId::proportional(TREE_SMALL);
-        let mut x_end = rect.right() - 8.0;
+        let mut x_end = rect.right() - 12.0;
         for (n, sign, col) in [(del, "−", crate::highlight::red()), (add, "+", crate::highlight::green())] {
             if n == 0 {
                 continue;
@@ -751,14 +739,14 @@ fn node_ui(
         }
     }
     // what goes on in the project (Claude, its pull request): said first, the branch on hover
-    let plabel = node.is_dir.then(|| git.projects.get(&node.path)).flatten().and_then(|p| p.label.clone()).filter(|_| !r.hovered());
+    let plabel = (node.is_dir && !to_review).then(|| git.projects.get(&node.path)).flatten().and_then(|p| p.label.clone()).filter(|_| !r.hovered());
     if let Some((text, col)) = plabel {
         let col = col.unwrap_or(v.weak_text_color());
         let g = painter.layout_no_wrap(text, FontId::proportional(TREE_SMALL), col);
         if rect.right() - 6.0 - g.size().x >= name_end + 10.0 {
             painter.galley(Pos2::new(rect.right() - 8.0 - g.size().x, cy - g.size().y / 2.0), g, col);
         }
-    } else if let Some((full, _)) = node.is_dir.then(|| repos.get(&node.path)).flatten() {
+    } else if let Some((full, _)) = (node.is_dir && !to_review).then(|| repos.get(&node.path)).flatten() {
         // at rest only what needs attention (↑ to push, ↓ to pull, changed files); the branch
         // when the row is hovered
         let label = if r.hovered() {
@@ -979,15 +967,15 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
         let painter = ui.painter().with_clip_rect(view);
         painter.rect_filled(rect, 0.0, bg);
         if r.hovered() {
-            painter.rect_filled(rect, 5.0, v.widgets.hovered.weak_bg_fill);
+            painter.rect_filled(rect, 0.0, v.widgets.hovered.weak_bg_fill);
         }
         let painter = painter.with_clip_rect(rect.intersect(view));
         let cy = rect.center().y;
-        let x = rect.left() + 6.0 + depth(path) as f32 * INDENT;
+        let x = rect.left() + 12.0 + depth(path) as f32 * INDENT;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        icons::paint_tree_icon(&painter, Pos2::new(x + 7.5, cy), &name, true, true, v.weak_text_color());
-        let g = painter.layout_no_wrap(name, FontId::proportional(TREE_FONT), name_color(&v));
-        painter.galley(Pos2::new(x + 22.0, cy - g.size().y / 2.0), g, name_color(&v));
+        icons::paint_tree_icon(&painter, Pos2::new(x + 7.0, cy), &name, true, true, v.weak_text_color());
+        let g = painter.layout_no_wrap(name, FontId::proportional(TREE_FONT), v.text_color());
+        painter.galley(Pos2::new(x + 21.0, cy - g.size().y / 2.0), g, v.text_color());
         let r = r.on_hover_text_at_pointer(path.display().to_string());
         if r.clicked() {
             go = Some((path.clone(), rows_top + *i as f32 * ROW_H));
@@ -1007,13 +995,6 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
     mesh.add_triangle(0, 2, 3);
     ui.painter().with_clip_rect(view).add(mesh);
     go
-}
-
-/// The names of the tree: as in Zed, the text color softened a little toward the panel (pure,
-/// egui's text looks bold).
-/// The names of the tree a step below the code (the open file's in full).
-fn name_color(v: &egui::Visuals) -> Color32 {
-    mix(v.text_color(), v.panel_fill, 0.25)
 }
 
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
