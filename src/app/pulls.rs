@@ -99,7 +99,7 @@ impl PrUi {
         let list: Vec<github::PrSummary> = serde_json::from_str(json).unwrap();
         let p = list[0].clone();
         self.selected = Some(p.number);
-        let commit = |oid: &str, title: &str| github::Commit { oid: oid.into(), message_headline: title.into(), message_body: String::new(), authors: Vec::new(), committed_date: "2026-12-20T11:00:00Z".into() };
+        let commit = |oid: &str, title: &str| github::Commit { oid: oid.into(), message_headline: title.into(), message_body: "Why this change was made, in a sentence.".into(), authors: Vec::new(), committed_date: "2026-12-20T11:00:00Z".into() };
         let check = |name: &str, state| github::Check { name: name.into(), workflow: "ci".into(), state, url: "https://example.com".into(), description: String::new() };
         self.detail = Some(Ok(github::PrDetail {
             commits: vec![commit("299aa47c", "[IMP] op,st: add domains in settings"), commit("ba347c01", "review comment")],
@@ -109,6 +109,11 @@ impl PrUi {
             body: "Le texte **de la demande**, sur une ligne ou deux.".into(), created_at: p.updated_at, ..Default::default()
         }));
         (self.list, self.loading, self.detail_loading) = (Some(Ok(list)), false, false);
+        // `FLORM_SNAPSHOT_PR_COMMIT=…`: the tab of the commits, one open with this diff (a file)
+        if let Ok(diff) = std::env::var("FLORM_SNAPSHOT_PR_COMMIT") {
+            (self.section, self.commit) = (PrSection::Commits, Some("ba347c01".into()));
+            self.commit_diff.set(std::fs::read_to_string(diff).unwrap());
+        }
     }
 
     /// The state and the resolved conversations of the settings: at the start, and when they change.
@@ -327,7 +332,12 @@ impl App {
 
     pub(super) fn pr_commit_diff_loaded(&mut self, sha: String, r: Result<String, String>) {
         if self.pr.commit.as_deref() == Some(sha.as_str()) {
-            self.pr.commit_diff.set(r.unwrap_or_else(|e| e));
+            let pd = &mut self.pr.commit_diff;
+            pd.set(r.unwrap_or_else(|e| e));
+            // several files: folded, so that they are read as a list
+            if let Some(diff) = pd.diff.as_ref().filter(|d| d.files.len() > 1) {
+                pd.collapsed = diff.files.iter().map(|f| f.start).collect();
+            }
         }
     }
 
@@ -821,75 +831,7 @@ impl App {
                         });
                     }
                     PrSection::Commits => {
-                        // the commits on top, the changes of the one chosen below
-                        let avail = ui.available_height();
-                        egui::Panel::top("pr_commit_list")
-                            .frame(crate::app::work_side(ui))
-                            .resizable(true)
-                            .default_size((avail * 0.3).max(90.0))
-                            .size_range(60.0..=(avail - 120.0).max(80.0))
-                            .show(ui, |ui| {
-                                egui::ScrollArea::vertical().id_salt("pr_commits").auto_shrink([false, false]).show(ui, |ui| {
-                                    ui.spacing_mut().item_spacing.y = 0.0;
-                                    for c in d.commits.iter().rev() {
-                                        let r = commit_row(ui, c, p.commit.as_deref() == Some(c.oid.as_str()), accent);
-                                        if r.double_clicked() {
-                                            act = Some(PrAct::CommitInGit(c.oid.clone()));
-                                        } else if r.clicked() {
-                                            act = Some(PrAct::Commit(c.oid.clone()));
-                                        }
-                                        r.right_menu(|ui| {
-                                            if ui.button(t!("Voir dans la vue Git", "Show in the Git view")).clicked() {
-                                                act = Some(PrAct::CommitInGit(c.oid.clone()));
-                                                ui.close();
-                                            }
-                                            if ui.button(t!("Copier le hash", "Copy the hash")).clicked() {
-                                                ui.ctx().copy_text(c.oid.clone());
-                                                act = Some(PrAct::Copied(c.oid[..c.oid.len().min(8)].to_string()));
-                                                ui.close();
-                                            }
-                                        });
-                                    }
-                                });
-                            });
-                        egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(egui::Margin { top: 6, ..Default::default() })).show(ui, |ui| {
-                            let Some(sha) = &p.commit else {
-                                ui.add_space(20.0);
-                                ui.vertical_centered(|ui| ui.label(RichText::new(t!("Choisis un commit : ses changements à lui seul s'affichent ici", "Choose a commit: its changes alone show here")).weak()));
-                                return;
-                            };
-                            let commit = d.commits.iter().find(|c| &c.oid == sha);
-                            let headline = commit.map_or("", |c| c.message_headline.as_str());
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(&sha[..sha.len().min(8)]).monospace().color(accent));
-                                ui.label(RichText::new(headline).strong());
-                                if let Some(c) = commit {
-                                    ui.label(RichText::new(format!("{} · {}", c.author(), ago(&c.committed_date))).small().weak());
-                                }
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button(t!("Voir dans la vue Git ↗", "Show in the Git view ↗")).on_hover_text(t!("Le commit sélectionné dans le graphe de la vue Git (aussi : double-clic dans la liste)", "The commit selected in the graph of the Git view (also: double-click in the list)")).clicked() {
-                                        act = Some(PrAct::CommitInGit(sha.clone()));
-                                    }
-                                });
-                            });
-                            // the whole message, not only its first line
-                            if let Some(body) = commit.map(|c| c.message_body.trim()).filter(|b| !b.is_empty()) {
-                                egui::Frame::NONE.fill(ui.visuals().faint_bg_color).corner_radius(4.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
-                                    egui::ScrollArea::vertical().id_salt(("pr_commit_body", sha)).max_height(180.0).show(ui, |ui| {
-                                        ui.add(egui::Label::new(RichText::new(body).monospace().size(12.5)).wrap());
-                                    });
-                                });
-                                ui.add_space(4.0);
-                            }
-                            if let Some(DiffClick::File(i, _) | DiffClick::Line(i) | DiffClick::Hunk(i, _) | DiffClick::Lines(i, _)) = diff_area(ui, "pr_commit", &mut p.commit_diff, &d.threads, None, None, &mut act) {
-                                if let Some(diff) = &p.commit_diff.diff {
-                                    if let Some(path) = history::file_at(&diff.text, i) {
-                                        act = Some(PrAct::Open(path, history::target_line(&diff.lines, i)));
-                                    }
-                                }
-                            }
-                        });
+                        commits_ui(ui, &d.commits, &mut p.commit, &mut p.commit_diff, &mut act);
                     }
                     PrSection::Files => {
                         ui.horizontal(|ui| {
@@ -947,7 +889,7 @@ impl App {
                             }
                         };
                         let notes = history::Notes { at: &lines, show: &mut show };
-                        let clicked = diff_area(ui, "pr_files", &mut p.files, &d.threads, Some(notes), Some(&d.viewed), &mut act);
+                        let clicked = diff_area(ui, &mut p.files, &d.threads, notes, &d.viewed, &mut act);
                         if line_act.is_some() {
                             act = line_act;
                         }
@@ -1177,8 +1119,9 @@ fn thread_row(diff: &HistoryDiff, t: &github::Thread) -> Option<usize> {
 }
 
 /// Files on the left (with their comments to deal with), every diff one under the other on the right.
-/// `viewed`: the files I marked as viewed, with a box to tick before each (whole pull request only).
-fn diff_area(ui: &mut egui::Ui, id: &str, pd: &mut PrDiff, threads: &[github::Thread], notes: Option<history::Notes>, viewed: Option<&HashSet<String>>, act: &mut Option<PrAct>) -> Option<DiffClick> {
+/// `viewed`: the files I marked as viewed, with a box to tick before each.
+fn diff_area(ui: &mut egui::Ui, pd: &mut PrDiff, threads: &[github::Thread], notes: history::Notes, viewed: &HashSet<String>, act: &mut Option<PrAct>) -> Option<DiffClick> {
+    let id = "pr_files";
     let Some(diff) = &pd.diff else {
         if pd.loading {
             spinner(ui);
@@ -1193,24 +1136,20 @@ fn diff_area(ui: &mut egui::Ui, id: &str, pd: &mut PrDiff, threads: &[github::Th
                 let n = threads.iter().filter(|t| !t.resolved && t.path == f.path).count();
                 let label = if n > 0 { format!("{}  💬{n}", f.path) } else { f.path.clone() };
                 let row = |ui: &mut egui::Ui| super::git_view::file_row(ui, f.status, &label, Some((Some(f.adds as u32), Some(f.dels as u32))));
-                let clicked = match viewed {
-                    Some(v) => {
-                        ui.horizontal(|ui| {
-                            let mut seen = v.contains(&f.path);
-                            if ui.checkbox(&mut seen, "").on_hover_text(t!("Vu : le fichier se replie et GitHub s'en souvient pour ta revue", "Viewed: the file folds and GitHub remembers it for your review")).changed() {
-                                *act = Some(PrAct::Viewed(f.path.clone(), seen));
-                                if seen {
-                                    pd.collapsed.insert(f.start);
-                                } else {
-                                    pd.collapsed.remove(&f.start);
-                                }
+                let clicked = ui
+                    .horizontal(|ui| {
+                        let mut seen = viewed.contains(&f.path);
+                        if ui.checkbox(&mut seen, "").on_hover_text(t!("Vu : le fichier se replie et GitHub s'en souvient pour ta revue", "Viewed: the file folds and GitHub remembers it for your review")).changed() {
+                            *act = Some(PrAct::Viewed(f.path.clone(), seen));
+                            if seen {
+                                pd.collapsed.insert(f.start);
+                            } else {
+                                pd.collapsed.remove(&f.start);
                             }
-                            row(ui).clicked()
-                        })
-                        .inner
-                    }
-                    None => row(ui).clicked(),
-                };
+                        }
+                        row(ui).clicked()
+                    })
+                    .inner;
                 if clicked {
                     pd.collapsed.remove(&f.start);
                     pd.jump = Some(history::FileJump::To(k));
@@ -1223,7 +1162,7 @@ fn diff_area(ui: &mut egui::Ui, id: &str, pd: &mut PrDiff, threads: &[github::Th
         .show(ui, |ui| {
             let file_buttons: &[history::DiffButton] = &[(t!("Ouvrir", "Open"), t!("Ouvrir le fichier (tel qu'il est dans tes fichiers)", "Open the file (as it is in your files)"), DiffAct::Open)];
             let jump = pd.jump.take();
-            history::stacked_diff_view(ui, &diff.lines, &diff.files, &mut pd.collapsed, id, &[], file_buttons, jump, notes)
+            history::stacked_diff_view(ui, &diff.lines, &diff.files, &mut pd.collapsed, id, &[], file_buttons, jump, Some(notes))
         })
         .inner
 }
@@ -1592,34 +1531,129 @@ fn pr_row(ui: &mut egui::Ui, pr: &github::PrSummary, selected: bool) -> egui::Re
     resp.on_hover_text(tip)
 }
 
-/// A commit of the pull request: hash, message, author and date.
-fn commit_row(ui: &mut egui::Ui, c: &github::Commit, selected: bool, accent: Color32) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), Sense::click());
-    let v = ui.visuals();
-    if selected {
-        ui.painter().rect_filled(rect, 4.0, v.selection.bg_fill);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(rect, 4.0, v.widgets.hovered.weak_bg_fill);
+const COMMIT_H: f32 = 32.0;
+
+/// The commits of a pull request, one per row, the newest first; the open one (`chosen`) shows its
+/// message and its files right under it, between the newer and the older ones.
+fn commits_ui(ui: &mut egui::Ui, commits: &[github::Commit], chosen: &mut Option<String>, pd: &mut PrDiff, act: &mut Option<PrAct>) {
+    let commits: Vec<&github::Commit> = commits.iter().rev().collect();
+    let open = chosen.as_ref().and_then(|sha| commits.iter().position(|c| &c.oid == sha));
+    let mut close = false;
+    let mut row = |ui: &mut egui::Ui, k: usize| {
+        let c = commits[k];
+        let r = commit_row(ui, c, open == Some(k));
+        if r.double_clicked() {
+            *act = Some(PrAct::CommitInGit(c.oid.clone()));
+        } else if r.clicked() && open == Some(k) {
+            close = true;
+        } else if r.clicked() {
+            *act = Some(PrAct::Commit(c.oid.clone()));
+        }
+        r.right_menu(|ui| {
+            if ui.button(t!("Voir dans la vue Git", "Show in the Git view")).clicked() {
+                *act = Some(PrAct::CommitInGit(c.oid.clone()));
+                ui.close();
+            }
+            if ui.button(t!("Copier le hash", "Copy the hash")).clicked() {
+                ui.ctx().copy_text(c.oid.clone());
+                *act = Some(PrAct::Copied(c.oid[..c.oid.len().min(8)].to_string()));
+                ui.close();
+            }
+        });
+    };
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let Some(k) = open else {
+        egui::ScrollArea::vertical().id_salt("pr_commits").auto_shrink([false, false]).show_rows(ui, COMMIT_H, commits.len(), |ui, range| range.for_each(|k| row(ui, k)));
+        return;
+    };
+    let most = ui.available_height() * 0.25;
+    if k > 0 {
+        egui::ScrollArea::vertical().id_salt("pr_commits_above").max_height(most).auto_shrink([false, true]).stick_to_bottom(true).show_rows(ui, COMMIT_H, k, |ui, range| range.for_each(|k| row(ui, k)));
     }
-    let pt = ui.painter().with_clip_rect(rect);
-    let cy = rect.center().y;
-    let r = pt.text(egui::pos2(rect.left() + 8.0, cy), Align2::LEFT_CENTER, &c.oid[..c.oid.len().min(8)], egui::FontId::monospace(12.0), accent);
-    let right = pt.text(
-        egui::pos2(rect.right() - 8.0, cy),
-        Align2::RIGHT_CENTER,
-        format!("{} · {}", c.author(), ago(&c.committed_date)),
-        egui::FontId::proportional(12.0),
-        v.weak_text_color(),
-    );
-    pt.with_clip_rect(egui::Rect::from_min_max(rect.min, egui::pos2(right.left() - 10.0, rect.bottom()))).text(
-        egui::pos2(r.right() + 12.0, cy),
-        Align2::LEFT_CENTER,
-        &c.message_headline,
-        egui::FontId::proportional(13.5),
-        v.strong_text_color(),
-    );
-    let full = if c.message_body.trim().is_empty() { c.message_headline.clone() } else { format!("{}\n\n{}", c.message_headline, c.message_body.trim()) };
-    resp.on_hover_text(format!("{full}\n\n{}", t!("Clic : ses changements · double-clic : dans la vue Git", "Click: its changes · double-click: in the Git view")))
+    row(ui, k);
+    let below = commits.len() - k - 1;
+    let below_h = (below as f32 * COMMIT_H).min(most);
+    let mut detail_act = None;
+    let c = commits[k];
+    let margin = egui::Margin { left: 24, top: 10, bottom: 10, ..Default::default() };
+    egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let body = c.message_body.trim();
+        if !body.is_empty() {
+            egui::ScrollArea::vertical().id_salt(("pr_commit_body", &c.oid)).max_height((ui.available_height() * 0.35).max(60.0)).auto_shrink([false, true]).show(ui, |ui| {
+                ui.add(egui::Label::new(RichText::new(history::reflow(body)).size(14.0).line_height(Some(21.0))).wrap());
+            });
+            ui.add_space(10.0);
+        }
+        ui.horizontal(|ui| {
+            if let Some(diff) = &pd.diff {
+                let (adds, dels) = diff.files.iter().fold((0, 0), |(a, r), f| (a + f.adds, r + f.dels));
+                ui.label(RichText::new(tf!("{} fichier(s), {adds} ligne(s) ajoutée(s), {dels} retirée(s)", "{} file(s), {adds} line(s) added, {dels} removed", diff.files.len())).font(icons::semibold(13.0)));
+            } else if pd.loading {
+                spinner(ui);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let link = |ui: &mut egui::Ui, text: &str| ui.link(RichText::new(text).size(13.0).weak());
+                if link(ui, t!("Voir dans la vue Git ↗", "Show in the Git view ↗")).on_hover_text(t!("Le commit sélectionné dans le graphe de la vue Git (aussi : double-clic sur le commit)", "The commit selected in the graph of the Git view (also: double-click the commit)")).clicked() {
+                    detail_act = Some(PrAct::CommitInGit(c.oid.clone()));
+                }
+                if let Some(diff) = pd.diff.as_ref().filter(|d| d.files.len() > 1) {
+                    ui.add_space(12.0);
+                    let folded = pd.collapsed.len() >= diff.files.len();
+                    if link(ui, if folded { t!("Tout déplier", "Unfold all") } else { t!("Tout replier", "Fold all") }).clicked() {
+                        pd.collapsed = if folded { Default::default() } else { diff.files.iter().map(|f| f.start).collect() };
+                    }
+                }
+            });
+        });
+        ui.add_space(4.0);
+        if let Some(diff) = &pd.diff {
+            // the older commits follow the list of the files, or stay in sight under an open one
+            let mut h = (ui.available_height() - below_h).max(COMMIT_H * 3.0);
+            if !diff.files.is_empty() && pd.collapsed.len() >= diff.files.len() {
+                h = h.min(diff.files.len() as f32 * history::HEADER_H);
+            }
+            let open_button = [(t!("Ouvrir", "Open"), t!("Ouvrir le fichier (tel qu'il est dans tes fichiers)", "Open the file (as it is in your files)"), DiffAct::Open)];
+            let click = ui
+                .allocate_ui(egui::vec2(ui.available_width(), h), |ui| history::stacked_diff_view(ui, &diff.lines, &diff.files, &mut pd.collapsed, "pr_commit", &[], &open_button, pd.jump.take(), None))
+                .inner;
+            if let Some(DiffClick::File(i, _) | DiffClick::Line(i) | DiffClick::Hunk(i, _) | DiffClick::Lines(i, _)) = click {
+                if let Some(path) = history::file_at(&diff.text, i) {
+                    detail_act = Some(PrAct::Open(path, history::target_line(&diff.lines, i)));
+                }
+            }
+        }
+    });
+    if below > 0 {
+        egui::ScrollArea::vertical().id_salt("pr_commits_below").auto_shrink([false, false]).show_rows(ui, COMMIT_H, below, |ui, range| range.for_each(|i| row(ui, k + 1 + i)));
+    }
+    if detail_act.is_some() {
+        *act = detail_act;
+    }
+    if close {
+        *chosen = None;
+    }
+}
+
+/// A commit of the pull request: hash, message, author and date; `open`: its changes are under it.
+fn commit_row(ui: &mut egui::Ui, c: &github::Commit, open: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), COMMIT_H), Sense::click());
+    let v = ui.visuals().clone();
+    let (fg, weak, cy) = (v.text_color(), v.weak_text_color(), rect.center().y);
+    let p = ui.painter();
+    if open || resp.hovered() {
+        p.rect_filled(rect, 0.0, if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.faint_bg_color });
+    }
+    p.hline(rect.x_range(), rect.top() + 0.5, v.widgets.noninteractive.bg_stroke);
+    icons::paint_chevron(p, egui::pos2(rect.left() + 10.0, cy), open, weak);
+    let hash = p.text(egui::pos2(rect.left() + 24.0, cy), Align2::LEFT_CENTER, &c.oid[..c.oid.len().min(8)], egui::FontId::monospace(12.0), weak);
+    let right = p.text(egui::pos2(rect.right() - 14.0, cy), Align2::RIGHT_CENTER, format!("{} · {}", c.author(), ago(&c.committed_date)), egui::FontId::proportional(12.0), weak);
+    let x = hash.right() + 12.0;
+    let mut job = history::subject_job(&c.message_headline, 13.0, egui::FontId::proportional(13.0), fg, weak);
+    job.wrap = egui::text::TextWrapping { max_width: (right.left() - 12.0 - x).max(10.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    let g = ui.fonts_mut(|f| f.layout_job(job));
+    ui.painter().galley(egui::pos2(x, (cy - g.size().y / 2.0).round()), g, fg);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub(super) fn state_badge(state: &str, draft: bool) -> (&'static str, Color32) {

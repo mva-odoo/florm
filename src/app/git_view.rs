@@ -1218,7 +1218,7 @@ impl App {
                         ),
                     ];
                 }
-                // --- the files (a click: go to its diff), then every diff one under the other
+                // --- the files, one under the other (a click: its changes under it)
                 ui.add_space(16.0);
                 let lines = |s: &Option<(Option<u32>, Option<u32>)>| s.map_or((0, 0), |(a, d)| (a.unwrap_or(0), d.unwrap_or(0)));
                 let (adds, dels) = chips.iter().map(|c| lines(&c.2)).fold((0, 0), |(a, r), (x, y)| (a + x, r + y));
@@ -1226,6 +1226,14 @@ impl App {
                     ui.label(RichText::new(tf!("{} fichier(s), {adds} ligne(s) ajoutée(s), {dels} retirée(s)", "{} file(s), {adds} line(s) added, {dels} removed", chips.len())).font(icons::semibold(13.0)));
                     if h.diff_loading {
                         spinner(ui);
+                    }
+                    // the new files too big or too many to be compared
+                    if let Some(d) = h.diff.as_ref().filter(|d| !h.diff_loading && d.path.is_none() && d.files.len() < chips.len()) {
+                        let shown: HashSet<&str> = d.files.iter().map(|f| f.path.as_str()).collect();
+                        let names: Vec<&str> = chips.iter().map(|c| c.1.as_str()).filter(|p| !shown.contains(p)).collect();
+                        if !names.is_empty() {
+                            ui.label(RichText::new(tf!("{} sans diff", "{} without a diff", names.len())).size(13.0).weak()).on_hover_text(names[..names.len().min(20)].join("\n"));
+                        }
                     }
                     if let Some(d) = h.diff.as_ref().filter(|d| d.files.len() > 1) {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1237,24 +1245,6 @@ impl App {
                     }
                 });
                 ui.add_space(4.0);
-                let most = chips.iter().map(|c| lines(&c.2)).map(|(a, d)| a + d).max().unwrap_or(1).max(15);
-                let room = (ui.available_height() * 0.4).max(FILE_H * 2.0);
-                ui.scope(|ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    egui::ScrollArea::vertical().id_salt("diff_files").max_height(room).auto_shrink([false, true]).show_rows(ui, FILE_H, chips.len(), |ui, range| {
-                        for (letter, path, stats) in &chips[range] {
-                            if detail_file(ui, *letter, path, lines(stats), most).clicked() {
-                                if let Some(k) = h.diff.as_ref().and_then(|d| d.files.iter().position(|f| f.path == *path)) {
-                                    if let Some(start) = h.diff.as_ref().map(|d| d.files[k].start) {
-                                        h.collapsed.remove(&start);
-                                    }
-                                    h.jump = Some(history::FileJump::To(k));
-                                }
-                            }
-                        }
-                    });
-                });
-                ui.add_space(12.0);
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
                     // the AI review of the changes not committed: its state, then its remarks under their lines
                     let wip_view = matches!(source, DiffSource::Worktree | DiffSource::Index);
@@ -1587,38 +1577,6 @@ fn commit_box(ui: &mut egui::Ui, msg: &mut String, amend: &mut bool, pushed: boo
 }
 
 /// Height of a file of the commit chosen.
-const FILE_H: f32 = 32.0;
-
-/// A file of the commit chosen: its name, a bar as long as what changed in it (`most`: the file
-/// that changed the most) and its number of lines.
-fn detail_file(ui: &mut egui::Ui, letter: char, path: &str, (add, del): (u32, u32), most: u32) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), FILE_H), Sense::click());
-    let v = ui.visuals();
-    let (fg, weak) = (v.text_color(), v.weak_text_color());
-    let p = ui.painter();
-    if resp.hovered() {
-        p.rect_filled(rect, 0.0, v.widgets.hovered.weak_bg_fill);
-    }
-    p.hline(rect.x_range(), rect.top() + 0.5, v.widgets.noninteractive.bg_stroke);
-    let (cy, n, font) = (rect.center().y, add + del, egui::FontId::proportional(13.0));
-    let color = match letter {
-        'D' => err(),
-        'A' | '?' | 'U' => ok(),
-        _ => weak,
-    };
-    icons::paint_line(p, egui::pos2(rect.left() + 7.0, cy), "file", 14.0, color);
-    p.text(egui::pos2(rect.right(), cy), Align2::RIGHT_CENTER, n, font.clone(), weak);
-    let mut right = rect.right() - 34.0;
-    if rect.width() > 380.0 {
-        right -= 150.0;
-        let w = (n as f32 / most as f32 * 150.0).max(if n > 0 { 2.0 } else { 0.0 }).round();
-        p.rect_filled(egui::Rect::from_min_size(egui::pos2(right, cy - 3.0), egui::vec2(w, 6.0)), 0.0, weak);
-    }
-    let g = history::elided(ui, path, font, fg, right - rect.left() - 34.0);
-    ui.painter().galley(egui::pos2(rect.left() + 24.0, (cy - g.size().y / 2.0).round()), g, fg);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("{path}\n+{add} −{del}"))
-}
-
 /// A changed file in the list next to the diff: status letter, name, folder, lines added / removed.
 pub(in crate::app) fn file_row(ui: &mut egui::Ui, letter: char, path: &str, stats: Option<(Option<u32>, Option<u32>)>) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), Sense::click());

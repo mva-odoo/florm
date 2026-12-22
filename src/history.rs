@@ -677,7 +677,6 @@ pub enum FileJump {
 
 #[derive(Clone, Copy)]
 enum StackRow {
-    Gap,
     Header(usize),
     Line(usize),
     /// Side by side: a line of the old file beside a line of the new one.
@@ -685,6 +684,9 @@ enum StackRow {
     /// What is shown under line `i` (comments of a pull request…).
     Note(usize),
 }
+
+/// Height of the row of a file.
+pub const HEADER_H: f32 = 32.0;
 
 /// Blocks shown under some lines of a stacked diff, like the comments on GitHub.
 pub struct Notes<'a> {
@@ -815,6 +817,28 @@ pub fn stacked_diff_view(
     // Ctrl+F: the search in the diff (its bar on top, the lines found tinted)
     let found = find_bar(ui, id, lines, files, collapsed, &mut jump);
     let place = ui.available_rect_before_wrap();
+    // previous / next file: from the last one reached, or from the top of the view once scrolled
+    let at_id = egui::Id::unique(id).with("at_file");
+    let diff = diff_key(lines, ());
+    if ui.rect_contains_pointer(place) && ui.input(|i| i.smooth_scroll_delta != egui::Vec2::ZERO) {
+        ui.ctx().data_mut(|d| d.remove::<(u64, usize)>(at_id));
+    }
+    if let Some(j @ (FileJump::Next | FileJump::Prev)) = jump {
+        let get = |id| ui.ctx().data(|d| d.get_temp::<(u64, usize)>(id)).filter(|a| a.0 == diff).map(|a| a.1);
+        let k = match (j, get(at_id), get(at_id.with("top"))) {
+            (FileJump::Next, Some(k), _) | (FileJump::Next, None, Some(k)) => k + 1,
+            (FileJump::Next, ..) => usize::from(files.first().is_some_and(|f| !collapsed.contains(&f.start))),
+            (_, Some(k), _) => k.saturating_sub(1),
+            (_, None, top) => top.unwrap_or(0),
+        };
+        jump = files.get(k).map(|f| {
+            collapsed.remove(&f.start);
+            FileJump::To(k)
+        });
+    }
+    if let Some(FileJump::To(k)) = jump {
+        ui.ctx().data_mut(|d| d.insert_temp(at_id, (diff, k)));
+    }
     let side = side_by_side();
     let side_mode = side;
     // rows: lines before the first file (messages), then each file; built again only when the
@@ -833,9 +857,6 @@ pub fn stacked_diff_view(
             let first = files.first().map_or(lines.len(), |f| f.start);
             rows.extend((0..first).filter(|&i| !lines[i].text.trim().is_empty()).map(StackRow::Line));
             for (k, f) in files.iter().enumerate() {
-                if k > 0 || first > 0 {
-                    rows.push(StackRow::Gap);
-                }
                 rows.push(StackRow::Header(k));
                 if collapsed.contains(&f.start) {
                     continue;
@@ -883,6 +904,7 @@ pub fn stacked_diff_view(
         .iter()
         .map(|row| match row {
             StackRow::Note(i) => ui.ctx().data(|d| d.get_temp::<f32>(note_id(*i))).unwrap_or(120.0),
+            StackRow::Header(_) => HEADER_H,
             _ => row_h,
         })
         .collect();
@@ -893,9 +915,12 @@ pub fn stacked_diff_view(
         y += h;
     }
     let total = y;
+    let most = files.iter().map(|f| f.adds + f.dels).max().unwrap_or(1).max(15);
     let nums_w = cw * 12.0;
     let half = side_width(side_len, cw, place.width());
-    let width = if side { 2.0 * half } else { nums_w + (max_len as f32 + 4.0) * cw };
+    // nothing to scroll sideways while every file is folded
+    let all_folded = rows.iter().all(|r| matches!(r, StackRow::Header(_)));
+    let width = if all_folded { 0.0 } else if side { 2.0 * half } else { nums_w + (max_len as f32 + 4.0) * cw };
     let v = ui.visuals().clone();
     let (weak, fg, light) = (v.weak_text_color(), v.text_color(), !v.dark_mode);
     let mut click = None;
@@ -925,10 +950,8 @@ pub fn stacked_diff_view(
         let view_h = ui.available_height();
         let header_rows: Vec<(usize, usize)> =
             rows.iter().enumerate().filter_map(|(r, row)| if let StackRow::Header(k) = row { Some((r, *k)) } else { None }).collect();
-        let current = tops.partition_point(|t| *t < top - 1.0);
         let target = match j {
-            FileJump::Next => header_rows.iter().find(|(r, _)| *r > current).map(|(r, _)| tops[*r]),
-            FileJump::Prev => header_rows.iter().rev().find(|(r, _)| *r < current).map(|(r, _)| tops[*r]),
+            FileJump::Next | FileJump::Prev => None, // a file by now
             FileJump::To(k) => header_rows.iter().find(|(_, f)| *f == k).map(|(r, _)| tops[*r]),
             FileJump::PageDown => Some(top + view_h * 0.9),
             FileJump::PageUp => Some((top - view_h * 0.9).max(0.0)),
@@ -973,6 +996,13 @@ pub fn stacked_diff_view(
             ui.painter().rect_filled(band, 0.0, v.selection.bg_fill.gamma_multiply(0.7));
         };
         let first = tops.partition_point(|t| *t <= viewport.min.y).saturating_sub(1);
+        let top = rows.iter().take(first + 1).rev().find_map(|r| if let StackRow::Header(k) = r { Some(*k) } else { None });
+        ui.ctx().data_mut(|d| match top.filter(|_| viewport.min.y > 0.0) {
+            Some(k) => {
+                d.insert_temp(at_id.with("top"), (diff, k));
+            }
+            None => d.remove::<(u64, usize)>(at_id.with("top")),
+        });
         for r in first..rows.len() {
             if tops[r] > viewport.max.y {
                 break;
@@ -1018,7 +1048,6 @@ pub fn stacked_diff_view(
             let p = ui.painter();
             match rows[r] {
                 StackRow::Note(_) => {}
-                StackRow::Gap => {}
                 StackRow::Pair(l, rt) => {
                     paint_pair(ui, rect, half, lines, l, rt, &font, cw);
                     for i in [l, rt].into_iter().flatten() {
@@ -1046,24 +1075,49 @@ pub fn stacked_diff_view(
                 StackRow::Header(k) => {
                     let f = &files[k];
                     // the header stays in the visible part when the diff is scrolled sideways
-                    let bar = Rect::from_min_max(Pos2::new(visible.left(), rect.top() + 1.0), Pos2::new(visible.right() - 2.0, rect.bottom() - 1.0));
-                    let fill = if resp.hovered() { v.widgets.hovered.bg_fill } else { v.faint_bg_color };
-                    p.rect_filled(bar, 6.0, fill);
-                    let cy = bar.center().y;
+                    let bar = Rect::from_min_max(Pos2::new(visible.left(), rect.top()), Pos2::new(visible.right(), rect.bottom()));
                     let folded = collapsed.contains(&f.start);
-                    crate::icons::paint_chevron(p, Pos2::new(bar.left() + 12.0, cy), !folded, weak);
-                    let (letter_c, letter) = match f.status {
-                        'A' => (crate::highlight::green(), "A"),
-                        'D' => (crate::highlight::red(), "D"),
-                        'R' => (crate::highlight::blue(), "R"),
-                        _ => (crate::highlight::yellow(), "M"),
+                    let hovered = ui.rect_contains_pointer(bar);
+                    if hovered || !folded {
+                        p.rect_filled(bar, 0.0, if hovered { v.widgets.hovered.weak_bg_fill } else { v.faint_bg_color });
+                    }
+                    p.hline(bar.x_range(), bar.top() + 0.5, v.widgets.noninteractive.bg_stroke);
+                    let cy = bar.center().y;
+                    crate::icons::paint_chevron(p, Pos2::new(bar.left() + 10.0, cy), !folded, weak);
+                    let color = match f.status {
+                        'A' => crate::highlight::green(),
+                        'D' => crate::highlight::red(),
+                        'R' => crate::highlight::blue(),
+                        _ => weak,
                     };
-                    p.text(Pos2::new(bar.left() + 26.0, cy), Align2::LEFT_CENTER, letter, FontId::monospace(12.5), letter_c);
-                    let name = p.text(Pos2::new(bar.left() + 42.0, cy), Align2::LEFT_CENTER, &f.path, FontId::proportional(13.5), v.strong_text_color());
-                    let a = p.text(Pos2::new(name.right() + 12.0, cy), Align2::LEFT_CENTER, format!("+{}", f.adds), FontId::monospace(12.0), crate::highlight::green());
-                    p.text(Pos2::new(a.right() + 6.0, cy), Align2::LEFT_CENTER, format!("−{}", f.dels), FontId::monospace(12.0), crate::highlight::red());
-                    let area = Rect::from_min_max(Pos2::new(bar.center().x, bar.top() + 2.0), Pos2::new(bar.right() - 6.0, bar.bottom() - 2.0));
-                    let (picked, on_button) = right_buttons(ui, area, file_buttons);
+                    crate::icons::paint_line(p, Pos2::new(bar.left() + 28.0, cy), "file", 14.0, color);
+                    // at the right (clear of the scroll bar): what changed, as a bar when there is room
+                    let mut right = bar.right() - 14.0;
+                    for (sign, n, color) in [('−', f.dels, crate::highlight::red()), ('+', f.adds, crate::highlight::green())] {
+                        if n > 0 {
+                            p.text(Pos2::new(right, cy), Align2::RIGHT_CENTER, format!("{sign}{n}"), FontId::monospace(12.0), color);
+                        }
+                        right -= 46.0;
+                    }
+                    if bar.width() > 620.0 {
+                        right -= 100.0;
+                        let n = f.adds + f.dels;
+                        let w = (n as f32 / most as f32 * 100.0).max(if n > 0 { 2.0 } else { 0.0 }).round();
+                        p.rect_filled(Rect::from_min_size(Pos2::new(right, cy - 3.0), egui::vec2(w, 6.0)), 0.0, weak);
+                        right -= 10.0;
+                    }
+                    // its actions: on the file under the pointer and on the open ones
+                    let (mut picked, mut on_button) = (None, false);
+                    if hovered || !folded {
+                        let area = Rect::from_min_max(Pos2::new(bar.left() + 42.0, bar.top() + 4.0), Pos2::new(right, bar.bottom() - 4.0));
+                        (picked, on_button) = right_buttons(ui, area, file_buttons);
+                        right -= buttons_width(ui, file_buttons) + 8.0;
+                    }
+                    let name = elided(ui, &f.path, FontId::proportional(13.0), fg, right - bar.left() - 42.0);
+                    let cut = name.elided;
+                    ui.painter().galley(Pos2::new(bar.left() + 42.0, (cy - name.size().y / 2.0).round()), name, fg);
+                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let resp = if cut { resp.on_hover_text(&f.path) } else { resp };
                     if let Some(act) = picked {
                         click = Some(DiffClick::File(f.start, act));
                     }
@@ -1162,7 +1216,9 @@ pub fn stacked_diff_view(
     if selectable {
         ui.ctx().data_mut(|d| d.insert_temp(sel_id, sel));
     }
-    side_toggle(ui, place);
+    if !all_folded {
+        side_toggle(ui, place);
+    }
     click
 }
 
@@ -1395,11 +1451,14 @@ fn right_buttons(ui: &mut Ui, area: Rect, buttons: &[DiffButton]) -> (Option<Dif
 const BUTTON_FONT: FontId = FontId::proportional(12.5);
 const BUTTON_PAD: f32 = 8.0;
 
+fn buttons_width(ui: &Ui, buttons: &[DiffButton]) -> f32 {
+    buttons.iter().map(|b| ui.painter().layout_no_wrap(b.0.to_string(), BUTTON_FONT, Color32::PLACEHOLDER).size().x + BUTTON_PAD * 2.0).sum()
+}
+
 /// The painter of a line, stopped before its `buttons`: its text does not run under them.
 fn before_buttons(ui: &Ui, area: Rect, buttons: &[DiffButton]) -> egui::Painter {
-    let w: f32 = buttons.iter().map(|b| ui.painter().layout_no_wrap(b.0.to_string(), BUTTON_FONT, Color32::PLACEHOLDER).size().x + BUTTON_PAD * 2.0).sum();
     let mut clip = ui.clip_rect();
-    clip.max.x = clip.max.x.min(area.right() - w - 8.0);
+    clip.max.x = clip.max.x.min(area.right() - buttons_width(ui, buttons) - 8.0);
     ui.painter().with_clip_rect(clip)
 }
 
@@ -1767,7 +1826,17 @@ mod diff_tests {
                 });
             });
         }
-        assert!(folded.contains(&0));
+        // the previous file opens as it is reached, the others stay folded
+        let mut folded: std::collections::HashSet<usize> = files.iter().map(|f| f.start).collect();
+        for (jump, open) in [(FileJump::Next, 0), (FileJump::Next, 1), (FileJump::Prev, 0)] {
+            folded.extend(files.iter().map(|f| f.start));
+            let _ = crate::run_ui(&ctx, Default::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    stacked_diff_view(ui, &lines, &files, &mut folded, "u", &[], &[], Some(jump), None);
+                });
+            });
+            assert!(!folded.contains(&files[open].start) && folded.len() == 1, "{folded:?}");
+        }
     }
 
     #[test]

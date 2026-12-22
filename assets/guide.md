@@ -253,11 +253,11 @@ d'habitude.
 - Dans la même vue (**Ctrl+Alt+G** l'ouvre ou la ferme), les commits. À gauche la liste, un commit
   par ligne : son message tel qu'il est écrit (`[ADD]`, `[IMP]`, `[FIX]` ou `feat:`, `fix:`… en couleur, sa zone
   en gras), ses branches et versions, son auteur et sa date ; le graphe se dessine quand il y a
-  des branches. À droite, le commit choisi : son message, ses fichiers (une barre dit combien chacun a
-  changé), puis **tous leurs changements, l'un sous l'autre**. **⋯** : ses actions.
+  des branches. À droite, le commit choisi : son message, puis ses fichiers, un par ligne (une barre dit
+  combien chacun a changé) : **un clic ouvre ses changements juste dessous**. **⋯** : ses actions.
   - **↑ ↓** : commit précédent / suivant · **← →** : fichier précédent / suivant ·
     **Page ↑ / Page ↓** : faire défiler les changements
-  - clic sur l'en-tête d'un fichier : le replier ; la liste au-dessus emmène à un fichier
+  - clic sur un fichier : l'ouvrir ou le replier (**Tout déplier** : tous) ; ses actions se montrent au survol
   - sur les modifications : **+ Indexer ce bloc**, **↺ Annuler ce bloc**, et par fichier
     **+ Indexer**, **− Désindexer**, **↺ Annuler**
   - **quelques lignes d'un bloc** : un clic sur une ligne ajoutée ou supprimée la choisit
@@ -801,7 +801,8 @@ milieu de la vue le dit, avec un bouton **Se connecter** qui lance `gh auth logi
   **Checkout** pour avoir la branche de la PR (bouton dans l'en-tête).
 - Branche de la PR active : les commentaires non résolus sont **dans l'éditeur**, une petite
   bulle dans la marge, le texte au survol.
-- **Commits** : un clic montre le message complet du commit et ses changements à lui seul ;
+- **Commits** : un clic déroule, sous le commit, son message complet et ses fichiers (un clic sur l'un d'eux ouvre
+  ses changements) ; un nouveau clic le referme ;
   **double-clic** (ou **Voir dans la vue Git ↗**, ou clic droit) l'ouvre sélectionné dans le
   graphe de la vue Git (les commits de la PR sont d'abord récupérés dans `remote/pr/N` s'ils ne
   sont pas dans ton dépôt). **Fichiers** : tout le

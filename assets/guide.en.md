@@ -247,11 +247,11 @@ opening the folder or showing a diff does not run them. The hooks of commits and
 - In the same view (**Ctrl+Alt+G** opens or closes it), the commits. At the left the list, one commit
   per row: its message as it was written (`[ADD]`, `[IMP]`, `[FIX]` or `feat:`, `fix:`… in color, its
   zone in bold), its branches and versions, its author and its date; the graph is drawn when
-  there are branches. At the right, the chosen commit: its message, its files (a bar says how much each
-  one changed), then **all their changes, one under the other**. **⋯**: its actions.
+  there are branches. At the right, the chosen commit: its message, then its files, one per row (a bar says
+  how much each one changed): **a click opens its changes right under it**. **⋯**: its actions.
   - **↑ ↓**: previous / next commit · **← →**: previous / next file ·
     **Page ↑ / Page ↓**: scroll the changes
-  - click the header of a file: fold it; the list above takes you to a file
+  - click a file: open or fold it (**Unfold all**: all of them); its actions show on hover
   - on the changes: **+ Stage this block**, **↺ Discard this block**, and per file
     **+ Stage**, **− Unstage**, **↺ Discard**
   - **some lines of a block**: a click on an added or removed line chooses it (**Shift+click**:
@@ -777,7 +777,8 @@ palette).
   of the PR (button in the header).
 - Branch of the PR checked out: the unresolved comments are **in the editor**, a small bubble in
   the margin, the text on hover.
-- **Commits**: a click shows the whole message of the commit and its changes alone;
+- **Commits**: a click unfolds, under the commit, its whole message and its files (a click on one opens its
+  changes); a new click closes it;
   **double-click** (or **Show in the Git view ↗**, or right click) opens it selected in the
   graph of the Git view (the commits of the PR are first fetched into `remote/pr/N` when they
   are not in your repository). **Files**: the whole diff of the

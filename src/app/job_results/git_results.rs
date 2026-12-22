@@ -209,13 +209,15 @@ impl App {
             let text = if text.trim().is_empty() { t!("(aucune différence)", "(no difference)").to_string() } else { text };
             let lines = history::parse_diff(&text);
             let files = history::diff_files(&lines);
-            // a reload of the same diff (after staging…) keeps the folded files
-            let same = self.history.diff.as_ref().is_some_and(|d| d.hash == hash);
-            if !same {
-                self.history.collapsed.clear();
-            }
+            // several files: folded, so that they are read as a list; a reload of the same diff
+            // (after staging…) keeps the open ones
+            let old = self.history.diff.as_ref().filter(|d| d.hash == hash);
+            let open: HashSet<&str> = old.iter().flat_map(|d| &d.files).filter(|f| !self.history.collapsed.contains(&f.start)).map(|f| f.path.as_str()).collect();
+            let single = old.is_none() && files.len() == 1;
+            self.history.collapsed = files.iter().filter(|f| !single && !open.contains(f.path.as_str())).map(|f| f.start).collect();
             if let Some(p) = self.history.jump_path.take() {
                 if let Some(k) = files.iter().position(|f| f.path == p) {
+                    self.history.collapsed.remove(&files[k].start);
                     self.history.jump = Some(history::FileJump::To(k));
                 }
             }
