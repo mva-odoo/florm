@@ -1,5 +1,6 @@
 //! Git view: commit graph, diffs, and what is done from them.
 
+use crate::menu::{MenuExt, RightMenu};
 use super::*;
 use history::DiffAct;
 use crate::conflict;
@@ -282,7 +283,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if lh.reflog {
-                            ui.menu_button(t!("Récupérer ▾", "Bring back ▾"), |ui| {
+                            ui.menu(t!("Récupérer ▾", "Bring back ▾"), |ui| {
                                 let items = [
                                     (t!("Créer une branche ici…", "Create a branch here…"), HistAct::BranchAt(c.hash.clone())),
                                     (t!("Checkout de ce commit (HEAD détachée)", "Checkout of this commit (detached HEAD)"), HistAct::Checkout(c.hash.clone())),
@@ -975,7 +976,7 @@ impl App {
                         diff_to_tab = true;
                     }
                     let sel = h.selected.filter(|&s| s != i).map(|s| g.commits[s].hash.as_str());
-                    r.context_menu(|ui| {
+                    r.right_menu(|ui| {
                         commit_menu(ui, c, &MenuCtx { local: &g.local, current: &current, bisecting }, sel, &mut menu_act);
                     });
                 }
@@ -1056,7 +1057,7 @@ impl App {
                                         if ui.add_enabled(k + 1 < n, egui::Button::new("↓").small()).on_hover_text(t!("Plus tard", "Later")).clicked() {
                                             swap = Some((k, k + 1));
                                         }
-                                        egui::ComboBox::from_id_salt(("rebase_action", k)).selected_text(st.action.label()).width(220.0).show_ui(ui, |ui| {
+                                        egui::ComboBox::from_id_salt(("rebase_action", k)).selected_text(st.action.label()).width(220.0).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                                             for a in crate::rebase::Action::ALL {
                                                 ui.selectable_value(&mut st.action, a, a.label());
                                             }
@@ -1178,7 +1179,7 @@ impl App {
                                     ui.add_space(40.0); // the × closing the detail, the button taking all the room
                                     ui.scope(|ui| {
                                         crate::view_bar::style(ui);
-                                        ui.menu_button("⋯", |ui| {
+                                        ui.menu("⋯", |ui| {
                                             if ui.button(t!("Diff dans un onglet", "Diff in a tab")).on_hover_text(t!("Tout le diff du commit dans un onglet de l'éditeur (double-clic sur le commit)", "The whole diff of the commit in an editor tab (double-click on the commit)")).clicked() {
                                                 diff_to_tab = true;
                                                 ui.close();
@@ -1562,7 +1563,7 @@ fn commit_box(ui: &mut egui::Ui, msg: &mut String, amend: &mut bool, pushed: boo
     let (mut go, mut suggest, mut rules) = (false, false, None);
     // right click on ✨: the rules Claude follows for the messages
     let rules_menu = |resp: egui::Response, rules: &mut Option<bool>| {
-        resp.context_menu(|ui| {
+        resp.right_menu(|ui| {
             if ui.button(t!("Mes consignes de commit (tous les dépôts)…", "My commit rules (every repository)…")).on_hover_text(t!("Langue, format, préfixes… pour les dépôts sans consignes à eux : rien à ajouter dans le dépôt", "Language, format, prefixes… for the repositories without rules of their own: nothing to add to the repository")).clicked() {
                 *rules = Some(true);
                 ui.close();

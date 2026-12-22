@@ -127,18 +127,17 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   and the filter; in Claude, the folder, the context, the account and the sandbox; in Pull requests, the
   repository and the filters. At the left of the Files, Claude and Pull requests views, a column: the tree, the
   conversations, the list of the pull requests; **Ctrl+B** hides it; its width is the
-  same everywhere. At the right of the editor and of Claude, the **review** of what is
-  not committed yet in the repository: **one change per row**, a colored square before those you have
+  same everywhere. At the right of Claude, the **review** of what the conversation shown changed and is
+  not committed yet (each conversation has its own, without the files the others changed): **one change per row**, a colored square before those you have
   not reviewed. A click unfolds it: what it does (Claude describes it at the end of each task,
-  `florm-review` command), its place, its diff in the Claude view, and **Keep** (reviewed, the mark goes
+  `florm-review` command), its place, its diff, and **Keep** (reviewed, the mark goes
   away), **Undo** or **Comment**. Then what **Claude asks you** (your answer is sent to it), the
-  **command to run** when it hands you one, and the **commit**. **⇱** widens it, **⇲** narrows it in
-  the Claude view. **Journal** tab: what Claude read, searched, wrote and ran for your last request, with what came of
-  each and, in red, what the sandbox blocked. It only shows when there are some. Each conversation of the list is a card:
-  its whole title (two lines at most), its **project** (its colored dot and its branch), its state or
-  since when it rests, the **tokens** it used, and a bar of its **context** with its percentage
+  **command to run** when it hands you one, and the **commit**. **⇱** widens it, **⇲** narrows it. **Journal** tab: what Claude read, searched, wrote and ran for your last request, with what came of
+  each and, in red, what the sandbox blocked. It only shows when there are some. The conversations are listed **by project**, each a card:
+  its whole title (two lines at most), its state or
+  since when it rests, its branch, the **tokens** it used, and a bar of its **context** with its percentage
   (orange past 70 %, red past 90 %; the details on hover). On the right, **“3 to review”** when Claude made
-  changes you have not seen yet (a click: the review), then the **Preferences** (right click: Languages,
+  changes you have not seen yet (a click: the conversation and its review), then the **Preferences** (right click: Languages,
   Extensions, and Florm's version number, which looks for an update); when there is an update, its icon (an
   arrow into a tray) is at their left (**⟳** once installed: restart). At its end, the window's
   buttons (minimize, maximize, close) on Windows and Linux, round ones on the left on macOS, none
@@ -771,10 +770,10 @@ palette).
 - **Handle the comments with Claude**: tick the unresolved comments to handle (box on the
   left of each, in Conversation or Files; “All” at the top), then **✳ Send to Claude**. A
   Claude conversation opens in the repository with each comment (file:line, commented code,
-  replies) and changes the code; you check it in its review. You first need **⤵ Checkout** of
+  replies) and changes the code; you check it in its review. You first need **Checkout** of
   the branch of the PR (button in the header).
 - **Apply the suggestion**: a comment with a `suggestion` block replaces the lines in your file
-  and saves it (Ctrl+Z in the file to undo). You first need **⤵ Checkout** to have the branch
+  and saves it (Ctrl+Z in the file to undo). You first need **Checkout** to have the branch
   of the PR (button in the header).
 - Branch of the PR checked out: the unresolved comments are **in the editor**, a small bubble in
   the margin, the text on hover.
@@ -812,7 +811,7 @@ palette).
   requested, 💬 commented, ⏳ waiting), “Review required” when the repository asks for an approval,
   and the assignees. They are changed on GitHub, like the labels and the milestone.
 - Right-click a PR of the list: open, open on GitHub, checkout, copy the link or the number. In
-  the open PR, **Open on GitHub** and **⤵ Checkout** are buttons of the header, and **⋯** copies
+  the open PR, **Open on GitHub** and **Checkout** are buttons of the header, and **⋯** copies
   the link or the number.
 
 ## Claude
@@ -827,10 +826,9 @@ new in it work as they are.
 - **The conversation**: Claude Code itself, in its terminal, as it is (its menus, its `/…`
   commands, its permissions, “always allow”). Escape interrupts it; Florm sees it and the
   conversation is no longer marked “at work”.
-- **The conversations**, on the left, a card each, the newest at the top: a conversation stays in
-  its place when its state changes. On the card: its whole title, its **project** (its colored dot
-  and its branch), what it does (**for you** in blue: it waits for your answer; **done**; “working
-  for 3 min”; **paused**) or since when it rests, the **tokens** used and the cost, then a bar of
+- **The conversations**, on the left, **by project** (a band with its name and color), the newest at the top: a conversation stays in
+  its place when its state changes. On the card: its whole title, what it does (**for you** in blue: it waits for your answer; **done**; “working
+  for 3 min”; **paused**) or since when it rests, its branch, the **tokens** used and the cost, then a bar of
   its **context** with its percentage (orange past 70 %, red past 90 %). **+** starts a new one,
   **⋯** offers a conversation in a worktree and the filter (**🔍** shows in the header when the
   list is long;

@@ -302,31 +302,35 @@ impl App {
             .anchor(Align2::CENTER_TOP, egui::vec2(0.0, 40.0))
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(12)).corner_radius(14.0).show(ui, |ui| {
+                egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(0, 10)).show(ui, |ui| {
                     ui.set_width(640.0);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(&title).small().weak());
-                        if ov.pending {
-                            spinner_sized(ui, 10.0);
-                        }
-                        if dialog_kind.is_some() {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                browse = ui.small_button(t!("📂 Parcourir…", "📂 Browse…")).on_hover_text(t!("Choisir dans le gestionnaire de fichiers", "Choose in the file manager")).clicked();
-                            });
-                        }
-                    });
-                    ui.add_space(2.0);
-                    let te = ui.add(
-                        egui::TextEdit::singleline(&mut ov.query)
-                            .desired_width(f32::INFINITY)
-                            .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2)))
-                            .hint_text(if matches!(ov.mode, Mode::Commands) { t!("Tapez pour filtrer… (# : ouvrir une vue)", "Type to filter… (#: open a view)") } else { t!("Tapez pour filtrer…", "Type to filter…") })
-                            .font(egui::FontId::proportional(17.0))
-                            // Tab completes the path: it must not also move the focus to the next widget
-                            .lock_focus(path_base.is_some()),
-                    );
+                    let te = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 0)).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&title).small().weak());
+                            if ov.pending {
+                                spinner_sized(ui, 10.0);
+                            }
+                            if dialog_kind.is_some() {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    browse = ui.small_button(t!("📂 Parcourir…", "📂 Browse…")).on_hover_text(t!("Choisir dans le gestionnaire de fichiers", "Choose in the file manager")).clicked();
+                                });
+                            }
+                        });
+                        ui.add_space(2.0);
+                        ui.add(
+                            egui::TextEdit::singleline(&mut ov.query)
+                                .desired_width(f32::INFINITY)
+                                .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 2)))
+                                .hint_text(if matches!(ov.mode, Mode::Commands) { t!("Tapez pour filtrer… (# : ouvrir une vue)", "Type to filter… (#: open a view)") } else { t!("Tapez pour filtrer…", "Type to filter…") })
+                                .font(egui::FontId::proportional(15.0))
+                                // Tab completes the path: it must not also move the focus to the next widget
+                                .lock_focus(path_base.is_some()),
+                        )
+                    }).inner;
+                    ui.add_space(6.0);
+                    ui.add(egui::Separator::default().spacing(1.0));
+                    ui.spacing_mut().item_spacing.y = 0.0;
                     ui.add_space(4.0);
-                    ui.separator();
                     if ov.focus {
                         te.request_focus();
                         ov.focus = false;
@@ -461,7 +465,7 @@ impl App {
                     let fixed = matches!(ov.mode, Mode::Files | Mode::Commands);
                     // the others as tall as their rows (440 at most): the window keeps the size of
                     // the one shown before (a prompt without a list), the list would get one row
-                    let rows = n as f32 * (30.0 + ui.spacing().item_spacing.y);
+                    let rows = n as f32 * 28.0;
                     egui::ScrollArea::vertical()
                         .max_height(440.0)
                         .min_scrolled_height(if fixed { 440.0 } else { rows.min(440.0) })
@@ -470,7 +474,7 @@ impl App {
                         for (row, &i) in ov.filtered.iter().enumerate() {
                             let (label, detail) = (ov.items.label(i), ov.items.detail(i));
                             // full-width row: label on the left, shortcut / detail on the right
-                            let (full, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), Sense::click());
+                            let (full, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), Sense::click());
                             // a project: a × on the right takes it out of the list (the folder stays)
                             let (rect, x) = if projects_mode {
                                 let xr = egui::Rect::from_center_size(egui::pos2(full.right() - 16.0, full.center().y), egui::vec2(22.0, 22.0));
@@ -499,9 +503,9 @@ impl App {
                             let v = ui.visuals();
                             let hot = r.hovered() || x.as_ref().is_some_and(|x| x.hovered());
                             if row == ov.selected {
-                                ui.painter().rect_filled(full, 7.0, v.selection.bg_fill);
+                                ui.painter().rect_filled(full, 0.0, v.selection.bg_fill);
                             } else if hot {
-                                ui.painter().rect_filled(full, 7.0, v.widgets.hovered.weak_bg_fill);
+                                ui.painter().rect_filled(full, 0.0, v.widgets.hovered.weak_bg_fill);
                             }
                             if let Some(x) = x.as_ref().filter(|_| hot || row == ov.selected) {
                                 let c = if x.hovered() { err() } else { v.weak_text_color() };
@@ -513,16 +517,16 @@ impl App {
                             } else {
                                 let g = ui.painter().layout_no_wrap(detail.to_string(), egui::FontId::proportional(12.0), v.weak_text_color());
                                 let w = g.size().x;
-                                ui.painter().galley(egui::pos2(rect.right() - w - 12.0, rect.center().y - g.size().y / 2.0), g, v.weak_text_color());
+                                ui.painter().galley(egui::pos2(rect.right() - w - 14.0, rect.center().y - g.size().y / 2.0), g, v.weak_text_color());
                                 w + 24.0
                             };
                             let clip = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - detail_w, rect.bottom()));
-                            let mut text_x = rect.left() + 12.0;
+                            let mut text_x = rect.left() + 14.0;
                             if files_mode {
                                 let name = label.rsplit(['/', '\\']).next().unwrap_or(label);
                                 let bg = if row == ov.selected { v.selection.bg_fill } else { v.window_fill };
                                 let light = bg.r() as u32 + bg.g() as u32 + bg.b() as u32 > 384;
-                                let r = egui::Rect::from_center_size(egui::pos2(rect.left() + 20.0, rect.center().y), egui::vec2(16.0, 16.0));
+                                let r = egui::Rect::from_center_size(egui::pos2(rect.left() + 22.0, rect.center().y), egui::vec2(16.0, 16.0));
                                 icons::paint_file(ui.painter(), r, name, bg, light);
                                 text_x += 22.0;
                             }
@@ -531,7 +535,7 @@ impl App {
                                 // is looked for, the folder tells two of them apart
                                 let (dir, name) = label.rsplit_once(['/', '\\']).unwrap_or(("", label));
                                 let p = ui.painter().with_clip_rect(clip);
-                                let r = p.text(egui::pos2(text_x, rect.center().y), Align2::LEFT_CENTER, name, egui::FontId::proportional(14.0), v.strong_text_color());
+                                let r = p.text(egui::pos2(text_x, rect.center().y), Align2::LEFT_CENTER, name, egui::FontId::proportional(13.5), v.strong_text_color());
                                 if !dir.is_empty() {
                                     p.text(egui::pos2(r.right() + 10.0, rect.center().y), Align2::LEFT_CENTER, dir, egui::FontId::proportional(12.5), v.weak_text_color());
                                 }
@@ -540,7 +544,7 @@ impl App {
                                     egui::pos2(text_x, rect.center().y),
                                     Align2::LEFT_CENTER,
                                     label,
-                                    egui::FontId::proportional(14.0),
+                                    egui::FontId::proportional(13.5),
                                     text_color,
                                 );
                             }
@@ -970,7 +974,6 @@ impl App {
         let yes_loses = matches!(c, Confirm::CloseClaude(..) | Confirm::DropStash(..) | Confirm::DiffOp { .. } | Confirm::ReplaceInFiles | Confirm::Overwrite(_) | Confirm::Git { .. } | Confirm::Gh { .. });
         let no_loses = matches!(c, Confirm::CloseTab(_) | Confirm::Quit | Confirm::QuitClaude(_) | Confirm::Delete(_) | Confirm::SwitchProject(_));
         let accent = self.hl.colors.accent;
-        let (icon, icon_color) = if careful || no_loses { ("⚠", warn()) } else { ("?", accent) };
         modal_backdrop(ctx);
         egui::Window::new(title)
             .id(egui::Id::unique("confirm"))
@@ -978,56 +981,52 @@ impl App {
             .collapsible(false)
             .resizable(false)
             .order(egui::Order::Foreground)
-            .frame(egui::Frame::window(&ctx.global_style()).inner_margin(egui::Margin::same(22)))
+            .frame(egui::Frame::window(&ctx.global_style()).inner_margin(egui::Margin::ZERO))
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 // a fixed width: the message (often a path) wraps the same way every time
-                ui.set_width(500.0);
+                ui.set_width(480.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
                 let v = ui.visuals().clone();
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), Sense::hover());
-                    ui.painter().circle_filled(r.center(), 15.0, icons::mix(v.window_fill, icon_color, 0.16));
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, icon, egui::FontId::proportional(16.0), icon_color);
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(title).size(17.0).strong());
-                });
-                ui.add_space(14.0);
+                egui::Frame::NONE.inner_margin(egui::Margin::same(20)).show(ui, |ui| {
+                ui.label(RichText::new(title).font(icons::semibold(15.0)).color(v.strong_text_color()));
+                ui.add_space(10.0);
                 // the first line says what happens (the question), the next ones explain it: each a
                 // paragraph of its own, quieter, with room between (in one block it read as a wall)
                 let mut lines = msg.lines().map(str::trim).filter(|l| !l.is_empty());
                 if let Some(first) = lines.next() {
-                    ui.add(egui::Label::new(RichText::new(first).size(15.0).color(v.strong_text_color())).wrap());
+                    ui.add(egui::Label::new(RichText::new(first).size(14.0).color(v.strong_text_color())).wrap());
                 }
                 let detail = icons::mix(v.text_color(), v.window_fill, 0.22);
                 for line in lines {
                     ui.add_space(8.0);
-                    ui.add(egui::Label::new(RichText::new(line).size(13.5).color(detail)).wrap());
+                    ui.add(egui::Label::new(RichText::new(line).size(13.0).color(detail)).wrap());
                 }
-                ui.add_space(22.0);
+                });
+                // the bar of the buttons, as the bars of the window: grey, a line above it
+                let bar = egui::CornerRadius { sw: 6, se: 6, ..Default::default() };
+                egui::Frame::NONE.fill(v.panel_fill).corner_radius(bar).inner_margin(egui::Margin::symmetric(20, 10)).show(ui, |ui| {
+                let top = ui.max_rect().top() - 10.0;
+                ui.painter().hline(ui.max_rect().x_range().expand(20.0), top, v.widgets.noninteractive.bg_stroke);
                 let mut buttons = Vec::new();
                 // one row of a fixed height: a layout from the right would take all the height
                 // left, and the window would grow to the whole screen
-                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 34.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().button_padding = egui::vec2(14.0, 6.0);
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let size = egui::vec2(0.0, 32.0);
-                    let outlined = |text: &str, color: Color32| {
-                        egui::Button::new(RichText::new(text).color(color)).fill(v.faint_bg_color).stroke(egui::Stroke::new(1.0_f32, v.widgets.noninteractive.bg_stroke.color.gamma_multiply(3.0))).min_size(size)
-                    };
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    crate::view_bar::actions(ui);
                     // right to left: the main action at the right end
-                    let r = ui.add(filled_button(yes, if yes_loses { err() } else { accent }).min_size(size));
+                    let r = ui.add(filled_button(yes, if yes_loses { err() } else { accent }));
                     if r.clicked() {
                         choice = Some(1);
                     }
                     buttons.push(r);
                     if let Some(no) = no {
-                        let r = ui.add(outlined(no, if no_loses { err() } else { v.text_color() }));
+                        let r = ui.button(RichText::new(no).color(if no_loses { err() } else { v.text_color() }));
                         if r.clicked() {
                             choice = Some(2);
                         }
                         buttons.push(r);
                     }
-                    let r = ui.add(outlined(t!("Annuler", "Cancel"), v.text_color()));
+                    let r = ui.button(t!("Annuler", "Cancel"));
                     if r.clicked() {
                         choice = Some(0);
                     }
@@ -1038,7 +1037,7 @@ impl App {
                 let focused = ui.ctx().memory(|m| m.focused());
                 match buttons.iter().find(|b| Some(b.id) == focused) {
                     Some(b) => {
-                        ui.painter().rect_stroke(b.rect.expand(3.0), 8.0, egui::Stroke::new(2.0_f32, accent), egui::StrokeKind::Middle);
+                        ui.painter().rect_stroke(b.rect.expand(2.0), 8.0, egui::Stroke::new(1.0_f32, accent), egui::StrokeKind::Middle);
                     }
                     None => {
                         let default = if careful { buttons.last() } else { buttons.first() };
@@ -1048,8 +1047,9 @@ impl App {
                         }
                     }
                 }
-                ui.add_space(12.0);
+                ui.add_space(8.0);
                 ui.label(RichText::new(t!("Entrée : le bouton entouré · Tab : le suivant · Échap : annuler", "Enter: the ringed button · Tab: the next one · Esc: cancel")).small().weak());
+                });
             });
         let Some(choice) = choice else { return };
         let c = self.confirm.take().unwrap();

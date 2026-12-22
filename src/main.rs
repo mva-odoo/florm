@@ -34,6 +34,7 @@ mod jobs;
 mod keymap;
 mod lint;
 mod local_history;
+mod menu;
 mod logo;
 mod catalog;
 mod dap;

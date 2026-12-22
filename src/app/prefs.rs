@@ -280,7 +280,7 @@ impl App {
             PrefSection::Appearance => {
                 pref_row(ui, rc, t!("Langue", "Language"), t!("Langue des menus, des panneaux et des messages (Language).", "Language of the menus, panels and messages (Langue)."), |ui| {
                     let cur = crate::i18n::from_code(&s.language);
-                    egui::ComboBox::from_id_salt("pref_language").selected_text(crate::i18n::name(cur)).width(220.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("pref_language").selected_text(crate::i18n::name(cur)).width(220.0).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                         for (l, code, name) in crate::i18n::LANGS {
                             if ui.selectable_label(cur == l, name).clicked() {
                                 s.language = code.to_string();
@@ -298,7 +298,7 @@ impl App {
                 }
                 let (_, themes, user_themes) = self.prefs.themes.clone().unwrap_or_default();
                 pref_row(ui, rc, t!("Thème", "Theme"), t!("Couleurs de l'éditeur et de l'interface. Les .tmTheme du dossier « themes » de la configuration sont listés aussi.", "Colors of the editor and of the interface. The .tmTheme files of the “themes” folder of the configuration are listed too."), |ui| {
-                    egui::ComboBox::from_id_salt("pref_theme").selected_text(&s.theme).width(220.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("pref_theme").selected_text(&s.theme).width(220.0).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                         for (t, _) in &themes {
                             ui.selectable_value(&mut s.theme, t.clone(), t);
                         }
@@ -445,7 +445,7 @@ impl App {
                 let fonts = self.prefs.font_list.clone();
                 let font_combo = |ui: &mut egui::Ui, id: &str, value: &mut String, mono_only: bool, default: &str| {
                     let shown = if value.is_empty() { tf!("Par défaut ({default})", "Default ({default})") } else { value.clone() };
-                    egui::ComboBox::from_id_salt(id).selected_text(shown).width(260.0).height(400.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt(id).selected_text(shown).width(260.0).height(400.0).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                         ui.selectable_value(value, String::new(), tf!("Par défaut ({default})", "Default ({default})"));
                         match &fonts {
                             None => {
@@ -509,7 +509,7 @@ impl App {
                         "underline" => t!("Souligné", "Underline"),
                         _ => t!("Barre", "Bar"),
                     };
-                    egui::ComboBox::from_id_salt("pref_cursor_shape").selected_text(label(&s.cursor_shape)).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("pref_cursor_shape").selected_text(label(&s.cursor_shape)).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                         for k in ["bar", "block", "underline"] {
                             ui.selectable_value(&mut s.cursor_shape, k.to_string(), label(k));
                         }
@@ -653,7 +653,7 @@ impl App {
                     if s.auto_save == "delay" {
                         ui.add(egui::DragValue::new(&mut s.auto_save_delay_ms).range(100..=60_000).speed(50).suffix(" ms"));
                     }
-                    egui::ComboBox::from_id_salt("auto_save").selected_text(label(&s.auto_save)).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("auto_save").selected_text(label(&s.auto_save)).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                         for m in ["off", "focus", "delay"] {
                             ui.selectable_value(&mut s.auto_save, m.to_string(), label(m));
                         }
@@ -688,7 +688,7 @@ impl App {
                 feature_toggle(ui, rc, sec, s);
                 pref_row(ui, rc, t!("État affiché au départ", "State shown at the start"), t!("Les pull requests affichées à l'ouverture de la vue : ouvertes, fusionnées, fermées ou toutes.", "The pull requests shown when the view opens: open, merged, closed or all."), |ui| {
                     let cur = super::pulls::STATES.iter().find(|(k, _, _)| *k == s.pr_default_state).map_or("", |(_, fr, en)| t!(*fr, *en));
-                    egui::ComboBox::from_id_salt("pref_pr_state").selected_text(cur).width(220.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("pref_pr_state").selected_text(cur).width(220.0).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                         for (key, fr, en) in super::pulls::STATES {
                             if ui.selectable_label(s.pr_default_state == key, t!(fr, en)).clicked() {
                                 s.pr_default_state = key.to_string();
@@ -698,7 +698,7 @@ impl App {
                 });
                 pref_row(ui, rc, t!("Auteur affiché au départ", "Author shown at the start"), t!("Les pull requests affichées à l'ouverture de la vue : les miennes, toutes, à relire par moi ou relues par moi.", "The pull requests shown when the view opens: mine, all, to review by me or reviewed by me."), |ui| {
                     let k = crate::github::WHO_KEYS.iter().position(|k| *k == s.pr_default_who).unwrap_or(1);
-                    egui::ComboBox::from_id_salt("pref_pr_who").selected_text(t!(crate::github::WHO[k].1, crate::github::WHO[k].2)).width(220.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("pref_pr_who").selected_text(t!(crate::github::WHO[k].1, crate::github::WHO[k].2)).width(220.0).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                         for (key, (_, fr, en)) in crate::github::WHO_KEYS.iter().zip(crate::github::WHO) {
                             if ui.selectable_label(s.pr_default_who == *key, t!(fr, en)).clicked() {
                                 s.pr_default_who = key.to_string();
@@ -737,7 +737,7 @@ impl App {
                             crate::sound::play(&s.claude_done_sound);
                         }
                     });
-                    egui::ComboBox::from_id_salt("claude_done_sound").selected_text(name(&s.claude_done_sound)).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("claude_done_sound").selected_text(name(&s.claude_done_sound)).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                         ui.selectable_value(&mut s.claude_done_sound, String::new(), t!("Aucun", "None"));
                         for (key, fr, en) in crate::sound::SOUNDS {
                             if ui.selectable_value(&mut s.claude_done_sound, key.to_string(), t!(fr, en)).clicked() {
@@ -976,7 +976,7 @@ impl App {
                 pref_row(ui, rc, t!("Taille de l'index des symboles", "Size of the symbol index"), t!("Fichiers source lus au plus (définitions F12, survol, complétion). Les dépôts des fichiers ouverts passent en premier ; plus grand = plus de mémoire et un chargement plus long.", "Most source files read (F12 definitions, hover, completion). The repositories of the open files come first; bigger = more memory and a longer load."), |ui| {
                     // fixed choices: each change builds the index again
                     let label = |n: usize| tf!("{} fichiers", "{} files", n.to_string().as_bytes().rchunks(3).rev().map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join(t!(" ", ",")));
-                    egui::ComboBox::from_id_salt("pref_index_max").selected_text(label(s.index_max_files)).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("pref_index_max").selected_text(label(s.index_max_files)).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                         for n in [50_000, 150_000, 300_000, 600_000, 1_500_000] {
                             ui.selectable_value(&mut s.index_max_files, n, label(n));
                         }

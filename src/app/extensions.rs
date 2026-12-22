@@ -457,7 +457,7 @@ impl App {
                                 Place::Bottom => t!("En bas, à côté du terminal", "At the bottom, beside the terminal"),
                                 _ => t!("En haut, une page entière", "At the top, a whole page"),
                             };
-                            egui::ComboBox::from_id_salt(("ext_view_place", k, &d.id)).selected_text(label(*place)).width(220.0).show_ui(ui, |ui| {
+                            egui::ComboBox::from_id_salt(("ext_view_place", k, &d.id)).selected_text(label(*place)).width(220.0).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                                 for p in [Place::Top, Place::Bottom] {
                                     if ui.selectable_label(*place == p, label(p)).clicked() && *place != p {
                                         moved = Some((k, d.id.clone(), p));

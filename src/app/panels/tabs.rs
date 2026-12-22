@@ -1,5 +1,6 @@
 //! The strip of tabs of the editor (or of one pane): tabs, groups, too many tabs, their menu.
 
+use crate::menu::RightMenu;
 use super::*;
 
 impl App {
@@ -138,7 +139,7 @@ impl App {
                                 scrolled = Some(i);
                             }
                             let alone = counts[(d.pane as usize).min(1)] == 1;
-                            body.context_menu(|ui| tab_menu(ui, i, d, is_split, alone, &mut menu_act));
+                            body.right_menu(|ui| tab_menu(ui, i, d, is_split, alone, &mut menu_act));
                             if let Some(p) = &d.path {
                                 body.on_hover_text(p.display().to_string());
                             } else if title.len() > 24 {

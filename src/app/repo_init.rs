@@ -36,7 +36,7 @@ impl App {
         let mut open = true;
         let (mut go, mut cancel) = (false, false);
         modal_backdrop(ctx);
-        egui::Window::new(t!("Nouveau dépôt git", "New git repository"))
+        egui::Window::new(RichText::new(t!("Nouveau dépôt git", "New git repository")).font(crate::icons::semibold(14.0)))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

@@ -1,5 +1,6 @@
 //! Find in files: panel and replace.
 
+use crate::menu::RightMenu;
 use super::*;
 
 impl App {
@@ -326,7 +327,7 @@ impl App {
                     if resp.double_clicked() {
                         act = Some(SearchAct::Open(fi, 0));
                     }
-                    resp.context_menu(|ui| {
+                    resp.right_menu(|ui| {
                         let mut item = |ui: &mut egui::Ui, label: &str, a: SearchAct| {
                             if ui.button(label).clicked() {
                                 act = Some(a);
@@ -377,7 +378,7 @@ impl App {
                 if resp.clicked() && !clicked_button {
                     act = Some(SearchAct::Open(fi, h));
                 }
-                resp.context_menu(|ui| {
+                resp.right_menu(|ui| {
                     let mut item = |ui: &mut egui::Ui, label: &str, a: SearchAct| {
                         if ui.button(label).clicked() {
                             act = Some(a);

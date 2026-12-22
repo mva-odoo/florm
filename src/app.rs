@@ -1,3 +1,4 @@
+use crate::menu::MenuExt;
 use crate::commands::{self, Cmd};
 use crate::config::{self, Settings};
 use crate::document::{self, Document, Edit, EditKind, Sel};
@@ -1022,8 +1023,6 @@ pub struct App {
     claude_review: Option<claude_ui::Review>,
     /// The reviews of the other repositories, with their remarks.
     claude_reviews_kept: Vec<claude_ui::Review>,
-    /// The review beside the files hidden by a click on « 3 à relire ».
-    review_hidden: bool,
     /// The search takes the place of the tree, at the left of the files.
     search_side: bool,
     /// The files saved so far: the changes are read again after each.
@@ -1398,7 +1397,6 @@ impl App {
             last_file_tab: None,
             claude_review: None,
             claude_reviews_kept: Vec::new(),
-            review_hidden: false,
             search_side: false,
             review_saves: 0,
             zen: false,
@@ -2322,12 +2320,12 @@ fn commit_menu(ui: &mut egui::Ui, c: &history::Commit, m: &MenuCtx, selected: Op
             continue;
         }
         if let Some(tag) = r.strip_prefix("tag: ") {
-            ui.menu_button(format!("🏷 {tag}"), |ui| {
+            ui.menu(format!("🏷 {tag}"), |ui| {
                 item(ui, t!("Pousser le tag", "Push the tag"), HistAct::PushTag(tag.to_string()), act);
                 item(ui, t!("Supprimer le tag…", "Delete the tag…"), HistAct::DeleteTag(tag.to_string()), act);
             });
         } else if local.iter().any(|l| l == r) {
-            ui.menu_button(format!("🔀 {r}"), |ui| {
+            ui.menu(format!("🔀 {r}"), |ui| {
                 if r != cur {
                     item(ui, &tf!("Fusionner « {r} » dans « {cur} »", "Merge “{r}” into “{cur}”"), HistAct::Merge(r.to_string()), act);
                 }
@@ -2337,7 +2335,7 @@ fn commit_menu(ui: &mut egui::Ui, c: &history::Commit, m: &MenuCtx, selected: Op
                 }
             });
         } else {
-            ui.menu_button(format!("☁ {r}"), |ui| {
+            ui.menu(format!("☁ {r}"), |ui| {
                 item(ui, &tf!("Fusionner « {r} » dans « {cur} »", "Merge “{r}” into “{cur}”"), HistAct::Merge(r.to_string()), act);
                 item(ui, t!("Supprimer la branche distante…", "Delete the remote branch…"), HistAct::DeleteRemoteBranch(r.to_string()), act);
             });
@@ -2352,7 +2350,7 @@ fn commit_menu(ui: &mut egui::Ui, c: &history::Commit, m: &MenuCtx, selected: Op
         let title = format!("{} → {}", &s[..s.len().min(8)], short);
         item(ui, t!("Comparer avec le commit sélectionné", "Compare with the selected commit"), HistAct::Compare(s.to_string(), c.hash.clone(), title), act);
     }
-    ui.menu_button(t!("Comparer avec la branche", "Compare with the branch"), |ui| {
+    ui.menu(t!("Comparer avec la branche", "Compare with the branch"), |ui| {
         item(ui, t!("HEAD (branche courante)", "HEAD (current branch)"), HistAct::Compare(c.hash.clone(), "HEAD".into(), format!("{short} → HEAD")), act);
         for b in local {
             item(ui, b, HistAct::Compare(c.hash.clone(), b.clone(), format!("{short} → {b}")), act);
@@ -2367,13 +2365,13 @@ fn commit_menu(ui: &mut egui::Ui, c: &history::Commit, m: &MenuCtx, selected: Op
     if !c.refs.iter().any(|r| r.starts_with("HEAD")) {
         item(ui, &tf!("Fusionner ce commit dans « {cur} »", "Merge this commit into “{cur}”"), HistAct::Merge(c.hash.clone()), act);
     }
-    ui.menu_button(tf!("Ramener « {cur} » ici (reset)", "Move “{cur}” here (reset)"), |ui| {
+    ui.menu(tf!("Ramener « {cur} » ici (reset)", "Move “{cur}” here (reset)"), |ui| {
         ui.label(RichText::new(t!("La branche pointera sur ce commit. Les commits d'après restent dans le reflog.", "The branch will point at this commit. The commits after it stay in the reflog.")).small().weak());
         item(ui, t!("Soft : garder les changements, indexés", "Soft: keep the changes, staged"), HistAct::Reset(c.hash.clone(), "--soft"), act);
         item(ui, t!("Mixed : garder les changements, non indexés", "Mixed: keep the changes, unstaged"), HistAct::Reset(c.hash.clone(), "--mixed"), act);
         item(ui, t!("Hard : tout jeter (demande confirmation)…", "Hard: throw everything away (asks for confirmation)…"), HistAct::Reset(c.hash.clone(), "--hard"), act);
     });
-    ui.menu_button(t!("Bisect : trouver le commit fautif", "Bisect: find the faulty commit"), |ui| {
+    ui.menu(t!("Bisect : trouver le commit fautif", "Bisect: find the faulty commit"), |ui| {
         if !m.bisecting {
             ui.label(RichText::new(t!("Marque un commit mauvais et un bon : git propose ceux du milieu, tu dis s'ils sont bons, jusqu'au premier mauvais.", "Mark a bad commit and a good one: git checks out the ones in between, you say whether they are good, down to the first bad one.")).small().weak());
         }

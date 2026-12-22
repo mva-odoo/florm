@@ -152,9 +152,9 @@ pub enum JobResult {
     ClaudeReview(PathBuf, u64, Result<String, String>),
     /// What Claude did for the last request (the journal of the review of this repository), and
     /// the size of the file of messages it was read from.
-    ClaudeJournal(PathBuf, u64, Vec<crate::claude_term::JournalEntry>),
+    ClaudeJournal(PathBuf, u64, u64, Vec<crate::claude_term::JournalEntry>),
     /// A commit message proposed by Claude for the review of this repository.
-    ClaudeReviewMessage(PathBuf, Result<String, String>),
+    ClaudeReviewMessage(PathBuf, u64, Result<String, String>),
     /// Message of the last commit, to amend it.
     LastCommitMessage(Result<String, String>),
     /// `git clean -n -d`: what would be deleted.

@@ -3,6 +3,7 @@
 //! of the files or what the view works with, what waits for a look, the preferences and the window's buttons. Dragging its empty part
 //! moves the window.
 
+use crate::menu::RightMenu;
 use super::*;
 use crate::document::View;
 
@@ -129,7 +130,7 @@ impl App {
                     act = Some(if on { TitleAct::Files } else { TitleAct::Cmd(Cmd::OpenSettings) });
                 }
                 // its right click: straight to the languages and the extensions
-                r.context_menu(|ui| {
+                r.right_menu(|ui| {
                     for (label, cmd) in [
                         (t!("Préférences", "Preferences"), Cmd::OpenSettings),
                         (t!("Langages : outils et tree-sitter…", "Languages: tools and tree-sitter…"), Cmd::ShowLanguages),

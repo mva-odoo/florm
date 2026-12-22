@@ -2,6 +2,7 @@
 //! long it has been working, what it cost), a click shows one, the others go on behind. A
 //! conversation can still have its own tab (to put it beside a file), or the bottom panel.
 
+use crate::menu::RightMenu;
 use super::*;
 
 /// `tab` of a conversation in the list of the Claude tab, not the one shown there.
@@ -96,10 +97,37 @@ pub(in crate::app) fn conv_state(c: &ClaudeUi) -> ConvState {
     }
 }
 
-/// A conversation of the history in the list: its title, its project and when; a click reopens it
+/// The items of a same project together, the projects in the order they first come.
+fn by_project<T>(items: &mut [T], project: impl Fn(&T) -> String) {
+    let mut order: Vec<String> = Vec::new();
+    for p in items.iter().map(&project) {
+        if !order.contains(&p) {
+            order.push(p);
+        }
+    }
+    items.sort_by_cached_key(|i| order.iter().position(|p| *p == project(i)));
+}
+
+/// The name of a project above its conversations: a band with its color, and how many they are.
+fn project_head(ui: &mut egui::Ui, name: &str, n: usize, dark: bool) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), Sense::hover());
+    let v = ui.visuals();
+    let p = ui.painter().with_clip_rect(rect);
+    p.rect_filled(rect, 0.0, v.code_bg_color.gamma_multiply(0.6));
+    let y = rect.center().y;
+    p.rect_filled(egui::Rect::from_center_size(egui::pos2(rect.left() + 20.0, y), egui::vec2(8.0, 8.0)), 2.0, project_color(name, dark));
+    let name = if name.is_empty() { t!("Sans projet", "No project") } else { name };
+    let count = p.text(egui::pos2(rect.right() - 14.0, y), Align2::RIGHT_CENTER, n, egui::FontId::proportional(12.0), v.weak_text_color());
+    let mut job = egui::text::LayoutJob::single_section(name.into(), egui::TextFormat::simple(crate::icons::semibold(13.0), v.strong_text_color()));
+    job.wrap = egui::text::TextWrapping::truncate_at_width((count.left() - rect.left() - 42.0).max(20.0));
+    let g = ui.fonts_mut(|f| f.layout_job(job));
+    p.galley(egui::pos2(rect.left() + 34.0, y - g.size().y / 2.0), g, v.strong_text_color());
+}
+
+/// A conversation of the history in the list: its title and when; a click reopens it
 /// (Claude goes on with its context), × on hover forgets it.
-fn older_row(ui: &mut egui::Ui, s: &SavedMeta, project: &str, dark: bool, weak: Color32) -> Option<ListAct> {
-    // as the open conversations: the title on up to two lines at the same place, its project and
+fn older_row(ui: &mut egui::Ui, s: &SavedMeta, weak: Color32) -> Option<ListAct> {
+    // as the open conversations: the title on up to two lines at the same place,
     // its date under it
     const X: f32 = 34.0;
     let room = (ui.available_width() - X - 30.0).max(20.0);
@@ -119,8 +147,7 @@ fn older_row(ui: &mut egui::Ui, s: &SavedMeta, project: &str, dark: bool, weak: 
     let title_h = title.size().y;
     p.galley(egui::pos2(rect.left() + X, rect.top() + pad), title, color);
     let below = egui::pos2(rect.left() + X, rect.top() + pad + title_h + gap);
-    p.circle_filled(below + egui::vec2(3.0, 7.0), 3.0, project_color(project, dark));
-    p.text(below + egui::vec2(11.0, 0.0), Align2::LEFT_TOP, format!("{project}  ·  {}", git::ago(s.updated)), egui::FontId::proportional(11.5), weak);
+    p.text(below, Align2::LEFT_TOP, git::ago(s.updated), egui::FontId::proportional(11.5), weak);
     let mut act = None;
     let mut on_x = false;
     if hovered {
@@ -174,7 +201,7 @@ fn changed_ui(ui: &mut egui::Ui, c: &ClaudeUi, weak: Color32) -> Option<ListAct>
             if r.clicked() {
                 act = Some(ListAct::OpenFile(p.clone()));
             }
-            r.context_menu(|ui| {
+            r.right_menu(|ui| {
                 if ui.button(t!("Ouvrir", "Open")).clicked() {
                     act = Some(ListAct::OpenFile(p.clone()));
                     ui.close();
@@ -353,11 +380,9 @@ impl App {
                 }
             })
             .collect();
-        // the newest at the top: its project is on its second line (headers per project took a
-        // line each)
+        // by project, each under its name; the newest at the top, projects too
         rows.sort_by_key(|r| std::cmp::Reverse(r.id));
-        // all in the same project and branch: said on every card, it told nothing (in the tooltip)
-        let one_place = rows.windows(2).all(|w| w[0].project == w[1].project && w[0].branch == w[1].branch);
+        by_project(&mut rows, |r| r.project.clone());
         let dark = ui.visuals().dark_mode;
         let mut act = None;
         // its header, as the « ~/src » of the tree: small and faint, as high as the bar of the
@@ -376,7 +401,7 @@ impl App {
                     act = Some(ListAct::New);
                 }
                 let more = ui.add(b("⋯")).on_hover_text(t!("Plus", "More"));
-                egui::Popup::menu(&more).show(|ui| {
+                crate::menu::popup(egui::Popup::menu(&more)).show(|ui| {
                     if ui.button(t!("🌿 Nouvelle conversation dans un worktree", "🌿 New conversation in a worktree")).on_hover_text(t!("Une copie du dépôt sur une nouvelle branche (claude/1, claude/2…), dans .claude/worktrees/. Plusieurs conversations sur le même dépôt ne se marchent plus dessus ; tu fusionnes la branche ensuite.", "A copy of the repository on a new branch (claude/1, claude/2…), in .claude/worktrees/. Several conversations on the same repository no longer get in each other's way; you merge the branch afterwards.")).clicked() {
                         act = Some(ListAct::NewInWorktree);
                     }
@@ -429,9 +454,13 @@ impl App {
             };
             const ROW_H: f32 = 28.0;
             const TEXT_X: f32 = 34.0;
-            // one list, the newest at the top: a conversation stays where it is when its state
-            // changes (the sections « À toi », « En cours »… moved them)
-            for r in rows.iter() {
+            // a conversation stays where it is when its state changes (the sections « À toi », « En
+            // cours »… moved them)
+            for (k, r) in rows.iter().enumerate() {
+                if k == 0 || rows[k - 1].project != r.project {
+                    let n = rows[k..].iter().take_while(|o| o.project == r.project).count();
+                    project_head(ui, &r.project, n, dark);
+                }
                 let shown = r.tab == Some(hub);
                 // in the row: its state, its title, its project; the rest in its tooltip
                 let mut more: Vec<String> = Vec::new();
@@ -453,8 +482,8 @@ impl App {
                     Some(_) => more.push(t!("dans son onglet", "in its tab").into()),
                     None => more.push(t!("dans le panneau du bas", "in the bottom panel").into()),
                 }
-                // a card in sections: its title, its project (its color, its branch), when it
-                // last worked with the tokens it used, and how full its context is
+                // a card in sections: its title, when it last worked with its branch and the tokens
+                // it used, and how full its context is
                 let (status, status_col) = match r.state {
                     ConvState::Waiting => (t!("à toi", "for you").to_string(), accent),
                     ConvState::Done => (t!("fini", "done").to_string(), weak),
@@ -468,16 +497,6 @@ impl App {
                 let mut job = egui::text::LayoutJob::single_section(r.title.clone(), egui::TextFormat::simple(font.clone(), name_col));
                 job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
                 let title = ui.fonts_mut(|f| f.layout_job(job));
-                // the project, as a name of its own: its color, then its branch, fainter
-                let project = (!r.project.is_empty() && !one_place).then(|| {
-                    let mut j = egui::text::LayoutJob::default();
-                    j.append(&r.project, 0.0, egui::TextFormat::simple(egui::FontId::proportional(13.0), ui.visuals().text_color()));
-                    if !r.branch.is_empty() {
-                        j.append(&format!("  {}", r.branch), 0.0, egui::TextFormat::simple(small.clone(), weak));
-                    }
-                    j.wrap = egui::text::TextWrapping { max_width: room - 12.0, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-                    ui.fonts_mut(|f| f.layout_job(j))
-                });
                 // its state or when it last worked, the tokens it used, what it cost
                 let mut meta = egui::text::LayoutJob::default();
                 let part = |meta: &mut egui::text::LayoutJob, text: &str, col: Color32| {
@@ -490,6 +509,9 @@ impl App {
                     part(&mut meta, &status, status_col);
                 } else if let Some(d) = r.ago {
                     part(&mut meta, &tf!("il y a {}", "{} ago", short_duration(d)), weak);
+                }
+                if !r.branch.is_empty() {
+                    part(&mut meta, &r.branch, weak);
                 }
                 if r.tokens > 0 {
                     part(&mut meta, &tokens_label(r.tokens), weak);
@@ -504,7 +526,6 @@ impl App {
                 let used = (r.context.1 > 0).then(|| r.context.0 as f32 / r.context.1 as f32).filter(|u| *u >= 0.6);
                 let row_h = pad * 2.0
                     + title.size().y
-                    + project.as_ref().map_or(0.0, |g| gap + g.size().y)
                     + meta.as_ref().map_or(0.0, |g| gap + g.size().y)
                     + used.map_or(0.0, |_| gap + gauge_h);
                 let row_h = row_h.max(ROW_H);
@@ -531,13 +552,6 @@ impl App {
                     ConvState::Idle => {}
                 }
                 let mut y = rect.top() + pad + title.size().y;
-                if let Some(g) = project {
-                    y += gap;
-                    p.circle_filled(egui::pos2(rect.left() + TEXT_X + 4.0, y + g.size().y / 2.0), 4.0, project_color(&r.project, dark));
-                    let h = g.size().y;
-                    p.galley(egui::pos2(rect.left() + TEXT_X + 13.0, y), g, weak);
-                    y += h;
-                }
                 if let Some(g) = meta {
                     y += gap;
                     let h = g.size().y;
@@ -636,7 +650,7 @@ impl App {
                 } else if close_zone {
                     ui.painter().set(bg, egui::Shape::rect_filled(rect, 0.0, surf.hover));
                 }
-                resp.context_menu(|ui| {
+                resp.right_menu(|ui| {
                     if ui.add_enabled(r.can_fork, egui::Button::new(t!("⇉ Dupliquer", "⇉ Duplicate"))).on_hover_text(t!("Une copie qui repart de la dernière réponse : pour essayer autre chose sans perdre celle-ci", "A copy that starts again from the last answer: to try something else without losing this one")).on_disabled_hover_text(t!("Après une première réponse de Claude", "After a first answer of Claude")).clicked() {
                         act = Some(ListAct::Fork(r.id));
                         ui.close();
@@ -674,7 +688,7 @@ impl App {
             }
             // the conversations of before (not open), folded under the others: « Historique (24) › »
             let open: HashSet<u64> = self.all_convs().map(|c| c.saved_key).filter(|k| *k != 0).collect();
-            let older: Vec<&SavedMeta> = self
+            let mut older: Vec<&SavedMeta> = self
                 .claude_saved
                 .iter()
                 .filter(|s| !open.contains(&s.key))
@@ -694,8 +708,14 @@ impl App {
                     ui.data_mut(|d| d.insert_temp(id, !unfolded));
                 }
                 if unfolded {
-                    for s in older {
-                        if let Some(a) = older_row(ui, s, &self.repo_label_of(s.dir.as_deref()), dark, weak) {
+                    let label = |s: &&SavedMeta| self.repo_label_of(s.dir.as_deref());
+                    by_project(&mut older, label);
+                    for (k, s) in older.iter().enumerate() {
+                        let project = label(s);
+                        if k == 0 || label(&older[k - 1]) != project {
+                            project_head(ui, &project, older[k..].iter().take_while(|o| label(o) == project).count(), dark);
+                        }
+                        if let Some(a) = older_row(ui, s, weak) {
                             act = Some(a);
                         }
                     }
@@ -902,6 +922,13 @@ mod tests {
     fn a_worktree_of_a_worktree_comes_from_its_repository() {
         assert_eq!(main_repo(Path::new("/src/shop/.claude/worktrees/claude-2")), Path::new("/src/shop"));
         assert_eq!(main_repo(Path::new("/src/shop")), Path::new("/src/shop"));
+    }
+
+    #[test]
+    fn conversations_of_a_project_together() {
+        let mut v = vec![("b", 5), ("a", 4), ("b", 3), ("a", 1)];
+        by_project(&mut v, |i| i.0.to_string());
+        assert_eq!(v, [("b", 5), ("b", 3), ("a", 4), ("a", 1)]);
     }
 
     #[test]

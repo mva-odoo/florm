@@ -1,5 +1,6 @@
 //! The bar of the Git view: branch, sync, commit, stash, and the errors of git.
 
+use crate::menu::MenuExt;
 use super::*;
 
 /// The Stash menu: put the changes aside (with a message), then the stashes, newest first, each
@@ -124,7 +125,7 @@ impl App {
             if let Some(st) = &self.git.status {
                 // the branch and its menu are one: switch, or create a new one (`florm › 🔀 main ▾`)
                 let text = RichText::new(&st.branch).font(icons::semibold(crate::view_bar::UI_TEXT)).color(ui.visuals().text_color());
-                crate::view_bar::flat(ui, |ui| ui.menu_button(text, |ui| {
+                crate::view_bar::flat(ui, |ui| ui.menu(text, |ui| {
                     if ui.button(t!("Changer de branche…", "Switch branch…")).clicked() {
                         cmds.push(Cmd::GitCheckout);
                         ui.close();
@@ -199,7 +200,7 @@ impl App {
                 spinner(ui);
             }
             ui.add_space(8.0);
-            ui.menu_button(RichText::new(t!("⟳ Synchroniser", "⟳ Sync")).color(ui.visuals().weak_text_color()), |ui| {
+            ui.menu(RichText::new(t!("⟳ Synchroniser", "⟳ Sync")).color(ui.visuals().weak_text_color()), |ui| {
                 for (label, cmd, tip) in [
                     ("⬇ Pull", Cmd::GitPull, t!("Récupérer et intégrer les commits distants (merge s'il le faut)", "Fetch and merge the remote commits (merge when needed)")),
                     ("⬇ Pull --rebase", Cmd::GitPullRebase, t!("Récupérer les commits distants et rejouer les tiens par-dessus : pas de commit de merge (tes changements non commités sont mis de côté le temps du pull)", "Fetch the remote commits and replay yours on top: no merge commit (your uncommitted changes are put aside during the pull)")),
@@ -232,7 +233,7 @@ impl App {
                         cmds.push(Cmd::PullRequests);
                         ui.close();
                     }
-                    ui.menu_button(t!("🔍 Rechercher dans l'historique", "🔍 Search the history"), |ui| {
+                    ui.menu(t!("🔍 Rechercher dans l'historique", "🔍 Search the history"), |ui| {
                         for k in git::SearchKind::ALL {
                             if ui.button(format!("{}…", k.label())).clicked() {
                                 bar_act = Some(GitBarAct::Search(k));
@@ -244,7 +245,7 @@ impl App {
                         cmds.push(Cmd::GitReflog);
                         ui.close();
                     }
-                    ui.menu_button(tf!("Remotes ({})", "Remotes ({})", remotes.len()), |ui| {
+                    ui.menu(tf!("Remotes ({})", "Remotes ({})", remotes.len()), |ui| {
                         for (name, url) in &remotes {
                             ui.horizontal(|ui| {
                                 if crate::icons::icon_button(ui, crate::icons::Glyph::Close, t!("Retirer ce remote (rien n'est supprimé sur le serveur)", "Remove this remote (nothing is deleted on the server)")).clicked() {
@@ -260,7 +261,7 @@ impl App {
                             ui.close();
                         }
                     });
-                    ui.menu_button(t!("Sous-modules", "Submodules"), |ui| {
+                    ui.menu(t!("Sous-modules", "Submodules"), |ui| {
                         // read when the menu is open only
                         let submodules = repo_dir.as_deref().map(git::submodules).unwrap_or_default();
                         for p in &submodules {

@@ -1,6 +1,7 @@
 //! The bar above a conversation with Claude: its folder, a new one, its account, what to give it
 //! (« + Contexte »), the conversations kept.
 
+use crate::menu::MenuExt;
 use super::*;
 
 /// What the bar shows besides the conversation.
@@ -66,7 +67,7 @@ pub(super) struct Acts {
 /// « + Contexte »: a file, the selection, the diff, a commit, the problems, a picture, written
 /// into Claude's field.
 fn context_menu(ui: &mut egui::Ui, c: &mut ClaudeUi, a: &mut Acts) {
-    let menu = ui.menu_button(t!("+ Contexte", "+ Context"), |ui| {
+    let menu = ui.menu(t!("+ Contexte", "+ Context"), |ui| {
         ui.set_min_width(260.0);
         for (label, tip, what) in [
             (t!("Fichier ouvert", "Open file"), t!("Le fichier en entier (@fichier : Claude le lit)", "The whole file (@file: Claude reads it)"), CtxAdd::File),
@@ -82,7 +83,7 @@ fn context_menu(ui: &mut egui::Ui, c: &mut ClaudeUi, a: &mut Acts) {
             }
         }
         // the last commits of the folder of the conversation, read when the menu opens
-        ui.menu_button(t!("Un commit", "A commit"), |ui| {
+        ui.menu(t!("Un commit", "A commit"), |ui| {
             ui.set_min_width(420.0);
             if c.recent_commits.is_empty() {
                 ui.label(RichText::new(t!("Aucun commit", "No commit")).weak());
@@ -143,7 +144,7 @@ pub(super) fn bar(ui: &mut egui::Ui, c: &mut ClaudeUi, d: BarData<'_>) -> Acts {
     }
     context_menu(ui, c, &mut a);
     // the account it runs with (its session follows it); always there, to find how to add one
-    ui.menu_button(tf!("Compte : {account_name} ▾", "Account: {account_name} ▾"), |ui| {
+    ui.menu(tf!("Compte : {account_name} ▾", "Account: {account_name} ▾"), |ui| {
         ui.set_min_width(200.0);
         for x in accounts {
             if ui.selectable_label(x.name == account_name, &x.name).clicked() && x.name != account_name {

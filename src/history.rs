@@ -1,5 +1,6 @@
 //! Commit graph: `git log` parsed into rows with lanes, drawn like Git Graph.
 
+use crate::menu::RightMenu;
 use crate::git;
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui};
 use std::path::Path;
@@ -991,7 +992,7 @@ pub fn stacked_diff_view(
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
                 }
                 if chosen.is_some() {
-                    resp.context_menu(|ui| {
+                    resp.right_menu(|ui| {
                         if ui.button(t!("Copier", "Copy")).clicked() {
                             copy_now = true;
                             ui.close();
@@ -1033,7 +1034,6 @@ pub fn stacked_diff_view(
                     let bar = Rect::from_min_max(Pos2::new(visible.left(), rect.top() + 1.0), Pos2::new(visible.right() - 2.0, rect.bottom() - 1.0));
                     let fill = if resp.hovered() { v.widgets.hovered.bg_fill } else { v.faint_bg_color };
                     p.rect_filled(bar, 6.0, fill);
-                    p.rect_stroke(bar, 6.0, Stroke::new(1.0_f32, v.widgets.noninteractive.bg_stroke.color.gamma_multiply(2.0)), egui::StrokeKind::Middle);
                     let cy = bar.center().y;
                     let folded = collapsed.contains(&f.start);
                     crate::icons::paint_chevron(p, Pos2::new(bar.left() + 12.0, cy), !folded, weak);
@@ -1079,26 +1079,21 @@ pub fn stacked_diff_view(
                         p.text(Pos2::new(rect.left() + cw * 10.5, y), Align2::RIGHT_CENTER, n(l.new), font.clone(), weak);
                     }
                     let text_x = if side { cw * 7.0 } else { nums_w };
-                    p.text(Pos2::new(rect.left() + text_x, y), Align2::LEFT_CENTER, &l.text, font.clone(), color);
+                    let hunk = l.kind == DiffKind::Hunk && !hunk_buttons.is_empty();
+                    // lines chosen in this hunk: its buttons act on them only
+                    let n = if hunk && sel.hunk == i { sel.lines.len() } else { 0 };
+                    let labels: Vec<(String, String)> = if n > 0 { hunk_buttons.iter().map(|b| lines_label(b.2, n)).collect() } else { Vec::new() };
+                    let chosen_buttons: Vec<DiffButton> = labels.iter().zip(hunk_buttons).map(|((l, t), b)| (l.as_str(), t.as_str(), b.2)).collect();
+                    let buttons = if n > 0 { &chosen_buttons[..] } else { hunk_buttons };
+                    let right = rect.right().min(visible.right()) - 6.0;
+                    let area = Rect::from_min_max(Pos2::new(rect.left().max(right - 420.0), rect.top() + 1.0), Pos2::new(right, rect.bottom() - 1.0));
+                    let text_p = if hunk { before_buttons(ui, area, buttons) } else { p.clone() };
+                    text_p.text(Pos2::new(rect.left() + text_x, y), Align2::LEFT_CENTER, &l.text, font.clone(), color);
                     tint_found(p, rect, &found, i);
                     paint_chosen(ui, r, rect);
-                    if l.kind == DiffKind::Hunk && !hunk_buttons.is_empty() {
-                        let right = rect.right().min(visible.right()) - 6.0;
-                        let area = Rect::from_min_max(Pos2::new(rect.left().max(right - 420.0), rect.top() + 2.0), Pos2::new(right, rect.bottom() - 2.0));
-                        let under: Vec<Color32> = [Some(ui.visuals().extreme_bg_color), bg].into_iter().flatten().collect();
-                        // lines chosen in this hunk: its buttons act on them only
-                        let n = if sel.hunk == i { sel.lines.len() } else { 0 };
-                        if n > 0 {
-                            let labels: Vec<(String, String, DiffAct)> = hunk_buttons.iter().map(|b| {
-                                let (l, t) = lines_label(b.2, n);
-                                (l, t, b.2)
-                            }).collect();
-                            let buttons: Vec<DiffButton> = labels.iter().map(|(l, t, a)| (l.as_str(), t.as_str(), *a)).collect();
-                            if let (Some(act), _) = right_buttons_on(ui, area, &buttons, &under) {
-                                click = Some(DiffClick::Lines(i, act));
-                            }
-                        } else if let (Some(act), _) = right_buttons_on(ui, area, hunk_buttons, &under) {
-                            click = Some(DiffClick::Hunk(i, act));
+                    if hunk {
+                        if let (Some(act), _) = right_buttons(ui, area, buttons) {
+                            click = Some(if n > 0 { DiffClick::Lines(i, act) } else { DiffClick::Hunk(i, act) });
                         }
                     } else if l.kind != DiffKind::Hunk {
                         let change = selectable && is_change(lines, i);
@@ -1356,33 +1351,41 @@ fn side_toggle(ui: &mut Ui, area: Rect) {
     }
 }
 
-/// Buttons in a row at the right of `area`, each its own width (laid out by egui: they never
-/// overlap): the one clicked, and whether the pointer is on one of them.
+/// The actions of a line of a diff (a file, a block), at the right of `area`: plain faint text,
+/// lit under the pointer, never higher than the line. The one clicked, and whether one is hovered.
 fn right_buttons(ui: &mut Ui, area: Rect, buttons: &[DiffButton]) -> (Option<DiffAct>, bool) {
-    right_buttons_on(ui, area, buttons, &[])
-}
-
-/// `right_buttons`, on a band of `under` hiding the text they cover (the « @@ » line of a hunk
-/// runs under them).
-fn right_buttons_on(ui: &mut Ui, area: Rect, buttons: &[DiffButton], under: &[Color32]) -> (Option<DiffAct>, bool) {
     let (mut clicked, mut hovered) = (None, false);
-    let bands: Vec<_> = under.iter().map(|_| ui.painter().add(egui::Shape::Noop)).collect();
-    let used = ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
+    ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
         for (label, tip, act) in buttons.iter().rev() {
-            let r = ui.add(egui::Button::new(egui::RichText::new(*label).size(12.5))).on_hover_text(*tip);
+            let g = ui.painter().layout_no_wrap(label.to_string(), BUTTON_FONT, Color32::PLACEHOLDER);
+            let (rect, r) = ui.allocate_exact_size(egui::vec2(g.size().x + BUTTON_PAD * 2.0, area.height()), Sense::click());
+            let v = ui.visuals();
+            let color = if r.hovered() { v.strong_text_color() } else { v.weak_text_color() };
+            if r.hovered() {
+                ui.painter().rect_filled(rect, 4.0, v.widgets.hovered.weak_bg_fill);
+            }
+            ui.painter().galley(Pos2::new(rect.left() + BUTTON_PAD, (rect.center().y - g.size().y / 2.0).round()), g, color);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *label));
+            let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(*tip);
             hovered |= r.hovered();
             if r.clicked() {
                 clicked = Some(*act);
             }
         }
     });
-    let r = used.response.rect;
-    let band = Rect::from_min_max(Pos2::new(r.left() - 8.0, area.top() - 2.0), Pos2::new(area.right() + 6.0, area.bottom() + 2.0));
-    for (slot, c) in bands.into_iter().zip(under) {
-        ui.painter().set(slot, egui::Shape::rect_filled(band, 0.0, *c));
-    }
     (clicked, hovered)
+}
+
+const BUTTON_FONT: FontId = FontId::proportional(12.5);
+const BUTTON_PAD: f32 = 8.0;
+
+/// The painter of a line, stopped before its `buttons`: its text does not run under them.
+fn before_buttons(ui: &Ui, area: Rect, buttons: &[DiffButton]) -> egui::Painter {
+    let w: f32 = buttons.iter().map(|b| ui.painter().layout_no_wrap(b.0.to_string(), BUTTON_FONT, Color32::PLACEHOLDER).size().x + BUTTON_PAD * 2.0).sum();
+    let mut clip = ui.clip_rect();
+    clip.max.x = clip.max.x.min(area.right() - w - 8.0);
+    ui.painter().with_clip_rect(clip)
 }
 
 /// Commit message body for display: the lines of a paragraph (hard-wrapped at ~72 columns by
@@ -1474,13 +1477,14 @@ pub fn diff_view(ui: &mut Ui, lines: &[DiffLine], id: &str, hunk_buttons: &[Diff
             }
             let text_x = if side { cw * 7.0 } else { nums_w };
             let text = if dedent > 0 && matches!(l.kind, DiffKind::Context | DiffKind::Added | DiffKind::Removed) { dedented(&l.text, dedent) } else { std::borrow::Cow::Borrowed(l.text.as_str()) };
-            p.text(Pos2::new(rect.left() + text_x, y), Align2::LEFT_CENTER, text, font.clone(), color);
-            if l.kind == DiffKind::Hunk && !hunk_buttons.is_empty() {
-                // buttons on the right of the visible area
-                let right = rect.right().min(visible_right) - 6.0;
-                let area = Rect::from_min_max(Pos2::new(rect.left().max(right - 420.0), rect.top() + 1.0), Pos2::new(right, rect.bottom() - 1.0));
-                let under: Vec<Color32> = [Some(ui.visuals().extreme_bg_color), line_colors(l.kind, light, weak, fg).0].into_iter().flatten().collect();
-                if let (Some(act), _) = right_buttons_on(ui, area, hunk_buttons, &under) {
+            let hunk = l.kind == DiffKind::Hunk && !hunk_buttons.is_empty();
+            // buttons on the right of the visible area
+            let right = rect.right().min(visible_right) - 6.0;
+            let area = Rect::from_min_max(Pos2::new(rect.left().max(right - 420.0), rect.top() + 1.0), Pos2::new(right, rect.bottom() - 1.0));
+            let text_p = if hunk { before_buttons(ui, area, hunk_buttons) } else { p.clone() };
+            text_p.text(Pos2::new(rect.left() + text_x, y), Align2::LEFT_CENTER, text, font.clone(), color);
+            if hunk {
+                if let (Some(act), _) = right_buttons(ui, area, hunk_buttons) {
                     click = Some(DiffClick::Hunk(i, act));
                 }
             } else if resp.on_hover_text_at_pointer(t!("Double-clic : ouvrir le fichier à cette ligne", "Double-click: open the file at this line")).double_clicked() {

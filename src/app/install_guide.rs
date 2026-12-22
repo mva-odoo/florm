@@ -81,7 +81,7 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label(t!("Système :", "System:"));
                         let before = sys;
-                        egui::ComboBox::from_id_salt(sys_id).selected_text(sys.name()).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt(sys_id).selected_text(sys.name()).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                             for s in SYSTEMS {
                                 ui.selectable_value(&mut sys, s, s.name());
                             }

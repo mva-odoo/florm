@@ -150,7 +150,7 @@ impl App {
                     "auto" => t!("Automatique", "Automatic").to_string(),
                     n => format!("{n}{}", if installed(n) { t!(" — installé", " — installed") } else { t!(" — non installé", " — not installed") }),
                 };
-                egui::ComboBox::from_id_salt("pref_linter").selected_text(label(&s.python_linter)).width(220.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("pref_linter").selected_text(label(&s.python_linter)).width(220.0).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                     for n in ["auto", "flake8", "ruff", "pyflakes", "pylint"] {
                         ui.selectable_value(&mut s.python_linter, n.to_string(), label(n));
                     }

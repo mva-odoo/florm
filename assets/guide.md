@@ -128,17 +128,17 @@ l'éditeur.
   la synchronisation et le filtre ; dans Claude, le dossier, le contexte, le compte et le bac à sable ; dans
   Pull requests, le dépôt et les filtres. À gauche
   des vues Fichiers, Claude et Pull requests, une colonne : l'arborescence, les conversations, la liste des pull
-  requests ; **Ctrl+B** la masque ; sa largeur est la même partout. À droite de l'éditeur et de Claude, la **revue** de ce qui n'est pas encore commité dans le dépôt :
+  requests ; **Ctrl+B** la masque ; sa largeur est la même partout. À droite de Claude, la **revue** de ce que la conversation montrée a changé et qui n'est pas encore commité (chaque conversation a la sienne, sans les fichiers changés par les autres) :
   **un changement par ligne**, un carré de couleur devant ceux que tu n'as pas relus. Un clic le déplie :
   ce qu'il fait (Claude le décrit à la fin de chaque tâche, commande `florm-review`), sa place, son
-  diff dans la vue Claude, et **Garder** (relu, la marque disparaît), **Annuler** ou **Commenter**. Puis
+  diff, et **Garder** (relu, la marque disparaît), **Annuler** ou **Commenter**. Puis
   ce que **Claude te demande** (ta réponse lui est envoyée), la **commande à lancer** s'il t'en confie
-  une, et le **commit**. **⇱** l'agrandit, **⇲** la réduit dans la vue Claude. Onglet **Journal** : ce que Claude a lu, cherché, écrit et lancé pour ta dernière demande, avec le résultat de chaque action et, en rouge, ce que le bac à sable a bloqué. Elle ne se montre
-  que s'il y en a. Chaque conversation de la liste est une carte : son titre entier (deux lignes au
-  plus), son **projet** (sa pastille de couleur et sa branche), son état ou depuis quand elle est au
-  repos, les **tokens** qu'elle a consommés, et une barre de son **contexte** avec son pourcentage
+  une, et le **commit**. **⇱** l'agrandit, **⇲** la réduit. Onglet **Journal** : ce que Claude a lu, cherché, écrit et lancé pour ta dernière demande, avec le résultat de chaque action et, en rouge, ce que le bac à sable a bloqué. Elle ne se montre
+  que s'il y en a. Les conversations sont rangées **par projet**, chacune une carte : son titre entier (deux lignes au
+  plus), son état ou depuis quand elle est au
+  repos, sa branche, les **tokens** qu'elle a consommés, et une barre de son **contexte** avec son pourcentage
   (orange au-delà de 70 %, rouge au-delà de 90 % ; le détail au survol). À droite, **« 3 à relire »** quand
-  Claude a fait des changements que tu n'as pas encore vus (un clic : la revue), puis les
+  Claude a fait des changements que tu n'as pas encore vus (un clic : la conversation et sa revue), puis les
   **Préférences** (clic droit : Langages, Extensions, et le numéro de version de Florm, qui cherche une mise à jour) ;
   quand une mise à jour existe, son icône (une flèche vers un plateau) est à leur gauche (**⟳** une
   fois installée : redémarrer). Au bout, les boutons de la fenêtre (réduire, agrandir, fermer) sous
@@ -794,10 +794,10 @@ milieu de la vue le dit, avec un bouton **Se connecter** qui lance `gh auth logi
   (case à gauche de chacun, dans Conversation ou Fichiers ; « Tous » en haut), puis
   **✳ Envoyer à Claude**. Une conversation Claude s'ouvre dans le dépôt avec chaque
   commentaire (fichier:ligne, code commenté, réponses) et change le code ; tu relis dans sa
-  revue. Il faut d'abord **⤵ Checkout** la branche de la PR (bouton dans l'en-tête).
+  revue. Il faut d'abord **Checkout** la branche de la PR (bouton dans l'en-tête).
 - **Appliquer la suggestion** : un commentaire avec un bloc `suggestion` remplace les lignes
   dans ton fichier et l'enregistre (Ctrl+Z dans le fichier pour annuler). Il faut d'abord
-  **⤵ Checkout** pour avoir la branche de la PR (bouton dans l'en-tête).
+  **Checkout** pour avoir la branche de la PR (bouton dans l'en-tête).
 - Branche de la PR active : les commentaires non résolus sont **dans l'éditeur**, une petite
   bulle dans la marge, le texte au survol.
 - **Commits** : un clic montre le message complet du commit et ses changements à lui seul ;
@@ -836,7 +836,7 @@ milieu de la vue le dit, avec un bouton **Se connecter** qui lance `gh auth logi
   💬 commenté, ⏳ en attente), « Relecture requise » quand le dépôt exige une approbation, et les
   assignés. Ils se changent sur GitHub, comme les étiquettes et le jalon.
 - Clic droit sur une PR de la liste : ouvrir, ouvrir sur GitHub, checkout, copier le lien ou le
-  numéro. Dans la PR ouverte, **Ouvrir sur GitHub** et **⤵ Checkout** sont des boutons de
+  numéro. Dans la PR ouverte, **Ouvrir sur GitHub** et **Checkout** sont des boutons de
   l'en-tête, et **⋯** copie le lien ou le numéro.
 
 ## Claude
@@ -851,10 +851,9 @@ ses nouveautés marchent tels quels.
 - **La conversation** : Claude Code lui-même, dans son terminal, tel quel (ses menus, ses
   commandes `/…`, ses permissions, « toujours autoriser »). Échap l'interrompt ; Florm le voit et
   la conversation n'est plus marquée « en cours ».
-- **Les conversations**, à gauche, une carte chacune, la plus récente en haut : une conversation
-  reste à sa place quand elle change d'état. Sur la carte : son titre entier, son **projet** (sa
-  pastille de couleur et sa branche), ce qu'elle fait (**à toi** en bleu : elle attend ta réponse ;
-  **fini** ; « travaille depuis 3 min » ; **en pause**) ou depuis quand elle est au repos, les
+- **Les conversations**, à gauche, rangées **par projet** (un bandeau avec son nom et sa couleur), la plus récente en haut : une conversation
+  reste à sa place quand elle change d'état. Sur la carte : son titre entier, ce qu'elle fait (**à toi** en bleu : elle attend ta réponse ;
+  **fini** ; « travaille depuis 3 min » ; **en pause**) ou depuis quand elle est au repos, sa branche, les
   **tokens** consommés et le coût, puis une barre de son **contexte** avec son pourcentage (orange
   au-delà de 70 %, rouge au-delà de 90 %). **+** en commence une nouvelle,
   **⋯** propose une conversation dans un worktree et le filtre (**🔍** apparaît dans l'en-tête

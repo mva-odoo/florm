@@ -4,6 +4,7 @@
 //! ⋯ the other actions and options), and the notice in the bottom panel when the view is in an
 //! editor tab.
 
+use crate::menu::MenuExt;
 use eframe::egui::{self, RichText};
 
 /// What the buttons at the right of a header asked.
@@ -41,6 +42,36 @@ pub fn style(ui: &mut egui::Ui) {
     for v in [&mut w.hovered, &mut w.active, &mut w.open] {
         v.weak_bg_fill = soft;
     }
+}
+
+/// The buttons of a page (a pull request): 28 high, on a faint tint without a line; the main one is
+/// the only one in color (`filled_button`).
+pub fn actions(ui: &mut egui::Ui) {
+    let s = ui.style_mut();
+    s.spacing.button_padding = egui::vec2(11.0, 4.0);
+    s.spacing.interact_size.y = 28.0;
+    s.spacing.item_spacing = egui::vec2(6.0, 6.0);
+    let (base, fg) = (s.visuals.extreme_bg_color, s.visuals.text_color());
+    let w = &mut s.visuals.widgets;
+    for (v, t) in [(&mut w.inactive, 0.07), (&mut w.hovered, 0.13), (&mut w.active, 0.18), (&mut w.open, 0.13)] {
+        v.bg_stroke = egui::Stroke::NONE;
+        v.corner_radius = egui::CornerRadius::same(6);
+        v.expansion = 0.0;
+        v.weak_bg_fill = crate::icons::mix(base, fg, t);
+    }
+}
+
+/// A button of a line icon alone (`icons::paint_line`), `size` wide and high, a soft background
+/// under the pointer.
+pub fn icon_action(ui: &mut egui::Ui, name: &'static str, size: f32, tip: &str) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
+    let v = ui.visuals();
+    if r.hovered() {
+        ui.painter().rect_filled(rect, 6.0, v.widgets.hovered.weak_bg_fill);
+    }
+    crate::icons::paint_line(ui.painter(), rect.center(), name, (size * 0.55).round(), if r.hovered() { v.strong_text_color() } else { v.weak_text_color() });
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip)
 }
 
 /// « › » between two parts of a bar.
@@ -99,7 +130,7 @@ pub fn notices(ctx: &egui::Context) -> u64 {
 pub fn controls(ui: &mut egui::Ui, place: Option<bool>, refresh: Option<&str>, more: Option<&mut dyn FnMut(&mut egui::Ui)>) -> Option<BarAct> {
     let mut act = None;
     if let Some(more) = more {
-        ui.menu_button(RichText::new("⋯").strong(), |ui| {
+        ui.menu(RichText::new("⋯").strong(), |ui| {
             ui.set_min_width(240.0);
             more(ui);
         })

@@ -69,7 +69,8 @@ impl App {
             self.review_saves.hash(&mut h);
             h.finish()
         };
-        if self.claude_review.as_ref().is_none_or(|r| r.repo != repo || (r.stamp != stamp && r.asked != stamp)) {
+        let conv = self.claude.id;
+        if self.claude_review.as_ref().is_none_or(|r| r.repo != repo || r.conv != conv || (r.stamp != stamp && r.asked != stamp)) {
             self.claude_review_load(repo.clone(), stamp);
         }
         let files: Vec<(String, u32, u32, bool)> = self.git.scan.statuses.get(&repo).and_then(|s| s.as_ref().ok()).map_or(Vec::new(), |st| {
@@ -83,10 +84,10 @@ impl App {
                 .collect()
         });
         let file = self.claude.term_file.as_deref().map(claude_term::review_of);
-        let changed = self.claude.changed.len();
+        // each conversation has its own review: without the files only the others changed
+        let others: HashSet<PathBuf> = self.claude_others.iter().flat_map(|c| &c.changed).filter(|p| !self.claude.changed.contains(p)).cloned().collect();
+        let changed = (self.claude.changed.len(), others.len());
         let Some(r) = self.claude_review.as_mut() else { return };
-        r.live = true;
-        r.files = files;
         let when = file.as_deref().and_then(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok());
         if when != r.proposal.as_ref().map(|p| p.0) {
             let read = file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<claude_term::Proposal>(&t).ok());
@@ -95,6 +96,12 @@ impl App {
             r.open = None;
             r.listed = None;
         }
+        let told: HashSet<&str> = r.proposal.iter().flat_map(|p| &p.1.changes).map(|c| c.file.as_str()).collect();
+        let mine = |file: &str| told.contains(file) || !others.contains(&r.repo.join(file));
+        let all = files.len();
+        r.files = files.into_iter().filter(|f| mine(&f.0)).collect();
+        r.partial = r.files.len() < all;
+        r.live = !r.files.is_empty();
         // the changes, one item each; of Claude: in a file it wrote
         if r.listed != Some((r.stamp, changed)) {
             r.listed = Some((r.stamp, changed));
@@ -103,7 +110,9 @@ impl App {
             r.items = match &r.lines {
                 Some(Ok(d)) => {
                     let p = r.proposal.as_ref().map(|p| p.1.changes.as_slice()).unwrap_or_default();
-                    items(&d.0, &d.1, p, |file, key| !by_claude.contains(&r.repo.join(file)) || seen.contains(&key))
+                    let mut v = items(&d.0, &d.1, p, |file, key| !by_claude.contains(&r.repo.join(file)) || seen.contains(&key));
+                    v.retain(|i| mine(&i.blocks[0].file));
+                    v
                 }
                 _ => Vec::new(),
             };
@@ -155,10 +164,10 @@ impl App {
         self.review().map_or((0, 0), |r| (r.items.iter().filter(|i| i.waits()).count(), r.items.len()))
     }
 
-    /// In the bar at the top: « 3 à relire »; a click shows or hides the review beside the files.
+    /// In the bar at the top: « 3 à relire »; a click goes to the conversation, its review beside it.
     pub(in crate::app) fn review_pill(&mut self, ui: &mut egui::Ui) {
         let (n, total) = self.review_count();
-        if total == 0 && self.claude.cards.is_empty() {
+        if self.showing(document::View::Claude) || (total == 0 && self.claude.cards.is_empty()) {
             return;
         }
         let accent = self.hl.colors.accent;
@@ -172,56 +181,27 @@ impl App {
         let fill = if n == 0 && r.hovered() { ui.visuals().widgets.hovered.weak_bg_fill } else { fill };
         ui.painter().rect_filled(rect, 4.0, fill);
         ui.painter().galley((rect.center() - g.size() / 2.0).round(), g, color);
-        let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("Les changements de Claude que tu n'as pas encore regardés · clic : afficher ou masquer la revue", "The changes of Claude you did not look at yet · click: show or hide the review"));
+        let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("Les changements de Claude que tu n'as pas encore regardés · clic : la conversation et sa revue", "The changes of Claude you did not look at yet · click: the conversation and its review"));
         if r.clicked() {
-            if self.files_shown() {
-                self.review_hidden = !self.review_hidden;
-            } else {
-                self.review_hidden = false;
-                self.show_files();
-            }
-        }
-    }
-
-    /// The review at the right of the files, while something waits there.
-    pub(in crate::app) fn review_column(&mut self, ui: &mut egui::Ui) {
-        if self.review_hidden || (self.review_count().1 == 0 && self.claude.cards.is_empty()) {
-            return;
-        }
-        let edge = self.hl.edge();
-        let fill = self.hl.surfaces().surface;
-        let act = egui::Panel::right("review_column")
-            .resizable(true)
-            .default_size(348.0)
-            .size_range(260.0..=700.0)
-            .show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(fill))
-            .show(ui, |ui| {
-                let r = ui.max_rect();
-                ui.painter().vline(r.left() + 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
-                self.claude_review_ui(ui, true)
-            })
-            .inner;
-        if let Some(a) = act {
-            let uid = self.claude.tab.unwrap_or(hub::LISTED);
-            self.claude_list_act(a, uid);
+            self.claude_go_to(self.claude.id);
         }
     }
 
     /// `git diff HEAD` of `repo` and its new files, on a thread.
     pub(in crate::app) fn claude_review_load(&mut self, repo: PathBuf, stamp: u64) {
-        match self.claude_review.as_mut().filter(|r| r.repo == repo) {
+        let conv = self.claude.id;
+        match self.claude_review.as_mut().filter(|r| r.repo == repo && r.conv == conv) {
             Some(r) => r.asked = stamp,
             None => {
-                // another repository: this review waits, with its remarks
-                if let Some(old) = self.claude_review.take() {
-                    self.claude_reviews_kept.retain(|r| r.repo != old.repo);
-                    self.claude_reviews_kept.push(old);
-                }
-                if let Some(k) = self.claude_reviews_kept.iter().position(|r| r.repo == repo) {
+                // another conversation or repository: this review waits, with its remarks
+                let open: HashSet<u64> = self.all_convs().map(|c| c.id).collect();
+                self.claude_reviews_kept.extend(self.claude_review.take());
+                self.claude_reviews_kept.retain(|r| open.contains(&r.conv));
+                if let Some(k) = self.claude_reviews_kept.iter().position(|r| r.repo == repo && r.conv == conv) {
                     self.claude_review = Some(Review { asked: stamp, ..self.claude_reviews_kept.swap_remove(k) });
                 } else {
                 self.claude_review = Some(Review {
+                    conv,
                     repo: repo.clone(),
                     stamp: 0,
                     asked: stamp,
@@ -247,9 +227,8 @@ impl App {
                     seq: self.review_saves + 1,
                     live: true,
                     own: HashSet::new(),
-                    reply: String::new(),
-                    diff_open: false,
                     files: Vec::new(),
+                    partial: false,
                 })
                 }
             }
@@ -261,7 +240,8 @@ impl App {
     }
 
     pub(in crate::app) fn claude_review_loaded(&mut self, repo: PathBuf, stamp: u64, result: Result<String, String>) {
-        let Some(r) = self.claude_review.as_mut().filter(|r| r.repo == repo && r.asked == stamp) else { return };
+        // the conversation it was read for may not be the one shown any more
+        let Some(r) = self.claude_review.iter_mut().chain(&mut self.claude_reviews_kept).find(|r| r.repo == repo && r.asked == stamp && r.stamp != stamp) else { return };
         r.stamp = stamp;
         let before: Option<HashSet<u64>> = matches!(r.lines, Some(Ok(_))).then(|| r.items.iter().flat_map(|i| &i.blocks).map(|b| b.key).collect());
         r.lines = Some(result.map(|t| {
@@ -282,17 +262,27 @@ impl App {
     pub(super) fn claude_review_suggest(&mut self, repo: PathBuf, uid: u64) {
         let Some(r) = self.claude_review.as_mut() else { return };
         r.suggesting = true;
-        let diff = r.text.clone();
+        // the diff of its files only
+        let mine = |d: &&str| r.files.iter().any(|f| d.lines().next().is_some_and(|l| l.ends_with(&format!(" b/{}", f.0))));
+        let diff = if r.partial { r.text.split_inclusive('\n').fold(Vec::<String>::new(), |mut v, l| {
+            if l.starts_with("diff --git ") || v.is_empty() {
+                v.push(String::new());
+            }
+            v.last_mut().unwrap().push_str(l);
+            v
+        }).iter().map(String::as_str).filter(mine).collect() } else { r.text.clone() };
+        let conv = r.conv;
         let wish = self.all_convs().find(|c| c.tab == Some(uid)).and_then(|c| c.wish.clone()).unwrap_or_default();
         self.jobs.spawn(move || {
             let recent = git::stdout(&repo, &["log", "-12", "--format=%s"]).unwrap_or_default();
             let r = claude::commit_message(&repo, &diff, &recent, &wish);
-            JobResult::ClaudeReviewMessage(repo, r)
+            JobResult::ClaudeReviewMessage(repo, conv, r)
         });
     }
 
-    pub(in crate::app) fn claude_review_message(&mut self, repo: PathBuf, result: Result<String, String>) {
-        let Some(r) = self.claude_review.as_mut().filter(|r| r.repo == repo) else { return };
+    pub(in crate::app) fn claude_review_message(&mut self, repo: PathBuf, conv: u64, result: Result<String, String>) {
+        // the conversation shown may be another one by now
+        let Some(r) = self.claude_review.iter_mut().chain(&mut self.claude_reviews_kept).find(|r| r.repo == repo && r.conv == conv) else { return };
         r.suggesting = false;
         match result {
             Ok(m) => r.msg = m,
@@ -348,6 +338,8 @@ impl App {
 /// (`stamp`) and the one being read (`asked`), `git diff HEAD` with the new files, its lines and
 /// files (None: being read), the files folded, the commit message being written.
 pub(in crate::app) struct Review {
+    /// The conversation it is of (`ClaudeUi::id`).
+    pub(super) conv: u64,
     pub(super) repo: PathBuf,
     stamp: u64,
     asked: u64,
@@ -378,19 +370,17 @@ pub(in crate::app) struct Review {
     pub(super) journal_loading: bool,
     /// The changes, and what they were listed for (the diff read, the files of Claude).
     pub(super) items: Vec<Item>,
-    listed: Option<(u64, usize)>,
+    listed: Option<(u64, (usize, usize))>,
     /// Moves when `items` do: the marks of the documents are read again.
     seq: u64,
     /// Something is not committed in the repository of the conversation shown last.
     pub(super) live: bool,
     /// The files the user saved since the last reading.
     own: HashSet<PathBuf>,
-    /// The message to Claude being written under the changes.
-    pub(super) reply: String,
-    /// The diff of the open change shown beside the files.
-    pub(super) diff_open: bool,
     /// The files changed: their lines + and −, whether they are new.
     pub(super) files: Vec<(String, u32, u32, bool)>,
+    /// Others are changed in the repository, by other conversations.
+    pub(super) partial: bool,
 }
 
 /// A block of the diff: its « @@ » line `at`, its lines up to `end`, the lines of the file it
@@ -518,6 +508,47 @@ mod tests {
         assert_ne!(a[0].key(), c[0].key());
         assert_eq!((a[0].blocks[0].lines.clone(), b[0].blocks[0].lines.clone()), (vec![0], vec![39]));
         assert!(a[0].waits());
+    }
+
+    /// Two conversations in a repository: each reviews its files, and those nobody claims.
+    #[test]
+    fn each_conversation_has_its_own_review() {
+        let dir = std::env::temp_dir().join(format!("florm_reviews_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let repo = dir.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(dir.join("settings.toml"), "check_updates = false\nlsp = false\n").unwrap();
+        let _lock = config::TEST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("FLORM_CONFIG", &dir);
+        crate::os::command("git").args(["init", "-q"]).current_dir(&repo).status().unwrap();
+        for f in ["a.rs", "b.rs", "both.rs", "shell.rs"] {
+            std::fs::write(repo.join(f), "x\n").unwrap();
+        }
+        let mut app = App::with_ctx(&egui::Context::default(), None);
+        app.repos = vec![repo.clone()];
+        app.git.scan.statuses.insert(repo.clone(), git::status(&repo));
+        app.claude = app.claude_fresh(Some(1));
+        app.claude.dir = Some(repo.clone());
+        app.claude.changed = vec![repo.join("a.rs"), repo.join("both.rs")];
+        let mut other = app.claude_fresh(Some(LISTED));
+        other.dir = Some(repo.clone());
+        other.changed = vec![repo.join("b.rs"), repo.join("both.rs")];
+        app.claude_others.push(other);
+        let files = |app: &mut App| {
+            app.review_refresh();
+            let r = app.review().unwrap();
+            (r.files.iter().map(|f| f.0.clone()).collect::<Vec<_>>(), r.partial)
+        };
+        assert_eq!(files(&mut app), (vec!["a.rs".into(), "both.rs".into(), "shell.rs".into()], true));
+        app.claude_review.as_mut().unwrap().msg = "mine".into();
+        std::mem::swap(&mut app.claude, &mut app.claude_others[0]);
+        assert_eq!(files(&mut app), (vec!["b.rs".into(), "both.rs".into(), "shell.rs".into()], true));
+        assert_eq!(app.claude_review.as_ref().unwrap().msg, "");
+        // back to the first: its message is still there
+        std::mem::swap(&mut app.claude, &mut app.claude_others[0]);
+        files(&mut app);
+        assert_eq!(app.claude_review.as_ref().unwrap().msg, "mine");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Panels around the editor: menus, tabs, status bar, sidebar, bottom panels.
 
+use crate::menu::RightMenu;
 use super::*;
 
 mod bottom;
@@ -47,12 +48,9 @@ impl App {
                 });
             });
             if let Some(r) = editor_resp {
-                r.context_menu(|ui| self.editor_context_menu(ui));
+                r.right_menu(|ui| self.editor_context_menu(ui));
             }
             return;
-        }
-        if files {
-            self.review_column(ui);
         }
         egui::CentralPanel::default().frame(outer).show(ui, |ui| {
             // a view (Claude, Git…): alone, without the tabs of the files
@@ -97,7 +95,7 @@ impl App {
             }
         });
         if let Some(r) = editor_resp {
-            r.context_menu(|ui| self.editor_context_menu(ui));
+            r.right_menu(|ui| self.editor_context_menu(ui));
         }
         // a click in the other panel's editor makes it the active panel
         if ctx.memory(|m| m.has_focus(editor_view::other_editor_id())) {

@@ -2,6 +2,7 @@
 //! or Windows ConPTY), its output interpreted by a VT100/xterm emulator (vt100) and drawn as a grid.
 //! Several terminals can be open, each in its own tab.
 
+use crate::menu::RightMenu;
 use crate::highlight::Colors;
 use eframe::egui::{self, Align2, Color32, CursorIcon, Event, FontId, Id, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
@@ -1316,7 +1317,7 @@ impl Terminal {
         let mut action = None;
         // the terminal of Claude (not the one of the bottom panel): its selection pasted there
         let to_panel = !s.in_panel();
-        resp.context_menu(|ui| {
+        resp.right_menu(|ui| {
             if to_panel && has_sel && ui.button(t!("▶ Coller dans le terminal", "▶ Paste into the terminal")).on_hover_text(t!("Dans le terminal du panneau du bas, sans la lancer : Entrée pour la lancer", "In the terminal of the bottom panel, without running it: Enter to run it")).clicked() {
                 action = Some(6);
                 ui.close();

@@ -1,5 +1,6 @@
 //! Folder tree, loaded lazily (a directory is read only when expanded).
 
+use crate::menu::RightMenu;
 use crate::icons;
 use eframe::egui::{self, Color32, CursorIcon, DragAndDrop, FontId, Id, Pos2, Rect, RichText, Sense, Stroke, Ui};
 use std::collections::{HashMap, HashSet};
@@ -477,7 +478,7 @@ pub fn show(
     // the whole panel takes the keyboard focus (rows drawn over it get the clicks)
     let bg = ui.interact(ui.available_rect_before_wrap(), tree_id(), Sense::click());
     // the empty part (under the rows, which take their own right clicks): new file or folder at the root
-    bg.context_menu(|ui| {
+    bg.right_menu(|ui| {
         if ui.button(t!("Nouveau fichier…", "New file…")).clicked() {
             act = Some(TreeAction::NewFile(root.path.clone()));
             ui.close();
@@ -610,7 +611,7 @@ pub fn header(ui: &mut Ui, root: &mut Node, projects: &[(String, PathBuf)]) -> O
     }
     drop_target(ui, &r, &root.path, &mut act);
     let path = root.path.clone();
-    r.context_menu(|ui| {
+    r.right_menu(|ui| {
         if ui.button(t!("⟳ Rafraîchir l'arborescence", "⟳ Refresh the tree")).clicked() {
             act = Some(TreeAction::Refresh);
             ui.close();
@@ -796,7 +797,7 @@ fn node_ui(
     } else {
         r
     };
-    r.context_menu(|ui| menu(ui, &node.path, node.is_dir, node.is_dir.then_some(excluded), act));
+    r.right_menu(|ui| menu(ui, &node.path, node.is_dir, node.is_dir.then_some(excluded), act));
     if node.is_dir && node.expanded {
         if let Some(p) = git.projects.get(&node.path).filter(|_| node.extra > 0) {
             project_rows(ui, p, depth + 1, act);
@@ -980,7 +981,7 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
         if r.clicked() {
             go = Some((path.clone(), rows_top + *i as f32 * ROW_H));
         }
-        r.context_menu(|ui| menu(ui, path, true, None, act));
+        r.right_menu(|ui| menu(ui, path, true, None, act));
     }
     // a thin shadow under the pinned folders
     let bottom = stack.iter().enumerate().map(|(s, (.., push))| view.top() + (s + 1) as f32 * ROW_H + push).fold(view.top(), f32::max);

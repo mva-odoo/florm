@@ -193,8 +193,8 @@ pub(super) fn show(ui: &mut egui::Ui, c: &mut ClaudeUi, keys: bool) -> Option<Ca
 
 impl App {
     /// The cards of the conversation shown, in the column at its right.
-    pub(in crate::app) fn claude_cards_ui(&mut self, ui: &mut egui::Ui, keys: bool) {
-        let keys = keys && (self.term.has_focus(ui.ctx()) || ui.ctx().memory(|m| m.focused().is_none()));
+    pub(in crate::app) fn claude_cards_ui(&mut self, ui: &mut egui::Ui) {
+        let keys = self.term.has_focus(ui.ctx()) || ui.ctx().memory(|m| m.focused().is_none());
         if let Some(act) = show(ui, &mut self.claude, keys) {
             self.claude_card_act(act);
         }

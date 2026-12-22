@@ -1,5 +1,6 @@
 //! Editor panels: split view, view tabs, document bodies.
 
+use crate::menu::{MenuExt, RightMenu};
 use super::*;
 
 impl App {
@@ -204,7 +205,7 @@ impl App {
                         .show(ui, |ui| {
                             let r = ui.max_rect();
                             ui.painter().vline(r.left() + 0.5, r.y_range(), egui::Stroke::new(1.0_f32, edge));
-                            act = act.take().or(self.claude_review_ui(ui, false));
+                            act = act.take().or(self.claude_review_ui(ui));
                         });
                 }
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.claude_show(ui, uid));
@@ -653,7 +654,7 @@ impl App {
                         match dir {
                             // a folder: its files and folders in a menu
                             Some(dir) => {
-                                let r = ui.menu_button(RichText::new(dname).font(font.clone()).color(text), |ui| {
+                                let r = ui.menu(RichText::new(dname).font(font.clone()).color(text), |ui| {
                                     ui.set_max_height(420.0);
                                     if ui.button(t!("Afficher dans l'arborescence", "Show in the tree")).clicked() {
                                         reveal = Some(dir.clone());
@@ -729,7 +730,7 @@ impl App {
                         if r.clicked() {
                             copy = Some(Cmd::CopyFilePath);
                         }
-                        r.context_menu(|ui| {
+                        r.right_menu(|ui| {
                             for (label, cmd) in [
                                 (t!("Copier le chemin du fichier", "Copy the path of the file"), Cmd::CopyFilePath),
                                 (t!("Copier la référence fichier:ligne", "Copy the file:line reference"), Cmd::CopyFileRef),

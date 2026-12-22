@@ -121,7 +121,7 @@ pub fn combo(ui: &mut egui::Ui, id_salt: impl std::hash::Hash + std::fmt::Debug,
     let longest = ui.fonts_mut(|f| items.iter().take(500).map(|s| f.layout_no_wrap(format!("● {s}"), font.clone(), egui::Color32::WHITE).size().x).fold(0.0, f32::max));
     let width = r.rect.width().max(240.0).max((longest + 40.0).min(560.0));
     // clicks in the filter field must not close it
-    let shown = egui::Popup::from_response(&r).id(popup).open_memory(None).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+    let shown = egui::Popup::from_response(&r).style(crate::menu::style()).id(popup).open_memory(None).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         ui.set_min_width(width);
         list(ui, popup, items, current)
     });

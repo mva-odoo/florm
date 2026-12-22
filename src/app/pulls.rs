@@ -3,6 +3,7 @@
 //! applied in the files, and shown in the editor; checks, reviews, merge, reviewers (read only),
 //! files viewed.
 
+use crate::menu::{MenuExt, RightMenu};
 use super::*;
 use crate::github::{self, Part};
 use history::{DiffAct, DiffClick};
@@ -98,7 +99,12 @@ impl PrUi {
         let list: Vec<github::PrSummary> = serde_json::from_str(json).unwrap();
         let p = list[0].clone();
         self.selected = Some(p.number);
+        let commit = |oid: &str, title: &str| github::Commit { oid: oid.into(), message_headline: title.into(), message_body: String::new(), authors: Vec::new(), committed_date: "2026-12-20T11:00:00Z".into() };
+        let check = |name: &str, state| github::Check { name: name.into(), workflow: "ci".into(), state, url: "https://example.com".into(), description: String::new() };
         self.detail = Some(Ok(github::PrDetail {
+            commits: vec![commit("299aa47c", "[IMP] op,st: add domains in settings"), commit("ba347c01", "review comment")],
+            checks: vec![check("internal", github::CheckState::Fail), check("style", github::CheckState::Pass)],
+            review_decision: "REVIEW_REQUIRED".into(),
             number: p.number, title: p.title, author: p.author.login, state: p.state, head: p.head_ref_name, base: p.base_ref_name,
             body: "Le texte **de la demande**, sur une ligne ou deux.".into(), created_at: p.updated_at, ..Default::default()
         }));
@@ -428,14 +434,14 @@ impl App {
         // greyed while there is no list to filter
         let usable = matches!(p.list, Some(Ok(_)) | None);
         ui.add_enabled_ui(usable, |ui| {
-            ui.menu_button(format!("{} ▾", t!(github::WHO[p.who].1, github::WHO[p.who].2)), |ui| {
+            ui.menu(format!("{} ▾", t!(github::WHO[p.who].1, github::WHO[p.who].2)), |ui| {
                 for (k, (_, fr, en)) in github::WHO.iter().enumerate() {
                     if ui.selectable_value(&mut p.who, k, t!(*fr, *en)).clicked() {
                         ui.close();
                     }
                 }
             });
-            ui.menu_button(format!("{} ▾", t!(STATES[p.state].1, STATES[p.state].2)), |ui| {
+            ui.menu(format!("{} ▾", t!(STATES[p.state].1, STATES[p.state].2)), |ui| {
                 for (k, (_, fr, en)) in STATES.iter().enumerate() {
                     if ui.selectable_value(&mut p.state, k, t!(*fr, *en)).clicked() {
                         ui.close();
@@ -557,7 +563,7 @@ impl App {
                         if r.clicked() {
                             *act = Some(PrAct::Select(pr.number));
                         }
-                        r.context_menu(|ui| quick_menu(ui, pr.number, &pr.url, true, act));
+                        r.right_menu(|ui| quick_menu(ui, pr.number, &pr.url, true, act));
                     }
                 }
             });
@@ -615,16 +621,69 @@ impl App {
                     }
                     Some(Ok(d)) => d,
                 };
-                // header
-                let (_, zone, text) = history::subject_parts(&d.title);
-                ui.add(egui::Label::new(RichText::new(history::capital(text)).font(icons::semibold(19.0))).wrap()).on_hover_text(&d.title);
-                ui.horizontal(|ui| {
-                    let zone = zone.map(|z| format!("{z} · ")).unwrap_or_default();
-                    ui.label(RichText::new(format!("{zone}#{}", d.number)).size(13.0).weak());
-                    if p.detail_loading {
-                        spinner(ui);
+                // header: the actions first, at the right, the title takes the rest (under them when narrow)
+                let narrow = ui.available_width() < 700.0;
+                let title = |ui: &mut egui::Ui| {
+                    let (_, zone, text) = history::subject_parts(&d.title);
+                    ui.add(egui::Label::new(RichText::new(history::capital(text)).font(icons::semibold(19.0))).wrap()).on_hover_text(&d.title);
+                    ui.horizontal(|ui| {
+                        let zone = zone.map(|z| format!("{z} · ")).unwrap_or_default();
+                        ui.label(RichText::new(format!("{zone}#{}", d.number)).size(13.0).weak());
+                        if p.detail_loading {
+                            spinner(ui);
+                        }
+                    });
+                };
+                let mut actions = |ui: &mut egui::Ui| {
+                    crate::view_bar::actions(ui);
+                    maximize::button(ui, view, "detail");
+                    let more = crate::view_bar::icon_action(ui, "more", 28.0, t!("Autres actions", "Other actions"));
+                    crate::menu::popup(egui::Popup::menu(&more)).show(|ui| quick_menu(ui, d.number, &d.url, false, &mut act));
+                    if crate::view_bar::icon_action(ui, "external", 28.0, t!("Ouvrir sur GitHub", "Open on GitHub")).clicked() {
+                        act = Some(PrAct::Web(d.number));
                     }
-                });
+                    if crate::view_bar::icon_action(ui, "refresh", 28.0, t!("Recharger la pull request", "Reload the pull request")).clicked() {
+                        act = Some(PrAct::Select(d.number));
+                    }
+                    if crate::features::on(crate::features::Feature::Claude)
+                        && ui
+                        .add_enabled(!p.ai.loading, egui::Button::new(t!("Revue IA", "AI review")))
+                        .on_hover_text(t!("Claude relit la PR et propose des remarques sous les lignes : tu gardes, modifies ou écartes chacune, rien n'est publié sans toi", "Claude reads over the PR and suggests remarks under the lines: you keep, edit or drop each one, nothing is published without you"))
+                        .clicked()
+                    {
+                        act = Some(PrAct::AiReview);
+                        p.section = PrSection::Files;
+                    }
+                    if crate::features::on(crate::features::Feature::Claude)
+                        && ui
+                            .button(t!("Expliquer", "Explain"))
+                            .on_hover_text(t!("Claude explique les changements de la PR, idée par idée, dans l'onglet Claude", "Claude explains the changes of the PR, idea by idea, in the Claude tab"))
+                            .clicked()
+                    {
+                        act = Some(PrAct::Explain);
+                    }
+                    if checked_out {
+                        ui.label(RichText::new(t!("✔ branche active", "✔ current branch")).color(ok())).on_hover_text(t!("Les commentaires sur les lignes sont aussi dans l'éditeur", "The comments on the lines are in the editor too"));
+                    } else if ui
+                        .add_enabled(!p.busy, filled_button("Checkout", accent))
+                        .on_hover_text(t!("gh pr checkout : prendre la branche de la PR pour la modifier, appliquer les suggestions et voir les commentaires dans l'éditeur", "gh pr checkout: take the branch of the PR to change it, apply the suggestions and see the comments in the editor"))
+                        .clicked()
+                    {
+                        act = Some(PrAct::Checkout(d.number));
+                    }
+                };
+                if narrow {
+                    title(ui);
+                    ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(ui)));
+                } else {
+                    ui.horizontal_top(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| actions(ui));
+                            ui.add_space(16.0);
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Min), title);
+                        });
+                    });
+                }
                 ui.add_space(4.0);
                 // who wants to merge what, on its own line (wrapped when narrow), then the actions:
                 // on one line they ran over the branch names
@@ -644,45 +703,7 @@ impl App {
                         act = Some(PrAct::Copied(d.head.clone()));
                     }
                 });
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        maximize::button(ui, view, "detail");
-                        ui.menu_button("⋯", |ui| quick_menu(ui, d.number, &d.url, false, &mut act));
-                        if ui.button("⟳").on_hover_text(t!("Recharger la pull request", "Reload the pull request")).clicked() {
-                            act = Some(PrAct::Select(d.number));
-                        }
-                        if ui.button(t!("Ouvrir sur GitHub", "Open on GitHub")).clicked() {
-                            act = Some(PrAct::Web(d.number));
-                        }
-                        if crate::features::on(crate::features::Feature::Claude)
-                            && ui
-                            .add_enabled(!p.ai.loading, egui::Button::new(t!("✳ Revue IA", "✳ AI review")))
-                            .on_hover_text(t!("Claude relit la PR et propose des remarques sous les lignes : tu gardes, modifies ou écartes chacune, rien n'est publié sans toi", "Claude reads over the PR and suggests remarks under the lines: you keep, edit or drop each one, nothing is published without you"))
-                            .clicked()
-                        {
-                            act = Some(PrAct::AiReview);
-                            p.section = PrSection::Files;
-                        }
-                        if crate::features::on(crate::features::Feature::Claude)
-                            && ui
-                                .button(t!("🗺 Expliquer", "🗺 Explain"))
-                                .on_hover_text(t!("Claude explique les changements de la PR, idée par idée, dans l'onglet Claude", "Claude explains the changes of the PR, idea by idea, in the Claude tab"))
-                                .clicked()
-                        {
-                            act = Some(PrAct::Explain);
-                        }
-                        if checked_out {
-                            ui.label(RichText::new(t!("✔ branche active", "✔ current branch")).color(ok())).on_hover_text(t!("Les commentaires sur les lignes sont aussi dans l'éditeur", "The comments on the lines are in the editor too"));
-                        } else if ui
-                            .add_enabled(!p.busy, filled_button("⤵ Checkout", accent))
-                            .on_hover_text(t!("gh pr checkout : prendre la branche de la PR pour la modifier, appliquer les suggestions et voir les commentaires dans l'éditeur", "gh pr checkout: take the branch of the PR to change it, apply the suggestions and see the comments in the editor"))
-                            .clicked()
-                        {
-                            act = Some(PrAct::Checkout(d.number));
-                        }
-                    });
-                });
+                ui.add_space(6.0);
                 ui.add_space(4.0);
                 let open_threads = d.threads.iter().filter(|t| !t.resolved).count();
                 // the tabs as on GitHub: underlined when chosen, their count in a pill
@@ -783,23 +804,7 @@ impl App {
                                             // one line per commit, as on GitHub: its title, its short hash on the right
                                             for &k in &commits {
                                                 let c = &d.commits[k];
-                                                let headline = c.message_headline.clone();
-                                                let short = c.oid[..c.oid.len().min(7)].to_string();
-                                                let clicked = event_row(ui, "●", neutral, |ui| {
-                                                    avatar(ui, &author, 18.0);
-                                                    // the title cut before the hash, which keeps its room on the right
-                                                    let room = (ui.available_width() - 80.0).max(60.0);
-                                                    let a = ui
-                                                        .scope(|ui| {
-                                                            ui.set_max_width(room);
-                                                            ui.add(egui::Label::new(RichText::new(&headline).monospace()).truncate().sense(Sense::click()))
-                                                        })
-                                                        .inner
-                                                        .on_hover_text(tf!("{author} · {} — clic : voir ce commit", "{author} · {} — click: show this commit", ago(&date)));
-                                                    let b = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.link(RichText::new(&short).monospace().color(accent))).inner;
-                                                    a.clicked() || b.clicked()
-                                                });
-                                                if clicked {
+                                                if push_row(ui, c, &author, &date) {
                                                     act = Some(PrAct::Commit(c.oid.clone()));
                                                     p.section = PrSection::Commits;
                                                 }
@@ -833,7 +838,7 @@ impl App {
                                         } else if r.clicked() {
                                             act = Some(PrAct::Commit(c.oid.clone()));
                                         }
-                                        r.context_menu(|ui| {
+                                        r.right_menu(|ui| {
                                             if ui.button(t!("Voir dans la vue Git", "Show in the Git view")).clicked() {
                                                 act = Some(PrAct::CommitInGit(c.oid.clone()));
                                                 ui.close();
@@ -1285,7 +1290,7 @@ fn merge_box(ui: &mut egui::Ui, d: &github::PrDetail, method: &mut usize, delete
         .fill(fill)
         .stroke(egui::Stroke::new(1.0_f32, edge))
         .corner_radius(8.0)
-        .inner_margin(egui::Margin::same(10))
+        .inner_margin(egui::Margin::same(14))
         .outer_margin(egui::Margin { bottom: 8, ..Default::default() })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1295,9 +1300,9 @@ fn merge_box(ui: &mut egui::Ui, d: &github::PrDetail, method: &mut usize, delete
                 _ => None,
             };
             ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), Sense::hover());
-                ui.painter().circle_filled(rect.center(), 16.0, color);
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, egui::FontId::proportional(16.0), text_on(color));
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), Sense::hover());
+                ui.painter().circle_filled(rect.center(), 14.0, icons::mix(v.extreme_bg_color, color, 0.16));
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, egui::FontId::proportional(14.0), color);
                 ui.add_space(4.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
@@ -1329,8 +1334,9 @@ fn merge_box(ui: &mut egui::Ui, d: &github::PrDetail, method: &mut usize, delete
                     parts.push(tf!("{pass} réussi(s)", "{pass} passed"));
                 }
                 ui.horizontal(|ui| {
-                    let arrow = if *all_checks { "⏷" } else { "⏵" };
-                    if ui.add(egui::Label::new(RichText::new(format!("{arrow} {icon} Checks · {}", parts.join(" · "))).strong().color(color)).sense(Sense::click())).on_hover_text(t!("Voir tous les checks", "Show all the checks")).clicked() {
+                    let (rect, r) = ui.allocate_exact_size(egui::vec2(16.0, 20.0), Sense::click());
+                    icons::paint_chevron(ui.painter(), rect.center(), *all_checks, v.weak_text_color());
+                    if r.clicked() | ui.add(egui::Label::new(RichText::new(format!("{icon} Checks · {}", parts.join(" · "))).strong().color(color)).sense(Sense::click())).on_hover_text(t!("Voir tous les checks", "Show all the checks")).clicked() {
                         *all_checks = !*all_checks;
                     }
                     // the GitHub Actions runs with a failed job
@@ -1348,8 +1354,8 @@ fn merge_box(ui: &mut egui::Ui, d: &github::PrDetail, method: &mut usize, delete
                     }
                 });
                 for c in d.checks.iter().filter(|c| *all_checks || c.state == CheckState::Fail) {
-                    ui.horizontal(|ui| {
-                        ui.add_space(14.0);
+                    ui.horizontal(|ui| crate::view_bar::flat(ui, |ui| {
+                        ui.add_space(22.0);
                         let (icon, color) = match c.state {
                             CheckState::Fail => ("✖", err()),
                             CheckState::Pending => ("◌", warn()),
@@ -1370,18 +1376,19 @@ fn merge_box(ui: &mut egui::Ui, d: &github::PrDetail, method: &mut usize, delete
                                 *act = Some(PrAct::FixLog(name.clone(), job));
                             }
                         }
-                        if !c.url.is_empty() && ui.small_button("↗").on_hover_text(t!("Ouvrir les détails dans le navigateur", "Open the details in the browser")).clicked() {
+                        if !c.url.is_empty() && crate::view_bar::icon_action(ui, "external", 22.0, t!("Ouvrir les détails dans le navigateur", "Open the details in the browser")).clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(&c.url));
                         }
-                    });
+                    }));
                 }
                 ui.add_space(4.0);
             }
             let base = &d.base;
             match d.state.as_str() {
                 "OPEN" => {
-                    ui.add_space(4.0);
+                    ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
+                        crate::view_bar::actions(ui);
                         if d.is_draft {
                             if ui.add_enabled(!busy, filled_button(t!("Prête pour la revue", "Ready for review"), accent)).on_hover_text("gh pr ready").clicked() {
                                 *act = Some(gh(t!("Prête pour la revue", "Ready for review"), &[], "ready"));
@@ -1412,14 +1419,22 @@ fn merge_box(ui: &mut egui::Ui, d: &github::PrDetail, method: &mut usize, delete
                                     cmds: vec![cmd],
                                 });
                             }
-                            egui::ComboBox::from_id_salt("pr_merge_method").selected_text(t!(fr, en)).show_ui(ui, |ui| {
+                            egui::ComboBox::from_id_salt("pr_merge_method").selected_text(t!(fr, en)).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                                 for (k, (_, fr, en)) in MERGE_METHODS.iter().enumerate() {
                                     ui.selectable_value(method, k, t!(*fr, *en));
                                 }
                             });
                             ui.checkbox(delete_branch, t!("supprimer la branche", "delete the branch"));
                         }
-                        ui.menu_button(t!("⟳ Mettre à jour la branche", "⟳ Update the branch"), |ui| {
+                    });
+                    // what is not about merging: plain text, on its own line
+                    ui.horizontal_wrapped(|ui| {
+                        crate::view_bar::actions(ui);
+                        ui.spacing_mut().button_padding.x = 6.0;
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                        ui.visuals_mut().widgets.inactive.fg_stroke.color = v.weak_text_color();
+                        ui.menu(t!("Mettre à jour la branche ▾", "Update the branch ▾"), |ui| {
                             if ui.button(tf!("Fusionner {base} dedans", "Merge {base} into it")).on_hover_text("gh pr update-branch").clicked() {
                                 *act = Some(gh(t!("Branche mise à jour", "Branch updated"), &[], "update-branch"));
                                 ui.close();
@@ -1543,15 +1558,10 @@ fn add_field(ui: &mut egui::Ui, key: (&str, u64), hint: &str) -> Option<String> 
     out
 }
 
-/// A pull request in the list (as in Atom): the author's initials, the title on up to two lines,
-/// then number, branch and age; on the right the state of the checks and of the review.
-fn pr_row(ui: &mut egui::Ui, pr: &github::PrSummary, selected: bool) -> egui::Response {
-    let v = ui.visuals().clone();
-    let (fg, weak) = (v.text_color(), v.weak_text_color());
-    let width = ui.available_width();
+/// A title as a commit of the Git view: its kind, its zone, what it does.
+fn title_job(title: &str, fg: Color32, weak: Color32) -> egui::text::LayoutJob {
     let font = egui::FontId::proportional(13.0);
-    // as a commit of the Git view: its kind, its zone, what it does
-    let (kind, zone, rest) = history::subject_parts(&pr.title);
+    let (kind, zone, rest) = history::subject_parts(title);
     let mut job = egui::text::LayoutJob::default();
     if let Some(k) = kind {
         let (word, color) = history::kind_word(k, weak);
@@ -1564,6 +1574,16 @@ fn pr_row(ui: &mut egui::Ui, pr: &github::PrSummary, selected: bool) -> egui::Re
     }
     let g = gap(&job);
     job.append(rest, g, egui::TextFormat::simple(font, fg));
+    job
+}
+
+/// A pull request in the list (as in Atom): the author's initials, the title on up to two lines,
+/// then number, branch and age; on the right the state of the checks and of the review.
+fn pr_row(ui: &mut egui::Ui, pr: &github::PrSummary, selected: bool) -> egui::Response {
+    let v = ui.visuals().clone();
+    let (fg, weak) = (v.text_color(), v.weak_text_color());
+    let width = ui.available_width();
+    let mut job = title_job(&pr.title, fg, weak);
     job.wrap = egui::text::TextWrapping { max_width: (width - 32.0).max(40.0), max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
     let title = ui.fonts_mut(|f| f.layout_job(job));
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, title.size().y + 34.0), Sense::click());
@@ -1768,6 +1788,27 @@ fn event_row<R>(ui: &mut egui::Ui, icon: &str, color: Color32, add: impl FnOnce(
         add(ui)
     })
     .inner
+}
+
+/// A commit in the conversation, as in the Git view: its kind, its zone, what it does, its short
+/// hash at the right; whether it was clicked.
+fn push_row(ui: &mut egui::Ui, c: &github::Commit, author: &str, date: &str) -> bool {
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), Sense::click());
+    let v = ui.visuals().clone();
+    let (fg, weak, cy) = (v.text_color(), v.weak_text_color(), rect.center().y);
+    if r.hovered() {
+        ui.painter().rect_filled(rect, 4.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(0.5));
+    }
+    ui.painter().circle_filled(egui::pos2(rect.left() + 18.0, cy), 3.0, weak);
+    let hash = ui.painter().text(egui::pos2(rect.right() - 12.0, cy), Align2::RIGHT_CENTER, &c.oid[..c.oid.len().min(7)], egui::FontId::monospace(12.0), weak);
+    let x = rect.left() + 34.0;
+    let mut job = title_job(&c.message_headline, fg, weak);
+    job.wrap = egui::text::TextWrapping { max_width: (hash.left() - 12.0 - x).max(40.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    let g = ui.fonts_mut(|f| f.layout_job(job));
+    ui.painter().galley(egui::pos2(x, (cy - g.size().y / 2.0).round()), g, fg);
+    r.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tf!("{}\n{author} · {} — clic : voir ce commit", "{}\n{author} · {} — click: show this commit", c.message_headline, ago(date)))
+        .clicked()
 }
 
 /// Something that happened, on one line of the timeline: « 👁 bob reviewed 2 days ago ».

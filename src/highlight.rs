@@ -479,11 +479,11 @@ impl Highlighting {
             Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
         };
         let mut v = if light { egui::Visuals::light() } else { egui::Visuals::dark() };
-        // Zed's surfaces: the panels, menus and windows a step from the editor, fields on the
+        // Zed's surfaces: the panels a step from the editor; menus, windows and fields on the
         // editor's background, lines in its border color
         let s = self.surfaces();
         v.panel_fill = s.surface;
-        v.window_fill = s.surface;
+        v.window_fill = s.editor;
         v.extreme_bg_color = s.editor;
         v.faint_bg_color = s.hover;
         v.code_bg_color = s.border_variant;
@@ -491,8 +491,8 @@ impl Highlighting {
         v.selection.bg_fill = shade(if light { 34 } else { 38 });
         v.selection.stroke = Stroke::new(1.0_f32, s.focused);
         v.window_stroke = Stroke::new(1.0_f32, s.border);
-        v.window_corner_radius = CornerRadius::same(8);
-        v.menu_corner_radius = CornerRadius::same(4);
+        v.window_corner_radius = CornerRadius::same(6);
+        v.menu_corner_radius = CornerRadius::same(6);
         let shadow = Color32::from_black_alpha(if light { 22 } else { 80 });
         v.window_shadow = egui::epaint::Shadow { offset: [0, 6], blur: 20, spread: 0, color: shadow };
         v.popup_shadow = egui::epaint::Shadow { offset: [0, 3], blur: 10, spread: 0, color: shadow };

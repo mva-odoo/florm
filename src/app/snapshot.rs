@@ -113,6 +113,8 @@ fn snapshot() {
     let mut app = App::with_ctx(&ctx, Some(root.clone()));
     let mut textures = HashMap::new();
     let mut last = Vec::new();
+    // a click where told (`FLORM_SNAPSHOT_CLICK=x,y`, `x,y,right`: a menu), at the end
+    let click = std::cell::RefCell::new(Vec::new());
     let mut frame = |app: &mut App, n: usize| {
         for _ in 0..n {
             app.process_jobs();
@@ -121,6 +123,7 @@ fn snapshot() {
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))),
                 viewports: std::iter::once((egui::ViewportId::ROOT, viewport)).collect(),
+                events: click.borrow_mut().pop().into_iter().collect(),
                 ..Default::default()
             };
             let mut out = ctx.run_ui(input, |ui| {
@@ -136,6 +139,8 @@ fn snapshot() {
                     app.bottom_panel(ui);
                 }
                 app.central(ui);
+                app.overlay_ui(&c);
+                app.confirm_ui(&c);
             });
             apply(&mut textures, &out.textures_delta);
             out.textures_delta.clear();
@@ -181,7 +186,7 @@ fn snapshot() {
         for (title, state) in titles {
             let mut c = app.claude_fresh(Some(super::claude_ui::LISTED));
             c.wish = Some(title.into());
-            c.dir = Some(root.clone());
+            c.dir = Some(if state == 2 || state == 3 { root.join("odoo") } else { root.clone() });
             // its context and the tokens it used, as its status line gives them
             c.context = (40_000 + 45_000 * state as u64, 200_000);
             c.term_state.tokens = 120_000 + 900_000 * state as u64;
@@ -256,6 +261,19 @@ fn snapshot() {
         app.select_commit(i);
     }
     frame(&mut app, 60);
+    if std::env::var_os("FLORM_SNAPSHOT_CONFIRM").is_some() {
+        app.confirm = Some(Confirm::DiffOp { msg: "Annuler ce bloc dans « src/app/panes.rs » (vers la ligne 70) ?\n\nCe changement n'est pas encore dans un commit : il sera perdu.".into(), label: "undo".into(), op: DiffOp::Seq(Vec::new()), repo: None });
+        frame(&mut app, 20);
+    }
+    if let Ok(at) = std::env::var("FLORM_SNAPSHOT_CLICK") {
+        let v: Vec<&str> = at.split(',').collect();
+        let pos = egui::pos2(v[0].parse().unwrap(), v[1].parse().unwrap());
+        let button = if v.get(2) == Some(&"right") { egui::PointerButton::Secondary } else { egui::PointerButton::Primary };
+        let press = |pressed| egui::Event::PointerButton { pos, button, pressed, modifiers: Default::default() };
+        // the last one first; then the pointer on the second row
+        *click.borrow_mut() = vec![egui::Event::PointerMoved(pos + egui::vec2(40.0, 50.0)), press(false), press(true), egui::Event::PointerMoved(pos)];
+        frame(&mut app, 25);
+    }
     let (pw, ph) = ((w * ppp) as usize, (h * ppp) as usize);
     let img = rasterize(&last, &textures, ppp, pw, ph);
     let bytes: Vec<u8> = img.iter().flat_map(|c| [c[0], c[1], c[2]].map(|x| (x * 255.0).round().clamp(0.0, 255.0) as u8)).collect();

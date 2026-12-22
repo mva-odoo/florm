@@ -1,6 +1,7 @@
 //! The status bar (the bottom panel's button, position, message; then what is going on: branch,
 //! Claude, problems; update) and the find bar of the editor.
 
+use crate::menu::MenuExt;
 use super::*;
 
 impl App {
@@ -138,7 +139,7 @@ impl App {
                         }
                         let ind = if d.use_spaces { tf!("Indentation : {} espaces", "Indentation: {} spaces", d.tab_size) } else { tf!("Indentation : tabulations de {}", "Indentation: tabs of {}", d.tab_size) };
                         ui.scope(|ui| {
-                            crate::view_bar::flat(ui, |ui| ui.menu_button(&d.syntax, |ui| {
+                            crate::view_bar::flat(ui, |ui| ui.menu(&d.syntax, |ui| {
                                 ui.visuals_mut().override_text_color = None;
                                 if ui.button(t!("Choisir un autre langage…", "Choose another language…")).clicked() {
                                     pending.push(Cmd::SetSyntax);

@@ -289,7 +289,7 @@ impl App {
         let mut open = true;
         let (mut create, mut cancel, mut write) = (false, false, false);
         modal_backdrop(ctx);
-        egui::Window::new(t!("Créer une pull request", "Create a pull request"))
+        egui::Window::new(RichText::new(t!("Créer une pull request", "Create a pull request")).font(crate::icons::semibold(14.0)))
             .open(&mut open)
             .collapsible(false)
             .resizable(true)
@@ -302,7 +302,7 @@ impl App {
                         ui.label(RichText::new(&c.branch).monospace().strong().color(accent));
                         ui.label(RichText::new(t!("poussée vers", "pushed to")).weak());
                         let label = c.remotes.get(c.remote).map(|(n, o)| format!("{n} ({o})")).unwrap_or_default();
-                        egui::ComboBox::from_id_salt("pr_create_remote").selected_text(label).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt("pr_create_remote").selected_text(label).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                             for (k, (n, o)) in c.remotes.iter().enumerate() {
                                 ui.selectable_value(&mut c.remote, k, format!("{n} ({o})"));
                             }

@@ -121,7 +121,7 @@ impl TemplateDraft {
                 ui.end_row();
                 ui.label(RichText::new(t!("Fichiers", "Files")).strong());
                 let label = LANGS.iter().find(|(e, _)| *e == self.ext).map_or_else(|| format!(".{}", self.ext), |(_, l)| lang_label(l).to_string());
-                egui::ComboBox::from_id_salt("template_ext").selected_text(label).width(200.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("template_ext").selected_text(label).width(200.0).popup_style(crate::menu::style()).show_ui(ui, |ui| {
                     for (e, l) in LANGS {
                         ui.selectable_value(&mut self.ext, e.to_string(), lang_label(l));
                     }

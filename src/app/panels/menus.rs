@@ -1,5 +1,6 @@
 //! The menus, under the F at the start of the bar at the top (as Zed's ☰).
 
+use crate::menu::MenuExt;
 use super::*;
 
 impl App {
@@ -36,7 +37,7 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
             ui.close();
         }
     };
-    ui.menu_button(t!("Fichier", "File"), |ui| {
+    ui.menu(t!("Fichier", "File"), |ui| {
         item(ui, t!("Nouveau fichier", "New file"), Cmd::NewFile);
         item(ui, t!("Ouvrir un fichier…", "Open a file…"), Cmd::OpenFile);
         item(ui, t!("Ouvrir un dossier…", "Open a folder…"), Cmd::OpenFolder);
@@ -53,7 +54,7 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
         item(ui, t!("Ouvrir settings.toml", "Open settings.toml"), Cmd::OpenSettingsFile);
         item(ui, t!("Quitter", "Quit"), Cmd::Quit);
     });
-    ui.menu_button(t!("Édition", "Edit"), |ui| {
+    ui.menu(t!("Édition", "Edit"), |ui| {
         item(ui, t!("Annuler", "Undo"), Cmd::Undo);
         item(ui, t!("Rétablir", "Redo"), Cmd::Redo);
         ui.separator();
@@ -67,7 +68,7 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
         item(ui, t!("Désindenter", "Unindent"), Cmd::Unindent);
         item(ui, t!("Trier les lignes", "Sort lines"), Cmd::SortLines);
         item(ui, t!("Supprimer les lignes en double", "Remove duplicate lines"), Cmd::UniqueLines);
-        ui.menu_button(t!("Casse", "Case"), |ui| {
+        ui.menu(t!("Casse", "Case"), |ui| {
             item(ui, t!("MAJUSCULES", "UPPERCASE"), Cmd::UpperCase);
             item(ui, t!("minuscules", "lowercase"), Cmd::LowerCase);
             item(ui, "snake_case", Cmd::SnakeCase);
@@ -78,7 +79,7 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
         item(ui, t!("Enregistrer une macro / arrêter", "Record a macro / stop"), Cmd::MacroRecord);
         item(ui, t!("Rejouer la macro", "Play the macro"), Cmd::MacroPlay);
     });
-    ui.menu_button(t!("Sélection", "Selection"), |ui| {
+    ui.menu(t!("Sélection", "Selection"), |ui| {
         item(ui, t!("Tout sélectionner", "Select all"), Cmd::SelectAll);
         item(ui, t!("Élargir la sélection", "Expand selection"), Cmd::ExpandSelection);
         item(ui, t!("Réduire la sélection", "Shrink selection"), Cmd::ShrinkSelection);
@@ -90,7 +91,7 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
         item(ui, t!("Curseur en dessous", "Cursor below"), Cmd::AddCursorBelow);
         item(ui, t!("Crochet correspondant", "Matching bracket"), Cmd::GotoBracket);
     });
-    ui.menu_button(t!("Rechercher", "Find"), |ui| {
+    ui.menu(t!("Rechercher", "Find"), |ui| {
         item(ui, t!("Rechercher…", "Find…"), Cmd::Find);
         item(ui, t!("Remplacer…", "Replace…"), Cmd::Replace);
         item(ui, t!("Suivant", "Next"), Cmd::FindNext);
@@ -101,7 +102,7 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
         item(ui, t!("Aller au fichier…", "Go to file…"), Cmd::QuickOpen);
         item(ui, t!("Aller à la ligne…", "Go to line…"), Cmd::GotoLine);
     });
-    ui.menu_button(t!("Affichage", "View"), |ui| {
+    ui.menu(t!("Affichage", "View"), |ui| {
         item(ui, t!("Palette de commandes", "Command palette"), Cmd::CommandPalette);
         item(ui, t!("Barre latérale", "Sidebar"), Cmd::ToggleSidebar);
         item(ui, "Terminal", Cmd::ToggleTerminal);
@@ -117,7 +118,7 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
         item(ui, t!("Zoom avant", "Zoom in"), Cmd::ZoomIn);
         item(ui, t!("Zoom arrière", "Zoom out"), Cmd::ZoomOut);
     });
-    ui.menu_button("Git", |ui| {
+    ui.menu("Git", |ui| {
         item(ui, t!("Panneau Git", "Git panel"), Cmd::ShowGit);
         item(ui, "Commit…", Cmd::GitCommit);
         item(ui, t!("Revue IA des changements", "AI review of the changes"), Cmd::GitAiReview);
@@ -139,7 +140,7 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
         item(ui, t!("Rechercher dans l'historique…", "Search the history…"), Cmd::GitSearchHistory);
         item(ui, t!("Reflog (retrouver un commit perdu)", "Reflog (find a lost commit)"), Cmd::GitReflog);
     });
-    ui.menu_button(t!("Outils", "Tools"), |ui| {
+    ui.menu(t!("Outils", "Tools"), |ui| {
         item(ui, t!("Linter le fichier", "Lint the file"), Cmd::Lint);
         item(ui, t!("Langages : outils et tree-sitter…", "Languages: tools and tree-sitter…"), Cmd::ShowLanguages);
         item(ui, t!("Extensions et catalogue…", "Extensions and catalogue…"), Cmd::ShowExtensions);
@@ -158,7 +159,7 @@ pub(in crate::app) fn menus(ui: &mut egui::Ui, km: &crate::keymap::Keymap, pendi
         item(ui, t!("Synchroniser la configuration partagée", "Synchronize the shared configuration"), Cmd::SharedSync);
         item(ui, t!("Publier la configuration partagée", "Publish the shared configuration"), Cmd::SharedPublish);
     });
-    ui.menu_button(t!("Aide", "Help"), |ui| {
+    ui.menu(t!("Aide", "Help"), |ui| {
         item(ui, t!("Guide de Florm (recherche, Git, terminal, modèles…)", "Florm guide (search, Git, terminal, templates…)"), Cmd::ShowGuide);
         item(ui, t!("Accueil", "Welcome"), Cmd::ShowWelcome);
         item(ui, t!("Palette de commandes", "Command palette"), Cmd::CommandPalette);

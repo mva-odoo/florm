@@ -102,7 +102,7 @@ impl App {
         let mut open = true;
         let (mut compare, mut restore) = (None, None);
         let name = lh.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        egui::Window::new(tf!("Historique local — {name}", "Local history — {name}"))
+        egui::Window::new(RichText::new(tf!("Historique local — {name}", "Local history — {name}")).font(crate::icons::semibold(14.0)))
             .id(egui::Id::unique("local_history"))
             .open(&mut open)
             .collapsible(false)
