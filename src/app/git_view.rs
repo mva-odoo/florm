@@ -919,56 +919,31 @@ impl App {
             if let Some(k) = moved {
                 select = Some(idx[k]);
             }
-            // the graph once there are branches; the commits under their day
+            // the graph once there are branches
             let graph_w = if g.lanes > 1 { g.lanes.min(24) as f32 * history::LANE_W + 6.0 } else { 0.0 };
-            let kinds = idx.iter().take(200).any(|&i| history::subject_parts(&g.commits[i].subject).0.is_some());
-            let day = |i: usize| g.commits[i].date.get(..10).unwrap_or("");
-            let mut tops: Vec<f32> = Vec::with_capacity(idx.len() + 1);
-            let mut y = 0.0;
-            for (k, &i) in idx.iter().enumerate() {
-                if k == 0 || day(i) != day(idx[k - 1]) {
-                    y += history::DAY_H;
-                }
-                tops.push(y);
-                y += history::ROW_H;
-            }
-            let total = y + 8.0;
+            let row_h = history::ROW_H;
             ui.spacing_mut().item_spacing.y = 0.0;
             let mut area = egui::ScrollArea::vertical().id_salt("history_list").auto_shrink([false, false]);
             // a commit chosen from elsewhere ("voir dans le graphe"): in the middle of the list
             if std::mem::take(&mut h.scroll_to_sel) {
                 if let Some(k) = pos {
-                    area = area.vertical_scroll_offset((tops[k] - ui.available_height() / 2.0).max(0.0));
+                    area = area.vertical_scroll_offset((k as f32 * row_h - ui.available_height() / 2.0).max(0.0));
                 }
             }
             if let Some(k) = moved {
                 let id = ui.make_persistent_id("history_list");
                 let top = egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |st| st.clamped_offset().y);
-                let (y, view_h) = (tops[k], ui.available_height());
-                if y - history::DAY_H < top {
-                    area = area.vertical_scroll_offset((y - history::DAY_H).max(0.0));
-                } else if y + history::ROW_H > top + view_h {
-                    area = area.vertical_scroll_offset(y + history::ROW_H - view_h);
+                let (y, view_h) = (k as f32 * row_h, ui.available_height());
+                if y < top {
+                    area = area.vertical_scroll_offset(y);
+                } else if y + row_h > top + view_h {
+                    area = area.vertical_scroll_offset(y + row_h - view_h);
                 }
             }
-            area.show_viewport(ui, |ui, view| {
-                ui.set_height(total);
-                let first = tops.partition_point(|&t| t + history::ROW_H < view.min.y);
-                let last = tops.partition_point(|&t| t - history::DAY_H < view.max.y);
-                if first >= last {
-                    return;
-                }
-                let head = |k: usize| k == 0 || day(idx[k]) != day(idx[k - 1]);
-                ui.add_space(tops[first] - if head(first) { history::DAY_H } else { 0.0 });
-                for k in first..last {
-                    let i = idx[k];
+            area.show_rows(ui, row_h, idx.len(), |ui, range| {
+                for &i in &idx[range] {
                     let c = &g.commits[i];
-                    if head(k) {
-                        // the lanes of the commit above go on to this one
-                        let lanes: Vec<usize> = if k == 0 || !h.filter.is_empty() { Vec::new() } else { g.rows[i - 1].pass.iter().chain(&g.rows[i - 1].out).copied().collect() };
-                        history::day_ui(ui, &history::day_name(&c.date, &now), graph_w, &lanes);
-                    }
-                    let r = history::row_ui(ui, c, &g.rows[i], graph_w, kinds, h.selected == Some(i) && h.wip_sel.is_none() && h.compare.is_none(), h.filter.is_empty());
+                    let r = history::row_ui(ui, c, &g.rows[i], graph_w, &now, h.selected == Some(i) && h.wip_sel.is_none() && h.compare.is_none(), h.filter.is_empty());
                     if r.clicked() || r.secondary_clicked() {
                         select = Some(i);
                     }
@@ -1192,11 +1167,9 @@ impl App {
                                         .on_hover_text("Actions");
                                     });
                                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                                        let (_, zone, text) = history::subject_parts(subject);
-                                        ui.add(egui::Label::new(RichText::new(history::capital(text)).font(icons::semibold(19.0))).wrap()).on_hover_text(subject);
-                                        if let Some(z) = zone {
-                                            ui.label(RichText::new(z).size(13.0).weak());
-                                        }
+                                        let v = ui.visuals();
+                                        let job = history::subject_job(subject, 19.0, icons::semibold(19.0), v.text_color(), v.weak_text_color());
+                                        ui.add(egui::Label::new(job).wrap());
                                     });
                                 });
                             });

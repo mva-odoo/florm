@@ -556,7 +556,7 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (title, prs) in sections {
                     if !title.is_empty() {
-                        history::day_ui(ui, &format!("{title} · {}", prs.len()), 0.0, &[]);
+                        history::section_ui(ui, &format!("{title} · {}", prs.len()));
                     }
                     for pr in prs {
                         let r = pr_row(ui, pr, p.selected == Some(pr.number));
@@ -624,11 +624,11 @@ impl App {
                 // header: the actions first, at the right, the title takes the rest (under them when narrow)
                 let narrow = ui.available_width() < 700.0;
                 let title = |ui: &mut egui::Ui| {
-                    let (_, zone, text) = history::subject_parts(&d.title);
-                    ui.add(egui::Label::new(RichText::new(history::capital(text)).font(icons::semibold(19.0))).wrap()).on_hover_text(&d.title);
+                    let v = ui.visuals();
+                    let job = history::subject_job(&d.title, 19.0, icons::semibold(19.0), v.text_color(), v.weak_text_color());
+                    ui.add(egui::Label::new(job).wrap());
                     ui.horizontal(|ui| {
-                        let zone = zone.map(|z| format!("{z} · ")).unwrap_or_default();
-                        ui.label(RichText::new(format!("{zone}#{}", d.number)).size(13.0).weak());
+                        ui.label(RichText::new(format!("#{}", d.number)).size(13.0).weak());
                         if p.detail_loading {
                             spinner(ui);
                         }
@@ -1558,32 +1558,13 @@ fn add_field(ui: &mut egui::Ui, key: (&str, u64), hint: &str) -> Option<String> 
     out
 }
 
-/// A title as a commit of the Git view: its kind, its zone, what it does.
-fn title_job(title: &str, fg: Color32, weak: Color32) -> egui::text::LayoutJob {
-    let font = egui::FontId::proportional(13.0);
-    let (kind, zone, rest) = history::subject_parts(title);
-    let mut job = egui::text::LayoutJob::default();
-    if let Some(k) = kind {
-        let (word, color) = history::kind_word(k, weak);
-        job.append(&word, 0.0, egui::TextFormat::simple(font.clone(), color));
-    }
-    let gap = |job: &egui::text::LayoutJob| if job.text.is_empty() { 0.0 } else { 8.0 };
-    if let Some(z) = zone {
-        let g = gap(&job);
-        job.append(z, g, egui::TextFormat::simple(icons::semibold(13.0), fg));
-    }
-    let g = gap(&job);
-    job.append(rest, g, egui::TextFormat::simple(font, fg));
-    job
-}
-
 /// A pull request in the list (as in Atom): the author's initials, the title on up to two lines,
 /// then number, branch and age; on the right the state of the checks and of the review.
 fn pr_row(ui: &mut egui::Ui, pr: &github::PrSummary, selected: bool) -> egui::Response {
     let v = ui.visuals().clone();
     let (fg, weak) = (v.text_color(), v.weak_text_color());
     let width = ui.available_width();
-    let mut job = title_job(&pr.title, fg, weak);
+    let mut job = history::subject_job(&pr.title, 13.0, egui::FontId::proportional(13.0), fg, weak);
     job.wrap = egui::text::TextWrapping { max_width: (width - 32.0).max(40.0), max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
     let title = ui.fonts_mut(|f| f.layout_job(job));
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, title.size().y + 34.0), Sense::click());
@@ -1639,24 +1620,6 @@ fn commit_row(ui: &mut egui::Ui, c: &github::Commit, selected: bool, accent: Col
     );
     let full = if c.message_body.trim().is_empty() { c.message_headline.clone() } else { format!("{}\n\n{}", c.message_headline, c.message_body.trim()) };
     resp.on_hover_text(format!("{full}\n\n{}", t!("Clic : ses changements · double-clic : dans la vue Git", "Click: its changes · double-click: in the Git view")))
-}
-
-/// The tag at the start of a title (« [FIX] », « [IMP] »…, as in the commits of Florm) and its color:
-/// red a fix, the accent an improvement, green an addition, orange the others.
-fn title_tag(title: &str, accent: Color32) -> Option<(&str, Color32)> {
-    let end = title.find(']').filter(|_| title.starts_with('['))?;
-    let tag = &title[..=end];
-    let word = tag[1..end].trim().to_uppercase();
-    if word.is_empty() || word.len() > 8 || !word.chars().all(|c| c.is_ascii_alphabetic()) {
-        return None;
-    }
-    let color = match word.as_str() {
-        "FIX" => err(),
-        "IMP" | "PERF" => accent,
-        "ADD" => ok(),
-        _ => warn(),
-    };
-    Some((tag, color))
 }
 
 pub(super) fn state_badge(state: &str, draft: bool) -> (&'static str, Color32) {
@@ -1802,7 +1765,7 @@ fn push_row(ui: &mut egui::Ui, c: &github::Commit, author: &str, date: &str) -> 
     ui.painter().circle_filled(egui::pos2(rect.left() + 18.0, cy), 3.0, weak);
     let hash = ui.painter().text(egui::pos2(rect.right() - 12.0, cy), Align2::RIGHT_CENTER, &c.oid[..c.oid.len().min(7)], egui::FontId::monospace(12.0), weak);
     let x = rect.left() + 34.0;
-    let mut job = title_job(&c.message_headline, fg, weak);
+    let mut job = history::subject_job(&c.message_headline, 13.0, egui::FontId::proportional(13.0), fg, weak);
     job.wrap = egui::text::TextWrapping { max_width: (hash.left() - 12.0 - x).max(40.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
     let g = ui.fonts_mut(|f| f.layout_job(job));
     ui.painter().galley(egui::pos2(x, (cy - g.size().y / 2.0).round()), g, fg);
@@ -2262,18 +2225,6 @@ mod render_check {
         }
         let t = texts(&shapes);
         assert!(t.contains("Deuxième"), "{t}");
-    }
-
-    #[test]
-    fn tag_of_a_title() {
-        let a = Color32::BLUE;
-        assert_eq!(title_tag("[FIX] oe: hide dropped databases", a), Some(("[FIX]", err())));
-        assert_eq!(title_tag("[IMP] sw: move", a), Some(("[IMP]", a)));
-        assert_eq!(title_tag("[TEST] this commit", a), Some(("[TEST]", warn())));
-        // not a tag: no bracket at the start, or something else in it
-        assert_eq!(title_tag("fix [FIX] later", a), None);
-        assert_eq!(title_tag("[#4644] x", a), None);
-        assert_eq!(title_tag("[FIX", a), None);
     }
 
     #[test]

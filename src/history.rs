@@ -235,9 +235,8 @@ pub fn elided(ui: &Ui, text: &str, font: FontId, color: egui::Color32, max_w: f3
     ui.fonts_mut(|f| f.layout_job(job))
 }
 
-/// Height of a row of the commit list, and of the day above the commits of that day.
-pub const ROW_H: f32 = 27.0;
-pub const DAY_H: f32 = 35.0;
+/// Height of a row of the commit list.
+pub const ROW_H: f32 = 25.0;
 
 /// « mercredi 16 décembre » for a date `2026-12-16 13:33` (the year when it is not `now`'s).
 pub fn day_name(date: &str, now: &str) -> String {
@@ -283,39 +282,54 @@ pub fn subject_parts(subject: &str) -> (Option<&str>, Option<&str>, &str) {
     }
 }
 
-/// The word and the color of a kind of commit.
-pub fn kind_word(kind: &str, weak: Color32) -> (String, Color32) {
-    match kind.to_lowercase().as_str() {
-        "add" | "feat" => (t!("Ajout", "Added").into(), crate::highlight::green()),
-        "imp" | "perf" => (t!("Mieux", "Better").into(), crate::highlight::blue()),
-        "fix" => (t!("Correction", "Fixed").into(), crate::highlight::yellow()),
-        k => (k.to_uppercase(), weak),
+/// A subject as it was written: its kind in color, its zone in bold.
+pub fn subject_job(subject: &str, size: f32, rest_font: FontId, fg: Color32, weak: Color32) -> egui::text::LayoutJob {
+    let (kind, zone, rest) = subject_parts(subject);
+    let color = match kind.unwrap_or("").to_lowercase().as_str() {
+        "add" | "feat" => crate::highlight::green(),
+        "imp" | "perf" => crate::highlight::blue(),
+        "fix" => crate::highlight::yellow(),
+        _ => weak,
+    };
+    let rest_at = subject.len() - rest.len();
+    let zone_at = zone.map_or(rest_at, |z| z.as_ptr() as usize - subject.as_ptr() as usize);
+    let bold = crate::icons::semibold(size);
+    let mut job = egui::text::LayoutJob::default();
+    for (text, font, color) in [(&subject[..zone_at], bold.clone(), color), (&subject[zone_at..rest_at], bold, fg), (rest, rest_font, fg)] {
+        if !text.is_empty() {
+            job.append(text, 0.0, egui::TextFormat::simple(font, color));
+        }
     }
+    job
 }
 
-/// `text` with a capital at its start.
-pub fn capital(text: &str) -> String {
-    let mut c = text.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+/// The date of a row, short: `16 déc. 13:33`, or `29/02/2024` when the year is not `now`'s.
+pub fn short_date(date: &str, now: &str) -> String {
+    let n = |r: std::ops::Range<usize>| date.get(r).and_then(|t| t.parse::<usize>().ok());
+    let (Some(y), Some(m @ 1..=12), Some(d)) = (n(0..4), n(5..7), n(8..10)) else { return date.to_string() };
+    if !now.starts_with(&date[..4]) {
+        return tf!("{d:02}/{m:02}/{y}", "{y}-{m:02}-{d:02}");
+    }
+    let month = [
+        t!("janv.", "Jan"), t!("févr.", "Feb"), t!("mars", "Mar"), t!("avr.", "Apr"), t!("mai", "May"), t!("juin", "Jun"),
+        t!("juil.", "Jul"), t!("août", "Aug"), t!("sept.", "Sep"), t!("oct.", "Oct"), t!("nov.", "Nov"), t!("déc.", "Dec"),
+    ][m - 1];
+    let hour = date.get(11..).unwrap_or("");
+    tf!("{d} {month} {hour}", "{month} {d} {hour}")
 }
 
-/// A day above its commits; `lanes`: those of the graph that go on through it.
-pub fn day_ui(ui: &mut Ui, text: &str, graph_w: f32, lanes: &[usize]) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), DAY_H), Sense::hover());
-    for &l in lanes.iter().filter(|_| graph_w > 0.0) {
-        let x = rect.left() + GRAPH_X + LANE_W * l.min(MAX_DRAWN_LANES) as f32 + LANE_W / 2.0;
-        ui.painter().vline(x, rect.y_range(), Stroke::new(2.0_f32, lane_color(l)));
-    }
-    ui.painter().text(Pos2::new(rect.left() + 16.0 + graph_w, rect.bottom() - 14.0), Align2::LEFT_CENTER, capital(text), crate::icons::semibold(13.0), ui.visuals().weak_text_color());
+/// The title of a section of a list.
+pub fn section_ui(ui: &mut Ui, text: &str) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 35.0), Sense::hover());
+    ui.painter().text(Pos2::new(rect.left() + 16.0, rect.bottom() - 14.0), Align2::LEFT_CENTER, text, crate::icons::semibold(13.0), ui.visuals().weak_text_color());
 }
 
 /// Where the graph starts in a row.
 const GRAPH_X: f32 = 10.0;
 
-/// A commit of the list: the graph (when there are branches), the hour, its kind, its zone and
-/// its message, its branches and tags at the right. `kinds`: a column for the kinds.
-#[allow(clippy::too_many_arguments)]
-pub fn row_ui(ui: &mut Ui, c: &Commit, row: &Row, graph_w: f32, kinds: bool, selected: bool, with_lines: bool) -> egui::Response {
+/// A commit of the list: the graph (when there are branches), its message as written, then at the
+/// right its branches and tags, its author and its date.
+pub fn row_ui(ui: &mut Ui, c: &Commit, row: &Row, graph_w: f32, now: &str, selected: bool, with_lines: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), Sense::click());
     let v = ui.visuals().clone();
     if selected || resp.hovered() {
@@ -324,35 +338,31 @@ pub fn row_ui(ui: &mut Ui, c: &Commit, row: &Row, graph_w: f32, kinds: bool, sel
     if graph_w > 0.0 {
         paint_row(ui, Rect::from_min_size(rect.min + egui::vec2(GRAPH_X, 0.0), egui::vec2(graph_w, ROW_H)), row, with_lines);
     }
-    let (font, fg, weak, cy) = (FontId::proportional(13.0), v.text_color(), v.weak_text_color(), rect.center().y);
+    let (font, small, fg, weak, cy) = (FontId::proportional(13.0), FontId::proportional(12.0), v.text_color(), v.weak_text_color(), rect.center().y);
     let put = |ui: &Ui, x: f32, g: std::sync::Arc<egui::Galley>| {
-        let w = g.size().x;
-        ui.painter().galley(Pos2::new(x, (cy - g.size().y / 2.0).round()), g, fg);
-        w
+        ui.painter().galley(Pos2::new(x.round(), (cy - g.size().y / 2.0).round()), g, fg);
     };
-    let mut x = rect.left() + 16.0 + graph_w;
-    put(ui, x, elided(ui, c.date.get(11..).unwrap_or(""), font.clone(), weak, 38.0));
-    x += 50.0;
-    let (kind, zone, text) = subject_parts(&c.subject);
-    if kinds {
-        if let Some((word, color)) = kind.map(|k| kind_word(k, weak)) {
-            put(ui, x, elided(ui, &word, font.clone(), color, 72.0));
-        }
-        x += 80.0;
-    }
-    let mut right = rect.right() - 16.0;
+    // the date and the author in columns, so that they are read down the list
+    let date = elided(ui, &short_date(&c.date, now), small.clone(), weak, 90.0);
+    let mut right = rect.right() - 12.0;
+    put(ui, right - date.size().x, date);
+    let author_w = (rect.width() * 0.16).clamp(70.0, 110.0);
+    right -= 92.0 + author_w;
+    put(ui, right, elided(ui, &c.author, small.clone(), weak, author_w - 6.0));
+    right -= 10.0;
     if !c.refs.is_empty() {
         let names: Vec<&str> = c.refs.iter().map(|r| r.strip_prefix("HEAD -> ").or_else(|| r.strip_prefix("tag: ")).unwrap_or(r)).collect();
-        let g = elided(ui, &names.join(", "), font.clone(), weak, (rect.width() * 0.3).max(60.0));
+        let g = elided(ui, &names.join(", "), small, crate::highlight::green(), (rect.width() * 0.2).max(60.0));
         right -= g.size().x;
         put(ui, right, g);
-        right -= 12.0;
+        right -= 10.0;
     }
-    if let Some(z) = zone {
-        x += put(ui, x, elided(ui, z, crate::icons::semibold(13.0), fg, right - x)) + 8.0;
-    }
+    let x = rect.left() + 16.0 + graph_w;
     if right > x + 10.0 {
-        put(ui, x, elided(ui, text, font, fg, right - x));
+        let mut job = subject_job(&c.subject, 13.0, font, fg, weak);
+        job.wrap = egui::text::TextWrapping { max_width: right - x, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+        let g = ui.fonts_mut(|f| f.layout_job(job));
+        put(ui, x, g);
     }
     resp.on_hover_text(format!("{}\n{} · {} · {}", c.subject, &c.hash[..c.hash.len().min(8)], c.author, c.date))
 }
@@ -371,6 +381,11 @@ mod tests {
         assert!(day.contains("mercredi") || day.contains("Wednesday"), "{day}");
         assert!(day_name("2024-02-29 10:00", "2026-12-22 10:00").ends_with("2024"));
         assert_eq!(day_name("", ""), "");
+        for s in ["[FIX] Diffs : le bouton", "[IMP] account, sale: x", "feat(api)!: new route", "fix: a crash", "Merge branch 'x'", "é : à", ""] {
+            assert_eq!(subject_job(s, 13.0, FontId::proportional(13.0), Color32::WHITE, Color32::GRAY).text, s);
+        }
+        assert!(short_date("2026-12-16 13:33", "2026").ends_with("13:33"));
+        assert!(short_date("2024-02-29 10:00", "2026").contains("2024"));
     }
 
     #[test]

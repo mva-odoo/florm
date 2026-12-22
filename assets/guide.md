@@ -139,7 +139,7 @@ l'éditeur.
   repos, sa branche, les **tokens** qu'elle a consommés, et une barre de son **contexte** avec son pourcentage
   (orange au-delà de 70 %, rouge au-delà de 90 % ; le détail au survol). À droite, **« 3 à relire »** quand
   Claude a fait des changements que tu n'as pas encore vus (un clic : la conversation et sa revue), puis les
-  **Préférences** (clic droit : Langages, Extensions, et le numéro de version de Florm, qui cherche une mise à jour) ;
+  **Préférences** (clic droit : Langages, Extensions) ;
   quand une mise à jour existe, son icône (une flèche vers un plateau) est à leur gauche (**⟳** une
   fois installée : redémarrer). Au bout, les boutons de la fenêtre (réduire, agrandir, fermer) sous
   Windows et Linux, ronds à gauche sous macOS, aucun sous un gestionnaire de fenêtres en mosaïque
@@ -162,7 +162,8 @@ l'éditeur.
   va), le problème de la ligne et le message du moment. À droite, la branche (un clic : la
   vue Git), les problèmes, le terminal, le **langage** du fichier (un clic en choisit un autre, ou
   l'indentation), la position (un clic : aller à une ligne), « CRLF » pour des fins de ligne Windows, le serveur de langage qui
-  manque et la cloche des **derniers messages** quand il y en a (rouge pendant une erreur).
+  manque et la cloche des **derniers messages** quand il y en a (rouge pendant une erreur), et au bout la
+  **version de Florm** (un clic : chercher une mise à jour).
 - Les Préférences : **Ctrl+,**, le menu ou la palette.
 
 ## Rechercher dans le dossier (Ctrl+Shift+F)
@@ -249,9 +250,9 @@ d'habitude.
   **−** le retire de l'index. Sous le message, la longueur de sa première ligne (orange après 50,
   rouge après 72).
   Un clic sur un fichier ouvre ses changements dans la vue des commits.
-- Dans la même vue (**Ctrl+Alt+G** l'ouvre ou la ferme), les commits. À gauche la liste, **jour par jour** : l'heure,
-  le genre du commit (**Ajout**, **Mieux**, **Correction**, d'après `[ADD]`, `[IMP]`, `[FIX]` ou `feat:`,
-  `fix:`…), sa zone en gras, son message, ses branches et versions ; le graphe se dessine quand il y a
+- Dans la même vue (**Ctrl+Alt+G** l'ouvre ou la ferme), les commits. À gauche la liste, un commit
+  par ligne : son message tel qu'il est écrit (`[ADD]`, `[IMP]`, `[FIX]` ou `feat:`, `fix:`… en couleur, sa zone
+  en gras), ses branches et versions, son auteur et sa date ; le graphe se dessine quand il y a
   des branches. À droite, le commit choisi : son message, ses fichiers (une barre dit combien chacun a
   changé), puis **tous leurs changements, l'un sous l'autre**. **⋯** : ses actions.
   - **↑ ↓** : commit précédent / suivant · **← →** : fichier précédent / suivant ·

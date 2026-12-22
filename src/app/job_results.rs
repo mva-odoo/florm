@@ -176,7 +176,7 @@ impl App {
         Ok(Some(u)) => {
             self.log(tf!("Florm {} est disponible : {}", "Florm {} is available: {}", u.version, u.page));
             if manual {
-                self.set_status(tf!("Florm {} est disponible (en bas à droite)", "Florm {} is available (bottom right)", u.version));
+                self.set_status(tf!("Florm {} est disponible (en haut à droite)", "Florm {} is available (top right)", u.version));
             }
             self.upd.found = Some(u);
         }

@@ -138,7 +138,7 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   since when it rests, its branch, the **tokens** it used, and a bar of its **context** with its percentage
   (orange past 70 %, red past 90 %; the details on hover). On the right, **“3 to review”** when Claude made
   changes you have not seen yet (a click: the conversation and its review), then the **Preferences** (right click: Languages,
-  Extensions, and Florm's version number, which looks for an update); when there is an update, its icon (an
+  Extensions); when there is an update, its icon (an
   arrow into a tray) is at their left (**⟳** once installed: restart). At its end, the window's
   buttons (minimize, maximize, close) on Windows and Linux, round ones on the left on macOS, none
   under a tiling window manager (Hyprland, Sway…). The title bar and the status bar, a shade darker,
@@ -160,7 +160,7 @@ debugger, problems, output. To see two tabs side by side, split the editor.
   click: the Git view), the problems, the terminal, the **language** of the file (a click picks
   another one, or the indentation), the position (a click: go to a line), “CRLF” for Windows line
   endings, the missing language server and the bell of the **last messages** when there are some (red
-  during an error).
+  during an error), and at the end **Florm's version** (a click: check for an update).
 - The Preferences: **Ctrl+,**, the menu or the palette.
 
 ## Find in folder (Ctrl+Shift+F)
@@ -244,9 +244,9 @@ opening the folder or showing a diff does not run them. The hooks of commits and
   the +/− lines; on hover, **+** stages the file, **−** unstages it. Under the message, the length of
   its first line (orange past 50, red past 72).
   A click on a file opens its changes in the commits view.
-- In the same view (**Ctrl+Alt+G** opens or closes it), the commits. At the left the list, **day by day**: the
-  hour, the kind of the commit (**Added**, **Better**, **Fixed**, from `[ADD]`, `[IMP]`, `[FIX]` or
-  `feat:`, `fix:`…), its zone in bold, its message, its branches and versions; the graph is drawn when
+- In the same view (**Ctrl+Alt+G** opens or closes it), the commits. At the left the list, one commit
+  per row: its message as it was written (`[ADD]`, `[IMP]`, `[FIX]` or `feat:`, `fix:`… in color, its
+  zone in bold), its branches and versions, its author and its date; the graph is drawn when
   there are branches. At the right, the chosen commit: its message, its files (a bar says how much each
   one changed), then **all their changes, one under the other**. **⋯**: its actions.
   - **↑ ↓**: previous / next commit · **← →**: previous / next file ·

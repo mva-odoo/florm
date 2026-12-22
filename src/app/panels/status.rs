@@ -7,7 +7,7 @@ use super::*;
 impl App {
     /// At the left of the icon of the preferences: the update when there is one, a light icon in the
     /// accent color: its card says what is new and installs it. Once installed, Florm restarts by
-    /// itself (see `update`). The version itself is at the end of the F's menu.
+    /// itself (see `update`). The version itself is at the end of the status bar.
     pub(in crate::app) fn update_badge(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let accent = self.hl.colors.accent;
@@ -120,6 +120,10 @@ impl App {
             // the right first: what is at the left takes the rest
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 16.0;
+                let version = egui::Button::new(RichText::new(format!("Florm {}", crate::update::current())).small()).frame(false);
+                if ui.add(version).on_hover_text(t!("Rechercher une mise à jour", "Check for an update")).clicked() {
+                    self.pending.push(Cmd::CheckUpdate);
+                }
                 let text_doc = self.docs.get(self.active).filter(|d| d.view == crate::document::View::Text).is_some();
                 {
                     // the file: its position, its language (a click: another one, the indentation)

@@ -141,11 +141,6 @@ impl App {
                             ui.close();
                         }
                     }
-                    ui.separator();
-                    if ui.button(tf!("Florm {} · rechercher une mise à jour", "Florm {} · check for an update", crate::update::current())).clicked() {
-                        act = Some(TitleAct::Cmd(Cmd::CheckUpdate));
-                        ui.close();
-                    }
                 });
                 if self.upd.found.is_some() {
                     self.update_badge(ui);
