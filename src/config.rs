@@ -9,6 +9,10 @@ pub struct Settings {
     /// Language of the interface: "fr", "en"; empty: the system's.
     pub language: String,
     pub font_size: f32,
+    /// Text size of the file tree.
+    pub tree_font_size: f32,
+    /// Size of the whole window (texts, icons, spacing), in percent.
+    pub ui_scale: u32,
     /// Height of a line of the editor, times the font size, as in Zed: "comfortable" (1.618),
     /// "standard" (1.3) or a number.
     #[serde(deserialize_with = "line_height_of")]
@@ -293,6 +297,8 @@ impl Default for Settings {
             // the system's (`i18n::from_code`); the tests read the French texts
             language: if cfg!(test) { "fr".into() } else { String::new() },
             font_size: 15.0,
+            tree_font_size: TREE_FONT_SIZE,
+            ui_scale: 100,
             line_height: LINE_COMFORTABLE,
             tab_size: 4,
             translate_tabs_to_spaces: true,
@@ -419,10 +425,17 @@ pub fn line_height_toml(h: f32) -> String {
     }
 }
 
+/// As the file tree of Zed.
+pub const TREE_FONT_SIZE: f32 = 14.0;
+
 const DEFAULT_SETTINGS: &str = r#"# Préférences de Florm (enregistrer ce fichier les applique immédiatement)
 # langue de l'interface : "fr" (français), "en" (English) ; vide = celle du système
 language = ""
 font_size = 15.0
+# taille du texte de l'arborescence
+tree_font_size = 14.0
+# taille de toute la fenêtre (textes, icônes, espacements), en %
+ui_scale = 100
 # hauteur des lignes de l'éditeur, comme Zed : "comfortable" (1,618), "standard" (1,3) ou un nombre (1.5…)
 line_height = "comfortable"
 tab_size = 4

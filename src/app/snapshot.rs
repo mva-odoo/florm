@@ -118,6 +118,7 @@ fn snapshot() {
     let mut frame = |app: &mut App, n: usize| {
         for _ in 0..n {
             app.process_jobs();
+            sidebar::set_font_size(app.settings.tree_font_size);
             let mut viewport = egui::ViewportInfo::default();
             viewport.native_pixels_per_point = Some(ppp);
             let input = egui::RawInput {

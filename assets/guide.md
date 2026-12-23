@@ -1106,7 +1106,7 @@ demi-gras.
 (clair, bleu encre), Florm Papier (fond jauni, vermillon), Florm Sous-bois (vert profond, corail) et
 Florm Nuit (les couleurs de Florm avant)), couleur d'accentuation,
 **contraste du texte** (vers la droite, un texte plus foncé sur les thèmes clairs ; vers la gauche, un texte adouci, moins « gras »), polices de l'éditeur et
-de l'interface, taille du texte (la même pour le code partout : éditeur, terminaux, Claude ; Ctrl+= / Ctrl+-), **interligne** de l'éditeur comme dans Zed (confortable, standard ou une valeur à choisir), minimap (coupée au départ), chemin du fichier. Les menus sont sous le **F** en haut à gauche (comme dans Zed,
+de l'interface, taille du texte (la même pour le code partout : éditeur, terminaux, Claude ; Ctrl+= / Ctrl+-), **taille du texte de l'arborescence**, **taille de l'interface** (toute la fenêtre, de 80 à 150 %), **interligne** de l'éditeur comme dans Zed (confortable, standard ou une valeur à choisir), minimap (coupée au départ), chemin du fichier. Les menus sont sous le **F** en haut à gauche (comme dans Zed,
 sans barre de menus), et leurs commandes dans la palette, **Ctrl+Shift+P**. Le nom du projet, à côté
 du F, ouvre la liste des projets.
 

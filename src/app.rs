@@ -1342,6 +1342,8 @@ impl App {
         // Florm has its own palette: egui must not switch to its light / dark style with the system
         // theme (Windows), and both styles get the same settings
         egui_ctx.set_theme(egui::ThemePreference::Dark);
+        // the size of the window is `ui_scale`, not egui's own shortcuts
+        egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         egui_ctx.all_styles_mut(|s| {
             use egui::{FontId, TextStyle};
             s.spacing.item_spacing = egui::vec2(8.0, 5.0);
@@ -1806,6 +1808,8 @@ impl eframe::App for App {
             self.paced_frame = Some(Instant::now());
         }
         self.prof.begin();
+        sidebar::set_font_size(self.settings.tree_font_size);
+        ctx.set_zoom_factor(self.settings.ui_scale.clamp(50, 300) as f32 / 100.0);
         // the code everywhere (terminals, Claude, diffs) at the editor's size, its zoom included
         let mono = egui::FontId::monospace(self.settings.font_size);
         if ctx.global_style().text_styles.get(&egui::TextStyle::Monospace) != Some(&mono) {

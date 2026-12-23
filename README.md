@@ -454,6 +454,8 @@ Les changements s'appliquent à l'enregistrement. Le thème choisi via « Affich
 ```toml
 language = "fr"
 font_size = 15.0
+tree_font_size = 14.0         # le texte de l'arborescence
+ui_scale = 100                # toute la fenêtre, en %
 line_height = "comfortable"   # comme Zed : "comfortable" (1,618), "standard" (1,3) ou un nombre
 tab_size = 4
 translate_tabs_to_spaces = true

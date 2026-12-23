@@ -5,6 +5,7 @@ use crate::icons;
 use eframe::egui::{self, Color32, CursorIcon, DragAndDrop, FontId, Id, Pos2, Rect, RichText, Sense, Stroke, Ui};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 pub enum TreeAction {
     /// Open the file, the keyboard going to the editor (Enter).
@@ -56,13 +57,25 @@ pub struct Nav {
     pub extras: Vec<PathBuf>,
 }
 
-/// Focus id of the tree (arrows, Enter… move in it instead of the editor).
-const ROW_H: f32 = 25.0;
-const TREE_FONT: f32 = 13.0;
-const TREE_SMALL: f32 = 11.0;
+/// Text size of the tree (`tree_font_size`), as the bits of an f32.
+static TREE_FONT: AtomicU32 = AtomicU32::new(crate::config::TREE_FONT_SIZE.to_bits());
+
+pub fn set_font_size(size: f32) {
+    TREE_FONT.store(size.clamp(9.0, 28.0).to_bits(), Ordering::Relaxed);
+}
+
+fn tree_font() -> f32 {
+    f32::from_bits(TREE_FONT.load(Ordering::Relaxed))
+}
+
+fn row_h() -> f32 {
+    (tree_font() + 12.0).round()
+}
+
 /// The step of each level of the tree.
 const INDENT: f32 = 14.0;
 
+/// Focus id of the tree (arrows, Enter… move in it instead of the editor).
 pub fn tree_id() -> Id {
     Id::unique("florm_tree")
 }
@@ -383,7 +396,7 @@ fn is_extra(p: &Path) -> bool {
 /// The rows of a project, drawn as the entries of the tree (`depth`: theirs).
 fn project_rows(ui: &mut Ui, p: &Project, depth: usize, act: &mut Option<TreeAction>) {
     for row in &p.rows {
-        let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), ROW_H));
+        let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), row_h()));
         let r = ui.interact(rect, Id::unique(("tree_project_row", &row.title, depth)), Sense::click());
         let v = ui.visuals();
         if r.hovered() {
@@ -396,11 +409,11 @@ fn project_rows(ui: &mut Ui, p: &Project, depth: usize, act: &mut Option<TreeAct
         icons::paint_view(&painter, Pos2::new(x + 7.0, cy), row.icon, v.weak_text_color());
         let right_g = (!row.right.is_empty()).then(|| {
             let col = row.right_color.unwrap_or(v.weak_text_color());
-            painter.layout_no_wrap(row.right.clone(), FontId::proportional(TREE_SMALL), col)
+            painter.layout_no_wrap(row.right.clone(), FontId::proportional(tree_font() - 2.0), col)
         });
         let right_w = right_g.as_ref().map_or(0.0, |g| g.size().x + 14.0);
         let room = (rect.right() - 8.0 - right_w - (x + 21.0)).max(20.0);
-        let mut job = egui::text::LayoutJob::simple_singleline(row.title.clone(), FontId::proportional(TREE_FONT), v.text_color());
+        let mut job = egui::text::LayoutJob::simple_singleline(row.title.clone(), FontId::proportional(tree_font()), v.text_color());
         job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
         let g = painter.layout_job(job);
         painter.galley(Pos2::new(x + 21.0, cy - g.size().y / 2.0), g, v.text_color());
@@ -433,7 +446,7 @@ fn home_short(p: &Path) -> String {
 pub fn fit_width(ctx: &egui::Context, root: &Node) -> f32 {
     let mut rows = Vec::new();
     root.visible(&mut rows);
-    let font = FontId::proportional(TREE_FONT);
+    let font = FontId::proportional(tree_font());
     let longest = ctx.fonts_mut(|f| {
         rows.iter()
             .map(|(path, _, _)| {
@@ -666,7 +679,7 @@ fn node_ui(
     // out of sight (a big folder opened): its rows only take their room
     let wanted = scroll_to.as_deref().is_some_and(|p| p.starts_with(&node.path));
     if !wanted {
-        let h = node.rows_in(ui.ctx().cumulative_pass_nr() + 1) as f32 * ROW_H;
+        let h = node.rows_in(ui.ctx().cumulative_pass_nr() + 1) as f32 * row_h();
         let top = ui.cursor().top();
         let clip = ui.clip_rect();
         if top + h < clip.top() || top > clip.bottom() {
@@ -680,7 +693,7 @@ fn node_ui(
     let excluded = parent_excluded || own_rule;
     let selected = !node.is_dir && active == Some(node.path.as_path());
     // the id of the row is its path: the rows skipped above do not change it (hover, drag)
-    let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), ROW_H));
+    let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), row_h()));
     let r = ui.interact(rect, Id::unique(("tree_row", &node.path)), Sense::click_and_drag());
     if scroll_to.as_deref() == Some(node.path.as_path()) {
         r.scroll_to_me(Some(egui::Align::Center));
@@ -715,7 +728,7 @@ fn node_ui(
     }
     // the name first; a git repository's branch at the right of the row, in the room left
     // (shortened with "…", or not shown when there is too little)
-    let name = painter.layout_no_wrap(node.name.clone(), FontId::proportional(TREE_FONT), color);
+    let name = painter.layout_no_wrap(node.name.clone(), FontId::proportional(tree_font()), color);
     let mut name_end = x + name.size().x;
     painter.galley(Pos2::new(x, cy - name.size().y / 2.0), name, color);
     if own_rule && !parent_excluded {
@@ -724,7 +737,7 @@ fn node_ui(
     }
     // a changed file: its lines added and removed at the right of the row
     if let Some(&(add, del)) = (!node.is_dir && !to_review).then(|| git.lines.get(&node.path)).flatten() {
-        let font = FontId::proportional(TREE_SMALL);
+        let font = FontId::proportional(tree_font() - 2.0);
         let mut x_end = rect.right() - 12.0;
         for (n, sign, col) in [(del, "−", crate::highlight::red()), (add, "+", crate::highlight::green())] {
             if n == 0 {
@@ -743,7 +756,7 @@ fn node_ui(
     let plabel = (node.is_dir && !to_review).then(|| git.projects.get(&node.path)).flatten().and_then(|p| p.label.clone()).filter(|_| !r.hovered());
     if let Some((text, col)) = plabel {
         let col = col.unwrap_or(v.weak_text_color());
-        let g = painter.layout_no_wrap(text, FontId::proportional(TREE_SMALL), col);
+        let g = painter.layout_no_wrap(text, FontId::proportional(tree_font() - 2.0), col);
         if rect.right() - 6.0 - g.size().x >= name_end + 10.0 {
             painter.galley(Pos2::new(rect.right() - 8.0 - g.size().x, cy - g.size().y / 2.0), g, col);
         }
@@ -761,7 +774,7 @@ fn node_ui(
                 .unwrap_or_default()
         };
         let room = rect.right() - 6.0 - (name_end + 10.0);
-        let font = FontId::proportional(11.0);
+        let font = FontId::proportional(tree_font() - 2.0);
         let tint = mix(v.hyperlink_color, v.weak_text_color(), 0.35);
         let mut text = label.clone();
         let mut g = painter.layout_no_wrap(text.clone(), font.clone(), tint);
@@ -847,7 +860,7 @@ fn keyboard(ui: &Ui, root: &mut Node, nav: &mut Nav, scroll_to: &mut Option<Path
         }
         let pos = nav.cursor.as_ref().and_then(|c| flat.iter().position(|(p, ..)| p == c));
         let (path, is_dir, expanded) = flat[pos.unwrap_or(0)].clone();
-        let page = ((ui.available_height() / ROW_H) as usize).max(1);
+        let page = ((ui.available_height() / row_h()) as usize).max(1);
         let to = |k: usize| Some(flat[k.min(flat.len() - 1)].0.clone());
         let next = match key {
             egui::Key::ArrowDown => pos.map_or(to(0), |p| to(p + 1)),
@@ -911,7 +924,7 @@ fn keyboard(ui: &Ui, root: &mut Node, nav: &mut Nav, scroll_to: &mut Option<Path
 fn pinned(root: &Node, rows_top: f32, view_top: f32, max: usize) -> Vec<(usize, PathBuf, f32)> {
     let mut flat = Vec::new();
     root.visible(&mut flat);
-    let k = ((view_top - rows_top) / ROW_H).floor();
+    let k = ((view_top - rows_top) / row_h()).floor();
     if k < 0.0 || k as usize >= flat.len() {
         return Vec::new();
     }
@@ -924,18 +937,18 @@ fn pinned(root: &Node, rows_top: f32, view_top: f32, max: usize) -> Vec<(usize, 
     for d in 0..n.min(max) {
         let path = root.path.join(rel.components().take(d + 1).collect::<PathBuf>());
         let Some(i) = (0..=k).rev().find(|&i| flat[i].0 == path) else { break };
-        let slot = view_top + d as f32 * ROW_H;
+        let slot = view_top + d as f32 * row_h();
         // at its place already
-        if rows_top + i as f32 * ROW_H >= slot {
+        if rows_top + i as f32 * row_h() >= slot {
             break;
         }
         // the entry after its content pushes it up
         let end = (i + 1..flat.len()).find(|&j| !flat[j].0.starts_with(&path)).unwrap_or(flat.len());
-        let end_y = rows_top + end as f32 * ROW_H;
+        let end_y = rows_top + end as f32 * row_h();
         if end_y <= slot {
             break;
         }
-        out.push((i, path, (end_y - slot - ROW_H).min(0.0)));
+        out.push((i, path, (end_y - slot - row_h()).min(0.0)));
     }
     out
 }
@@ -951,7 +964,7 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
     if view.top() <= rows_top {
         return None;
     }
-    let max = STICKY_MAX.min(((view.height() * 0.4) / ROW_H) as usize);
+    let max = STICKY_MAX.min(((view.height() * 0.4) / row_h()) as usize);
     let stack = pinned(root, rows_top, view.top(), max);
     if stack.is_empty() {
         return None;
@@ -962,8 +975,8 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
     let mut go = None;
     // drawn from the deepest, the others over it
     for (s, (i, path, push)) in stack.iter().enumerate().rev() {
-        let top = view.top() + s as f32 * ROW_H + push;
-        let rect = Rect::from_min_max(Pos2::new(ui.max_rect().left(), top), Pos2::new(ui.max_rect().right(), top + ROW_H));
+        let top = view.top() + s as f32 * row_h() + push;
+        let rect = Rect::from_min_max(Pos2::new(ui.max_rect().left(), top), Pos2::new(ui.max_rect().right(), top + row_h()));
         let r = ui.interact(rect, Id::unique(("tree_sticky", path)), Sense::click());
         let painter = ui.painter().with_clip_rect(view);
         painter.rect_filled(rect, 0.0, bg);
@@ -975,16 +988,16 @@ fn sticky(ui: &mut Ui, root: &Node, rows_top: f32, act: &mut Option<TreeAction>)
         let x = rect.left() + 12.0 + depth(path) as f32 * INDENT;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         icons::paint_tree_icon(&painter, Pos2::new(x + 7.0, cy), &name, true, true, v.weak_text_color());
-        let g = painter.layout_no_wrap(name, FontId::proportional(TREE_FONT), v.text_color());
+        let g = painter.layout_no_wrap(name, FontId::proportional(tree_font()), v.text_color());
         painter.galley(Pos2::new(x + 21.0, cy - g.size().y / 2.0), g, v.text_color());
         let r = r.on_hover_text_at_pointer(path.display().to_string());
         if r.clicked() {
-            go = Some((path.clone(), rows_top + *i as f32 * ROW_H));
+            go = Some((path.clone(), rows_top + *i as f32 * row_h()));
         }
         r.right_menu(|ui| menu(ui, path, true, None, act));
     }
     // a thin shadow under the pinned folders
-    let bottom = stack.iter().enumerate().map(|(s, (.., push))| view.top() + (s + 1) as f32 * ROW_H + push).fold(view.top(), f32::max);
+    let bottom = stack.iter().enumerate().map(|(s, (.., push))| view.top() + (s + 1) as f32 * row_h() + push).fold(view.top(), f32::max);
     let shadow = Rect::from_min_max(Pos2::new(view.left(), bottom), Pos2::new(view.right(), bottom + 4.0));
     let dark = Color32::from_black_alpha(if bg.r() as u32 + bg.g() as u32 + bg.b() as u32 > 384 { 30 } else { 70 });
     let mut mesh = egui::epaint::Mesh::default();
@@ -1171,19 +1184,19 @@ mod tests {
         // not scrolled: nothing pinned
         assert!(pinned(&tree, 0.0, 0.0, 5).is_empty());
         // the top of the view on a/b/2 (row 3): a and a/b pinned, in place
-        let s = pinned(&tree, 0.0, 3.0 * ROW_H, 5);
+        let s = pinned(&tree, 0.0, 3.0 * row_h(), 5);
         assert_eq!(paths(&s), [root.join("a"), root.join("a/b")]);
         assert!(s.iter().all(|(.., push)| *push == 0.0));
         // further: the content of a/b ends under its slot, it goes up (a stays)
-        let s = pinned(&tree, 0.0, 4.0 * ROW_H + 10.0, 5);
+        let s = pinned(&tree, 0.0, 4.0 * row_h() + 10.0, 5);
         assert_eq!(paths(&s), [root.join("a"), root.join("a/b")]);
         assert_eq!(s[0].2, 0.0);
         assert_eq!(s[1].2, -10.0);
         // its content all gone above: a/b too
-        assert_eq!(paths(&pinned(&tree, 0.0, 5.0 * ROW_H + 10.0, 5)), [root.join("a")]);
+        assert_eq!(paths(&pinned(&tree, 0.0, 5.0 * row_h() + 10.0, 5)), [root.join("a")]);
         // on z.py: only a
-        assert_eq!(paths(&pinned(&tree, 0.0, 6.0 * ROW_H, 5)), [root.join("a")]);
-        assert_eq!(pinned(&tree, 0.0, 3.0 * ROW_H, 1).len(), 1);
+        assert_eq!(paths(&pinned(&tree, 0.0, 6.0 * row_h(), 5)), [root.join("a")]);
+        assert_eq!(pinned(&tree, 0.0, 3.0 * row_h(), 1).len(), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
 

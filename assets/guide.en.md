@@ -1067,7 +1067,7 @@ in semi-bold.
 **Preferences → Appearance**: language (Français / English), theme (clickable previews: Florm (dark, yellow), Florm Encre
 (light, ink blue), Florm Papier (yellowed background, vermilion), Florm Sous-bois (deep green, coral) and
 Florm Nuit (Florm's colors before)),
-accent color, **text contrast** (to the right, darker text on light themes; to the left, softened text, less “bold”), text size (the same for the code everywhere: editor, terminals, Claude; Ctrl+= / Ctrl+-), the editor's **line height** as in Zed (comfortable, standard or a value of your own), fonts of the editor
+accent color, **text contrast** (to the right, darker text on light themes; to the left, softened text, less “bold”), text size (the same for the code everywhere: editor, terminals, Claude; Ctrl+= / Ctrl+-), **file tree text size**, **interface size** (the whole window, from 80 to 150%), the editor's **line height** as in Zed (comfortable, standard or a value of your own), fonts of the editor
 and of the interface, minimap (off at first), path of the file. The menus are under the **F** at the top left (as in Zed,
 without a menu bar), and their commands in the palette, **Ctrl+Shift+P**. The project's name, beside
 the F, opens the list of projects.
